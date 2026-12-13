@@ -78,14 +78,20 @@ neither with the search's comments nor with a webhook's comment.
 
 ## Polling
 
-The first poll is a baseline. It reads the newest issue and gives no deliveries. Its cursor is
-the newest update time and the keys of the issues updated at that time.
+The first poll is a baseline. It reads the newest issues and gives no deliveries.
 
 Each poll after it searches with `GET /rest/api/3/search/jql`, `updated >=` a day before the
-cursor, newest first, with the changelog and the comments. A day covers the time zone Jira reads
-the JQL date in. The poll stops at the first issue older than the cursor, and reads at most 5
-pages of 50 issues. It keeps the events after the cursor, and gives them oldest first. A status
-change asks `GET /rest/api/3/status` for each status's category.
+cursor's time, newest first, with the changelog and the comments. A day covers the time zone Jira
+reads the JQL date in. The poll stops at the first issue updated before the cursor's time, and
+reads at most 5 pages of 50 issues. It gives the events at or after the cursor's time that the
+cursor does not list, oldest first. A status change asks `GET /rest/api/3/status` for each
+status's category.
+
+Jira's search shows a change some seconds late, so an issue changed earlier can show up after one
+changed later. The cursor's time therefore stays 5 minutes behind the newest change the poll read,
+and the cursor lists the ids of the events after that time that a poll gave or the baseline saw.
+A change that shows up late within those 5 minutes comes on the next poll, and no event comes
+twice.
 
 Limits:
 
@@ -93,7 +99,7 @@ Limits:
   its cursor past the rest. Poll often enough that this does not happen.
 - The search gives each issue's recent changelog and comments. An issue changed many times
   between two polls can lose its older events.
-- Jira's search is eventually consistent, so a change can show up a poll later.
+- A change the search shows more than 5 minutes after a later change is lost.
 
 ## Webhooks
 

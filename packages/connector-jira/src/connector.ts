@@ -1,9 +1,10 @@
 // The Jira connector's definition for defineConnector. main.ts runs it.
 //
 // poll searches the issues updated since its cursor, newest first, with their changelogs and
-// comments. Its cursor is the update time of the newest issue it read and the keys of the issues
-// updated at that time, as JSON text. receive checks the secret in the webhook's address. report
-// posts a comment on the issue that ends with the report's mark.
+// comments. Jira's search shows a change some seconds late, so the cursor's time stays MARGIN_MS
+// behind the newest change read, and the cursor keeps the ids of the events at or after that time,
+// so the next poll gives each of them once. receive checks the secret in the webhook's address.
+// report posts a comment on the issue that ends with the report's mark.
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
@@ -13,6 +14,8 @@ import { issueDeliveries, jiraTime, REPORT_MARK, webhookDeliveries, type Context
 export const PAGE_SIZE = 50;
 /** The search pages one poll reads at most. */
 export const PAGE_CAP = 5;
+/** How far the cursor's time stays behind the newest change read: five minutes. */
+export const MARGIN_MS = 5 * 60 * 1000;
 
 /** The fields a poll's search asks for. */
 const FIELDS = "summary,status,labels,assignee,creator,created,updated,description,comment";
@@ -24,14 +27,22 @@ interface Site {
   account: string | null;
 }
 
-/** The cursor: the newest update time read, and the keys of the issues updated at that time. */
+/**
+ * The cursor: a time MARGIN_MS behind the newest change read, or null before any issue, and the
+ * time of each event at or after it that a poll gave or the baseline saw, by the event's id.
+ */
 interface Cursor {
   at: string | null;
-  keys: string[];
+  given: Record<string, string>;
+}
+
+interface Found {
+  key: string;
+  fields?: { updated?: string };
 }
 
 interface SearchPage {
-  issues?: { key: string; fields?: { updated?: string } }[];
+  issues?: Found[];
   nextPageToken?: string;
   isLast?: boolean;
 }
@@ -71,12 +82,13 @@ function cursorOf(text: string | null): Cursor | null {
   } catch {
     value = null;
   }
-  const { at, keys } = (value ?? {}) as { at?: unknown; keys?: unknown };
-  const good = typeof value === "object" && (at === null || (typeof at === "string" && !Number.isNaN(Date.parse(at))));
-  if (!good || !Array.isArray(keys) || !keys.every((key) => typeof key === "string")) {
+  const { at, given } = (value ?? {}) as { at?: unknown; given?: unknown };
+  const time = (one: unknown) => typeof one === "string" && !Number.isNaN(Date.parse(one));
+  const good = typeof value === "object" && (at === null || time(at));
+  if (!good || typeof given !== "object" || given === null || Array.isArray(given) || !Object.values(given).every(time)) {
     throw new Error("The cursor is not one this connector wrote. Remove the trigger's state to start again from a baseline.");
   }
-  return { at: at as string | null, keys: keys as string[] };
+  return { at: at as string | null, given: given as Record<string, string> };
 }
 
 /** The Basic sign-in of the email and the API token. */
@@ -95,40 +107,57 @@ async function call(site: Site, auth: string, method: string, path: string, body
 }
 
 /** Jira's JQL time a day before a time, in UTC. A day covers any zone the token user's JQL reads in. */
-function jqlTime(at: string): string {
-  return new Date(Date.parse(at) - 24 * 60 * 60 * 1000).toISOString().slice(0, 16).replace("T", " ");
+function jqlTime(at: number): string {
+  return new Date(at - 24 * 60 * 60 * 1000).toISOString().slice(0, 16).replace("T", " ");
 }
 
-function searchPath(jql: string, fields: string, token?: string, expand = true): string {
-  const params = new URLSearchParams({ jql, maxResults: String(PAGE_SIZE), fields });
-  if (expand) params.set("expand", "changelog");
+function searchPath(jql: string, token?: string): string {
+  const params = new URLSearchParams({ jql, maxResults: String(PAGE_SIZE), fields: FIELDS, expand: "changelog" });
   if (token) params.set("nextPageToken", token);
   return `/rest/api/3/search/jql?${params}`;
 }
 
-const updatedOf = (issue: { fields?: { updated?: string } }) => jiraTime(issue.fields?.updated ?? "");
+const updatedOf = (issue: Found) => Date.parse(jiraTime(issue.fields?.updated ?? ""));
 
-/** The cursor after a read: the newest issue's update time and the keys updated then. */
-function nextCursor(issues: { key: string; fields?: { updated?: string } }[], before: Cursor | null): Cursor {
-  if (issues.length === 0) return before ?? { at: null, keys: [] };
-  const at = updatedOf(issues[0]);
-  const keys = issues.filter((issue) => Date.parse(updatedOf(issue)) === Date.parse(at)).map((issue) => issue.key);
-  if (before?.at && Date.parse(before.at) === Date.parse(at)) keys.push(...before.keys.filter((key) => !keys.includes(key)));
-  return { at, keys };
+/**
+ * The issues a search finds, newest first, down to the first one updated before the floor. floor
+ * gets the newest issue's update time and gives the floor's, or null to read every page. A poll
+ * reads PAGE_CAP pages at most.
+ */
+async function read(site: Site, auth: string, jql: string, floor: (newest: number) => number | null): Promise<Found[]> {
+  const issues: Found[] = [];
+  let stop: number | null | undefined;
+  let token: string | undefined;
+  for (let pages = 0; pages < PAGE_CAP; pages += 1) {
+    const page = (await call(site, auth, "GET", searchPath(jql, token))) as SearchPage;
+    const found = page.issues ?? [];
+    if (stop === undefined && found.length) stop = floor(updatedOf(found[0]));
+    const older = found.findIndex((issue) => stop != null && updatedOf(issue) < stop);
+    issues.push(...(older === -1 ? found : found.slice(0, older)));
+    token = page.nextPageToken;
+    if (older !== -1 || !token || page.isLast === true) return issues;
+  }
+  return issues;
 }
 
-/** The first poll: no deliveries, and the cursor of the newest issue. */
-async function baseline(site: Site, auth: string, clause: string): Promise<PollAnswer> {
-  const page = (await call(site, auth, "GET", searchPath(`${clause} ORDER BY updated DESC`, "updated", undefined, false))) as SearchPage;
-  return { deliveries: [], cursor: JSON.stringify(nextCursor(page.issues ?? [], null)) };
+/**
+ * The cursor after a read: its time moves to MARGIN_MS behind the newest issue read, never back,
+ * and it keeps the events at or after that time that the cursor before had or this read found.
+ */
+function nextCursor(issues: Found[], events: Delivery[], before: Cursor): Cursor {
+  const newest = issues.length ? updatedOf(issues[0]) - MARGIN_MS : null;
+  const at = before.at === null || (newest !== null && newest > Date.parse(before.at)) ? newest : Date.parse(before.at);
+  if (at === null) return { at: null, given: {} };
+  const all = [...Object.entries(before.given), ...events.map((event): [string, string] => [event.id, event.at])];
+  const kept = all.filter(([, time]) => Date.parse(time) >= at).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { at: new Date(at).toISOString(), given: Object.fromEntries(kept) };
 }
 
-/** Whether an event is after the cursor: later than its time, or at it on an issue it has not seen. */
-function after(delivery: Delivery, cursor: Cursor): boolean {
-  if (cursor.at === null) return true;
-  const at = Date.parse(delivery.at);
-  const mark = Date.parse(cursor.at);
-  return at > mark || (at === mark && !cursor.keys.includes((delivery.item ?? "").slice("jira:".length)));
+/** The first poll: no deliveries, and a cursor that has seen every event of the issues read. */
+async function baseline(site: Site, auth: string, clause: string, context: Context): Promise<PollAnswer> {
+  const issues = await read(site, auth, `${clause} ORDER BY updated DESC`, (newest) => newest - MARGIN_MS);
+  const events = issues.flatMap((issue) => issueDeliveries(issue, context));
+  return { deliveries: [], cursor: JSON.stringify(nextCursor(issues, events, { at: null, given: {} })) };
 }
 
 /** The category key of each status, from GET /rest/api/3/status. */
@@ -137,29 +166,21 @@ async function categories(site: Site, auth: string): Promise<Map<string, string>
   return new Map(statuses.map((status) => [status.id, status.statusCategory?.key ?? ""]));
 }
 
-/** A poll from a cursor: the events after it, oldest first, and the cursor of the newest issue read. */
-async function fromCursor(site: Site, auth: string, clause: string, cursor: Cursor): Promise<PollAnswer> {
-  const jql = cursor.at === null ? `${clause} ORDER BY updated DESC` : `${clause} AND updated >= "${jqlTime(cursor.at)}" ORDER BY updated DESC`;
-  const issues: { key: string; fields?: { updated?: string } }[] = [];
-  let token: string | undefined;
-  for (let pages = 0; pages < PAGE_CAP; pages += 1) {
-    const page = (await call(site, auth, "GET", searchPath(jql, FIELDS, token))) as SearchPage;
-    const read = page.issues ?? [];
-    const older = read.findIndex((issue) => cursor.at !== null && Date.parse(updatedOf(issue)) < Date.parse(cursor.at));
-    issues.push(...(older === -1 ? read : read.slice(0, older)));
-    token = page.nextPageToken;
-    if (older !== -1 || !token || page.isLast === true) break;
-  }
-  const context: Context = { site: site.site, self: site.account, categories: new Map() };
-  const map = () => issues.flatMap((issue) => issueDeliveries(issue, context)).filter((delivery) => after(delivery, cursor));
-  let deliveries = map();
+/** A poll from a cursor: the events at or after its time that it has not given, oldest first. */
+async function fromCursor(site: Site, auth: string, clause: string, cursor: Cursor, context: Context): Promise<PollAnswer> {
+  const since = cursor.at === null ? null : Date.parse(cursor.at);
+  const jql = since === null ? `${clause} ORDER BY updated DESC` : `${clause} AND updated >= "${jqlTime(since)}" ORDER BY updated DESC`;
+  const issues = await read(site, auth, jql, () => since);
+  const events = () => issues.flatMap((issue) => issueDeliveries(issue, context));
+  const fresh = (event: Delivery) => !Object.hasOwn(cursor.given, event.id) && (since === null || Date.parse(event.at) >= since);
+  let deliveries = events().filter(fresh);
   if (deliveries.some((delivery) => /^history:[^:]+:status$/.test(delivery.id))) {
     context.categories = await categories(site, auth);
-    deliveries = map();
+    deliveries = events().filter(fresh);
   }
   // The sort is stable: events at one time keep the order the search gave them.
   deliveries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { deliveries, cursor: JSON.stringify(nextCursor(issues, cursor)) };
+  return { deliveries, cursor: JSON.stringify(nextCursor(issues, events(), cursor)) };
 }
 
 /** Whether two texts are equal, in a time that does not depend on where they differ. */
@@ -185,7 +206,8 @@ export const jira = {
     const clause = clauseOf(settings);
     const from = cursorOf(cursor);
     const auth = signIn(secrets);
-    return from === null ? baseline(site, auth, clause) : fromCursor(site, auth, clause, from);
+    const context: Context = { site: site.site, self: site.account, categories: new Map() };
+    return from === null ? baseline(site, auth, clause, context) : fromCursor(site, auth, clause, from, context);
   },
   async receive({ settings, query, body, secrets }: ReceiveCall): Promise<ReceiveAnswer> {
     const site = siteOf(settings);

@@ -4,6 +4,6 @@
 /** The connector's name, as its deliveries give it in `source`. */
 export const name = "jira";
 
-export { jira, PAGE_SIZE, PAGE_CAP } from "./connector.js";
+export { jira, PAGE_SIZE, PAGE_CAP, MARGIN_MS } from "./connector.js";
 export { issueDeliveries, webhookDeliveries, textOf, jiraTime } from "./map.js";
 export type { Context } from "./map.js";

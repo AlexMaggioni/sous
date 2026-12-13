@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { checkAnswer, type PollAnswer } from "@sous-run/connector";
-import { jira, PAGE_CAP } from "../src/index.js";
+import { jira, MARGIN_MS, PAGE_CAP } from "../src/index.js";
 import { recording, replay, settingsOf, type Sent } from "./helpers/replay.js";
 
 let restore = () => {};
@@ -27,11 +27,14 @@ async function pollCase(
 
 const brief = (answer: PollAnswer) => answer.deliveries.map(({ id, kind, item }) => ({ id, kind, item }));
 
-test("a poll with no cursor is the baseline: no deliveries, and the cursor of the latest change", async () => {
+test("a poll with no cursor is the baseline: no deliveries, and a cursor a margin behind the latest change", async () => {
   const { answer, sent, unused } = await pollCase("01-baseline.json", null);
   assert.deepEqual(answer.deliveries, []);
   assert.equal(answer.cursor, recording("01-baseline.json").expect?.cursor);
-  assert.deepEqual(JSON.parse(answer.cursor), { at: "2026-12-10T09:00:00.000+00:00", keys: ["ENG-2"] });
+  assert.deepEqual(JSON.parse(answer.cursor), {
+    at: new Date(Date.parse("2026-12-10T09:00:00.000Z") - MARGIN_MS).toISOString(),
+    given: { "history:10020:labeled:triage": "2026-12-10T09:00:00.000+00:00" },
+  });
   assert.equal(sent.length, 1);
   assert.equal(new URL(`http://x${sent[0].path}`).searchParams.get("jql"), '(project = "ENG") ORDER BY updated DESC');
   assert.equal(unused, 0);
@@ -113,14 +116,15 @@ test("a change by the account the account setting names is from a bot", async ()
   assert.equal(labeled.actor?.bot, false);
 });
 
-test("paging reads the newest first and stops at the first issue older than the cursor", async () => {
+test("paging reads the newest first and stops at the first issue older than the cursor's time", async () => {
   const baseline = await pollCase("01-baseline.json", null);
   const { sent } = await pollCase("02-events.json", baseline.answer.cursor);
   const searches = sent.filter((request) => request.path.startsWith("/rest/api/3/search/jql"));
   assert.equal(searches.length, 2);
   assert.ok(!searches.some((request) => request.path.includes("CAEaAggE")), "the third page is never read");
   const jql = new URL(`http://x${searches[0].path}`).searchParams.get("jql");
-  assert.equal(jql, '(project = "ENG") AND updated >= "2026-12-09 09:00" ORDER BY updated DESC');
+  // A day before the cursor's time, which is a margin before the baseline's newest change.
+  assert.equal(jql, '(project = "ENG") AND updated >= "2026-12-09 08:55" ORDER BY updated DESC');
 });
 
 test("each request signs in with the email and the API token", async () => {
@@ -172,14 +176,17 @@ function endlessJira(pages: number): { searches: string[] } {
 }
 
 const SECRETS = { JIRA_EMAIL: "sam@acme.test", JIRA_API_TOKEN: "test-token" };
-const OLD = JSON.stringify({ at: "2026-12-01T00:00:00.000+00:00", keys: [] });
+const OLD = JSON.stringify({ at: "2026-12-01T00:00:00.000+00:00", given: {} });
 
 test(`one poll reads at most ${PAGE_CAP} pages`, async () => {
   const jira5 = endlessJira(PAGE_CAP + 2);
   const answer = await jira.poll({ settings: settingsOf("02-events.json"), cursor: OLD, secrets: SECRETS });
   assert.equal(jira5.searches.length, PAGE_CAP);
   assert.equal(answer.deliveries.length, PAGE_CAP);
-  assert.deepEqual(JSON.parse(answer.cursor), { at: "2026-12-12T12:00:00.000+00:00", keys: ["ENG-100"] });
+  assert.deepEqual(JSON.parse(answer.cursor), {
+    at: new Date(Date.parse("2026-12-12T12:00:00.000Z") - MARGIN_MS).toISOString(),
+    given: { "opened:100": "2026-12-12T12:00:00.000+00:00" },
+  });
 });
 
 test("a jql setting takes the place of the project", async () => {

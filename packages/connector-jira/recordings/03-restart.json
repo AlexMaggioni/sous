@@ -15,7 +15,7 @@
     {
       "request": {
         "method": "GET",
-        "path": "/rest/api/3/search/jql?jql=%28project+%3D+%22ENG%22%29+AND+updated+%3E%3D+%222026-12-10+12%3A00%22+ORDER+BY+updated+DESC&maxResults=50&fields=summary%2Cstatus%2Clabels%2Cassignee%2Ccreator%2Ccreated%2Cupdated%2Cdescription%2Ccomment&expand=changelog"
+        "path": "/rest/api/3/search/jql?jql=%28project+%3D+%22ENG%22%29+AND+updated+%3E%3D+%222026-12-10+11%3A55%22+ORDER+BY+updated+DESC&maxResults=50&fields=summary%2Cstatus%2Clabels%2Cassignee%2Ccreator%2Ccreated%2Cupdated%2Cdescription%2Ccomment&expand=changelog"
       },
       "response": {
         "status": 200,
@@ -363,6 +363,6 @@
         "item": "jira:ENG-3"
       }
     ],
-    "cursor": "{\"at\":\"2026-12-12T09:00:00.000+00:00\",\"keys\":[\"ENG-3\"]}"
+    "cursor": "{\"at\":\"2026-12-12T08:55:00.000Z\",\"given\":{\"comment:10102\":\"2026-12-12T09:00:00.000+00:00\"}}"
   }
 }
