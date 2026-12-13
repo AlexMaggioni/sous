@@ -1,7 +1,7 @@
 // A process that runs the server of server.ts on SOUS_HOME until SIGINT or SIGTERM, for a test that
 // needs the server in a process of its own. Usage: serve.ts serve --no-open, the words the SDK's
 // connect adds to the command it starts. The engine has no command of its own, and a test of the
-// engine never starts the CLI's `sous2 serve`, which is in another package.
+// engine never starts the CLI's `sous serve`, which is in another package.
 
 import { serve } from "../../src/server.js";
 

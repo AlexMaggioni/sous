@@ -136,10 +136,10 @@ function homeCheck(home: HomePaths): DoctorCheck {
   }
 }
 
-/** The skill's name and its folder's. Until the switch it is sous2, beside the person's working sous skill (decision 106). */
-const SKILL = "sous2";
+/** The skill's name and its folder's, as sous skill install writes it (decision 106). */
+const SKILL = "sous";
 
-/** The version of the skill in a program's skills folder, from the mark sous2 skill install writes, or undefined. */
+/** The version of the skill in a program's skills folder, from the mark sous skill install writes, or undefined. */
 function skillVersion(home: HomePaths, program: Program): string | undefined {
   try {
     const mark = json(readFileSync(join(harnessOf(home, program).places().skills, SKILL, ".sous.json"), "utf8")) as { version?: unknown } | undefined;

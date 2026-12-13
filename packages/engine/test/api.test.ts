@@ -190,7 +190,7 @@ const CUT_THEN_GO_ON = [
 test("join gives what opens a session, join-apps lists the terminal apps, open types sous join in one of them, and the hold cuts the turn until its release", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: fix\n    prompt: Fix the bug.\n" });
-  const s = await server(t, w, { command: ["sous2"] });
+  const s = await server(t, w, { command: ["sous"] });
   const { client } = s;
   const { id } = await client.runs.start({ project: w.projectDir, workflow: "fix", place: "folder" });
   await delivered(w, id, "fix");
@@ -218,7 +218,7 @@ test("join gives what opens a session, join-apps lists the terminal apps, open t
   assert.deepEqual(await client.runs.open(id, { entry: "fix.1", app: "terminal" }), {});
   assert.deepEqual(await client.runs.open(id, { entry: "fix", app: "ghostty" }), {});
   const opened = readFileSync(s.joinLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as unknown);
-  const line = `SOUS_HOME='${w.home.home}' 'sous2' join '${id}' 'fix.1'`;
+  const line = `SOUS_HOME='${w.home.home}' 'sous' join '${id}' 'fix.1'`;
   assert.deepEqual(opened, [
     { app: "terminal", folder: w.projectDir, line },
     { app: "ghostty", folder: w.projectDir, line },
@@ -247,7 +247,7 @@ test("join gives what opens a session, join-apps lists the terminal apps, open t
 test("open refuses as join does an entry with no session, one that does not exist and one that is no entry path, and opens nothing", async (t) => {
   const w = world(t, CUT_THEN_GO_ON);
   write(w.projectDir, { ".sous/workflows/fix.yaml": "steps:\n  - id: prep\n    run: echo ready\n  - id: fix\n    prompt: Fix the bug.\n" });
-  const s = await server(t, w, { command: ["sous2"] });
+  const s = await server(t, w, { command: ["sous"] });
   const { client } = s;
   const { id } = await client.runs.start({ project: w.projectDir, workflow: "fix", place: "folder" });
   await delivered(w, id, "fix");

@@ -56,10 +56,10 @@ test("init writes each script under .sous/scripts with mode 755, from a template
   assert.equal(readFileSync(join(w.projectDir, ".sous", "scripts", "tests.sh"), "utf8"), readFileSync(join(templates, "scripts", "tests.sh"), "utf8"));
 });
 
-/** Marks the sous2 skill installed at this version for both programs, as sous2 skill install does (decision 106). */
+/** Marks the sous skill installed at this version for both programs, as sous skill install does (decision 106). */
 function installSkill(w: World): void {
   for (const program of ["claude", "codex"] as const) {
-    const dir = join(harnessOf(w.home, program).places().skills, "sous2");
+    const dir = join(harnessOf(w.home, program).places().skills, "sous");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, ".sous.json"), JSON.stringify({ version: VERSION }));
   }
@@ -79,15 +79,20 @@ test("GET /doctor is all ok on the fakes, fails a program nobody is logged in to
 
   const before = await client.doctor();
   assert.equal(before.ok, false, "the skill is not installed yet");
-  assert.deepEqual(before.checks.at(-1), { name: "Skill", state: "failed", text: "The sous2 skill is not installed for Claude Code. The sous2 skill is not installed for Codex. Run sous2 skill install." });
+  assert.deepEqual(before.checks.at(-1), { name: "Skill", state: "failed", text: "The sous skill is not installed for Claude Code. The sous skill is not installed for Codex. Run sous skill install." });
 
-  // The person's own sous skill is another skill, so it does not count.
+  // A copy an older sous installed is out of date, so the check fails until sous skill install
+  // puts this version's skill in its place (decision 106).
   for (const program of ["claude", "codex"] as const) {
     const dir = join(harnessOf(w.home, program).places().skills, "sous");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, ".sous.json"), JSON.stringify({ version: VERSION }));
+    writeFileSync(join(dir, ".sous.json"), JSON.stringify({ version: "0.1.0" }));
   }
-  assert.equal((await client.doctor()).checks.at(-1)!.state, "failed");
+  assert.deepEqual((await client.doctor()).checks.at(-1), {
+    name: "Skill",
+    state: "failed",
+    text: `The sous skill of Claude Code is from sous 0.1.0, and this is ${VERSION}. The sous skill of Codex is from sous 0.1.0, and this is ${VERSION}. Run sous skill install.`,
+  });
 
   installSkill(w);
   const all = await client.doctor();

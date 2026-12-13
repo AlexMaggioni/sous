@@ -24,7 +24,7 @@ export type { Client } from "./client.js";
 export interface ConnectOptions {
   /** The sous home. Left out, SOUS_HOME, else ~/.sous2 until the switch. */
   home?: string;
-  /** The command that starts sous, as a list, before the words `serve --no-open`. Left out, SOUS_BIN, else `sous2` until the switch. */
+  /** The command that starts sous, as a list, before the words `serve --no-open`. Left out, SOUS_BIN, else `sous`. */
   command?: string[];
   /** The version the server must have. Left out, this package's version. */
   version?: string;
@@ -43,7 +43,7 @@ interface ServerFile {
 const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 /** The home's folder in the person's home folder, and the command, until the switch (design 13). */
 const HOME_FOLDER = ".sous2";
-const COMMAND = "sous2";
+const COMMAND = "sous";
 /** The time a holder of server.lock may take for its health checks, on top of the stop of an old server and the start of a new one. */
 const SPARE_MS = 10_000;
 const HEALTH_MS = 2_000;
