@@ -89,8 +89,9 @@ export const connector: ConnectorDefinition = {
  * - With no cursor, it reads no events and answers the upper time as the cursor, or the start of
  *   time when the team has none.
  * - With a cursor, it reads the issues updated after it, oldest first, with their history, then
- *   the comments made after it and at or before the upper time, oldest first. Each list stops at a
- *   page that is not full, or after MAX_PAGES pages.
+ *   the comments made after it and at or before the upper time, oldest first. It reads a list only
+ *   when that list's own latest time is past the list's place in the cursor, or an issue scan is
+ *   under way. Each list goes on while Linear says more records come, up to MAX_PAGES pages.
  * - It answers the deliveries oldest first, by time then id. The next cursor is the upper time,
  *   or, when a list stopped at its cap, where that list goes on (see Position). A cursor that is
  *   one time is the same for both lists.
@@ -103,13 +104,18 @@ async function poll(call: PollCall): Promise<PollAnswer> {
   const ask = (query: string, variables: Record<string, unknown>) => graphql(api, call.secrets.LINEAR_API_KEY!, query, variables);
   const position = call.cursor === null ? null : readCursor(call.cursor);
   const data = await ask(LATEST, { team });
-  const times = [...nodesOf(data.issues).map((node) => node.updatedAt), ...nodesOf(data.comments).map((node) => node.createdAt)];
-  const upper = latest(times.filter((time): time is string => typeof time === "string")) ?? START_OF_TIME;
+  const timeOf = (list: unknown, field: string) => latest(nodesOf(list).map((node) => node[field]).filter((time): time is string => typeof time === "string"));
+  const latestIssue = timeOf(data.issues, "updatedAt");
+  const latestComment = timeOf(data.comments, "createdAt");
+  const upper = latest([latestIssue, latestComment].filter((time): time is string => time !== undefined)) ?? START_OF_TIME;
   if (position === null) return { deliveries: [], cursor: upper };
   const top = Date.parse(upper);
-  const next: Position = { ...position };
+  const moved = (time: string | undefined, since: string) => time !== undefined && Date.parse(time) > Date.parse(since);
+  // A list that did not move since its place in the cursor has nothing up to the upper time.
+  const next: Position = { ...position, issues: latest([position.issues, upper])!, comments: latest([position.comments, upper])! };
   const deliveries: Delivery[] = [];
-  if (position.scan !== undefined || top > Date.parse(position.issues)) {
+  if (position.scan !== undefined || moved(latestIssue, position.issues)) {
+    next.issues = position.issues;
     // gt one millisecond before the scan time reads the issue with that very time again.
     const since = position.scan === undefined ? position.issues : before(position.scan);
     const { records, done } = await readPages<LinearIssue>(async (page) => (await ask(ISSUES, { team, since, page })).issues);
@@ -123,7 +129,7 @@ async function poll(call: PollCall): Promise<PollAnswer> {
     // An issue read past the upper time may hide one changed between the two: go on from the upper time.
     else next.scan = Date.parse(records.at(-1)!.updatedAt) < top ? records.at(-1)!.updatedAt : upper;
   }
-  if (top > Date.parse(position.comments)) {
+  if (moved(latestComment, position.comments)) {
     const since = position.comments;
     const { records, done } = await readPages<LinearComment>(async (page) => (await ask(COMMENTS, { team, since, upper, page })).comments);
     const after = Date.parse(since);
