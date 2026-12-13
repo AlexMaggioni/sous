@@ -5,6 +5,8 @@
 
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Delivery } from "@sous-run/connector";
+import { connector } from "../../src/index.js";
 
 export interface Entry {
   id: string;
@@ -136,10 +138,15 @@ function issueNode(query: string, issue: Issue): unknown {
   return { ...rest, labels: { nodes: labels }, history: page(query, "history", newestFirst(history), null, (entry) => entryNode(query, entry), true) };
 }
 
-/** A history entry with only the label lists the query asks for. */
+/** A history entry with only the label lists and the former assignee's fields the query asks for. */
 function entryNode(query: string, entry: Entry): Entry {
-  const { addedLabels, removedLabels, ...rest } = entry;
-  return { ...rest, ...(/addedLabels \{/.test(query) ? { addedLabels, removedLabels } : {}) };
+  const { addedLabels, removedLabels, fromAssignee, fromAssigneeId, ...rest } = entry;
+  return {
+    ...rest,
+    ...(/addedLabels \{/.test(query) ? { addedLabels, removedLabels } : {}),
+    ...(/fromAssignee \{/.test(query) ? { fromAssignee: fromAssignee ?? null } : {}),
+    ...(/\bfromAssigneeId\b/.test(query) ? { fromAssigneeId: fromAssigneeId ?? null } : {}),
+  };
 }
 
 /**
@@ -199,4 +206,26 @@ export function label(issue: Issue, id: string, at: string): void {
 /** A comment by Ada on the issue at the time. */
 export function makeComment(id: string, issue: Issue, at: string, body = "A comment."): Comment {
   return { id, body, url: `${issue.url}#comment-${id}`, createdAt: at, user: { id: "ada", name: "Ada", app: false }, botActor: null, issue: issue.id };
+}
+
+/** A history entry by Ada that changes nothing but what `changes` gives. */
+export function historyEntry(id: string, createdAt: string, changes: Record<string, unknown>): Entry {
+  return {
+    id, createdAt, actor: { id: "ada", name: "Ada", app: false }, botActor: null, addedLabels: null, addedLabelIds: null, removedLabels: null, removedLabelIds: null,
+    fromState: null, toState: null, toAssignee: null, fromTitle: null, toTitle: null, updatedDescription: null, ...changes,
+  };
+}
+
+/** Polls the issue ENG-1, made at `createdAt` with the history entries given, from `cursor`, and answers the deliveries. */
+export async function pollIssue(createdAt: string, history: Entry[], cursor: string): Promise<Delivery[]> {
+  const issue = makeIssue(1, createdAt);
+  issue.history = history;
+  issue.updatedAt = [createdAt, ...history.map((one) => one.createdAt)].sort().at(-1)!;
+  const standIn = await startStandIn([issue], []);
+  try {
+    const answer = await connector.poll!({ settings: { team: "ENG", api: standIn.api }, cursor, secrets: { LINEAR_API_KEY: "lin_api_test" } });
+    return answer.deliveries;
+  } finally {
+    await standIn.close();
+  }
 }

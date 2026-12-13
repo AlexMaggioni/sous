@@ -36,6 +36,10 @@ export interface HistoryEntry {
   removedLabelIds: string[] | null;
   fromState: LinearState | null;
   toState: LinearState | null;
+  /** The assignee before the change. Null when there was none, or when Linear no longer shows that user. */
+  fromAssignee?: { id: string; name: string } | null;
+  /** The id of the assignee before the change, which Linear gives when fromAssignee is no longer shown. */
+  fromAssigneeId?: string | null;
   toAssignee: { id: string; name: string } | null;
   fromTitle: string | null;
   toTitle: string | null;
@@ -108,7 +112,10 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
  * - Each history entry gives `labeled` or `unlabeled` per label id, with the label's name from
  *   `names` (its id when Linear no longer has it) in fields.label and the id
  *   `<entry id>:<kind>:<label id>`; `assigned` when it names a new
- *   assignee, with the assignee's name; `closed` when the issue moves to a completed or canceled
+ *   assignee, with the assignee's name; `unassigned` when it names the assignee before
+ *   (`fromAssignee`, or `fromAssigneeId` when Linear no longer shows that user), with that
+ *   assignee's name, or its id when Linear gives no name, so a change from one person to another
+ *   gives both, as GitHub and GitLab do; `closed` when the issue moves to a completed or canceled
  *   state; `reopened` when it moves out of one; `updated` for any other move of state, and for an
  *   entry that gives no other kind. The id is `<entry id>:<kind>`, and raw is the entry.
  * - Each delivery has the issue's title, description, address, labels and current state.
@@ -141,6 +148,8 @@ function entryKinds(entry: HistoryEntry, names: Map<string, string>): [Delivery[
   for (const id of entry.addedLabelIds ?? []) kinds.push(["labeled", `labeled:${id}`, { label: names.get(id) ?? id }]);
   for (const id of entry.removedLabelIds ?? []) kinds.push(["unlabeled", `unlabeled:${id}`, { label: names.get(id) ?? id }]);
   if (entry.toAssignee) kinds.push(["assigned", "assigned", { assignee: entry.toAssignee.name }]);
+  const former = entry.fromAssignee?.name ?? entry.fromAssigneeId;
+  if (former) kinds.push(["unassigned", "unassigned", { assignee: former }]);
   if (entry.toState) {
     const kind = stateKind(entry.fromState?.type ?? null, entry.toState.type);
     kinds.push([kind, kind, {}]);
@@ -213,8 +222,10 @@ function markedActor(actor: Delivery["actor"], body: string): Delivery["actor"] 
  *   gives `labeled` or `unlabeled` per label (a removed label's name is not in the payload, so its
  *   fields.label is its id); a change of `stateId` gives `closed` (into a state of a type in
  *   CLOSED_TYPES), `reopened` (out of an issue that had `completedAt` or `canceledAt`, which a
- *   duplicate has too) or `updated`; a change of `assigneeId` to someone gives `assigned`; a change
- *   of a field in UPDATED_FIELDS gives `updated`, once. The id is
+ *   duplicate has too) or `updated`; a change of `assigneeId` to someone gives `assigned`, and a
+ *   change from someone gives `unassigned`, with the former assignee's id as fields.assignee, since
+ *   updatedFrom names that user by id alone (a change from one person to another gives both); a
+ *   change of a field in UPDATED_FIELDS gives `updated`, once. The id is
  *   `<issue id>:<kind>[:<label, state or assignee id>]:<updatedAt>`.
  * - A Comment `create` is `commented`, with the id `<comment id>:commented`, as a poll gives it.
  *   Its item comes from the comment's issue, or else from the payload's address.
@@ -269,8 +280,10 @@ function webhookUpdates(payload: Record<string, unknown>, data: Record<string, u
   }
   if ("assigneeId" in from) {
     const assignee = isObject(data.assignee) ? data.assignee : null;
+    const former = text(from.assigneeId);
     if (assignee) deliveries.push(one("assigned", text(data.assigneeId ?? assignee.id), { assignee: text(assignee.name) }));
-    else updated = true;
+    if (former) deliveries.push(one("unassigned", former, { assignee: former }));
+    if (!assignee && !former) updated = true;
   }
   if (updated || UPDATED_FIELDS.some((field) => field in from)) deliveries.push(one("updated", null, {}));
   return deliveries;

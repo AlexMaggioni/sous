@@ -69,7 +69,7 @@ function isConnection(field: Field): boolean {
 const PLAIN_LISTS = new Set(["addedLabels", "removedLabels"]);
 
 /** The fields with a selection that are one object, from Linear's schema. */
-const OBJECTS = new Set(["nodes", "pageInfo", "state", "creator", "botActor", "actor", "fromState", "toState", "toAssignee", "user", "issue", "commentCreate", "comment"]);
+const OBJECTS = new Set(["nodes", "pageInfo", "state", "creator", "botActor", "actor", "fromState", "toState", "fromAssignee", "toAssignee", "user", "issue", "commentCreate", "comment"]);
 
 /**
  * The points of the fields: 0.1 a property, 1 an object, and a connection's children times its

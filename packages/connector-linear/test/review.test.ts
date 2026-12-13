@@ -6,31 +6,14 @@ import { test } from "node:test";
 import type { Delivery } from "@sous-run/connector";
 import { connector } from "../src/index.js";
 import { loadCase, sign, startReplay } from "./helpers/replay.js";
-import { makeIssue, startStandIn, type Entry } from "./helpers/standin.js";
+import { historyEntry, pollIssue as pollFrom, type Entry } from "./helpers/standin.js";
 
 const CURSOR = "2026-12-13T09:00:00.000Z";
-const ADA = { id: "ada", name: "Ada", app: false };
-
-function entry(id: string, createdAt: string, changes: Record<string, unknown>): Record<string, unknown> {
-  return {
-    id, createdAt, actor: ADA, botActor: null, addedLabels: null, addedLabelIds: null, removedLabels: null, removedLabelIds: null,
-    fromState: null, toState: null, toAssignee: null, fromTitle: null, toTitle: null, updatedDescription: null, ...changes,
-  };
-}
+/** A history entry by Ada with the changes given. */
+const entry = historyEntry;
 
 /** Polls one issue with the history entries given, from CURSOR, and answers the deliveries. */
-async function pollIssue(createdAt: string, history: Record<string, unknown>[]): Promise<Delivery[]> {
-  const issue = makeIssue(1, createdAt);
-  issue.history = history as Entry[];
-  issue.updatedAt = [createdAt, ...history.map((one) => one.createdAt as string)].sort().at(-1)!;
-  const standIn = await startStandIn([issue], []);
-  try {
-    const answer = await connector.poll!({ settings: { team: "ENG", api: standIn.api }, cursor: CURSOR, secrets: { LINEAR_API_KEY: "lin_api_test" } });
-    return answer.deliveries;
-  } finally {
-    await standIn.close();
-  }
-}
+const pollIssue = (createdAt: string, history: Record<string, unknown>[]): Promise<Delivery[]> => pollFrom(createdAt, history as Entry[], CURSOR);
 
 test("a move to a duplicate state is closed, on poll and on webhooks", async () => {
   const deliveries = await pollIssue("2026-12-01T09:00:00.000Z", [

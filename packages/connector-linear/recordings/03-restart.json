@@ -48,7 +48,7 @@
         "method": "POST",
         "path": "/graphql",
         "body": {
-          "query": "query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: 10, before: $page, orderBy: updatedAt, filter: { team: { key: { eq: $team } }, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { name type } labels(first: 20) { nodes { id name } } creator { id name app } botActor { name type } history(first: 20) { nodes { id createdAt actor { id name app } botActor { name type } addedLabelIds removedLabelIds fromState { name type } toState { name type } toAssignee { id name } fromTitle toTitle updatedDescription } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }",
+          "query": "query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: 10, before: $page, orderBy: updatedAt, filter: { team: { key: { eq: $team } }, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { name type } labels(first: 20) { nodes { id name } } creator { id name app } botActor { name type } history(first: 20) { nodes { id createdAt actor { id name app } botActor { name type } addedLabelIds removedLabelIds fromState { name type } toState { name type } fromAssignee { id name } fromAssigneeId toAssignee { id name } fromTitle toTitle updatedDescription } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }",
           "variables": {
             "team": "ENG",
             "since": "2026-12-11T15:00:00.000Z",
@@ -100,6 +100,8 @@
                         ],
                         "fromState": null,
                         "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
                         "toAssignee": null,
                         "fromTitle": null,
                         "toTitle": null,
@@ -118,6 +120,8 @@
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
                         "toAssignee": null,
                         "fromTitle": "Dark mode",
                         "toTitle": "Add dark mode",
@@ -136,6 +140,8 @@
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
                         "toAssignee": {
                           "id": "9ace0c0d-0000-4000-8000-000000000003",
                           "name": "Grace Hopper"
@@ -159,6 +165,8 @@
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
                         "toAssignee": null,
                         "fromTitle": null,
                         "toTitle": null,

@@ -579,12 +579,15 @@ page calls through the browser's own fetch.
 
 ### 6.5 The first-party connectors
 
-Each is a package of the repository, with recorded events and its live story. All give the same
-kinds where the service has them: `opened`, `labeled`, `unlabeled`, `commented`, `assigned`,
-`unassigned`, `closed`, `reopened` and `updated`. Fields: `label` on `labeled` and `unlabeled`,
-`comment` on `commented`, `assignee` on `assigned` and `unassigned`, and `state`, the service's
-own word for the item's state. A change the list does not name passes through with the service's
-own word as its kind, such as GitHub's `milestoned`.
+Each is a package of the repository, with recorded events and its live story. All five give the
+same kinds where the service reports them: `opened`, `labeled`, `unlabeled`, `commented`,
+`assigned`, `unassigned`, `closed`, `reopened` and `updated`. Fields: `label` on `labeled` and
+`unlabeled`, `comment` on `commented`, `assignee` on `assigned` and `unassigned`, and `state`, the
+service's own word for the item's state. A change of assignee from one person to another gives
+`assigned` for the new person and `unassigned` for the old one, each with its own id and with that
+person as `assignee`. GitHub and GitLab pass an action the list does not name through with the
+service's own word as its kind, such as GitHub's `milestoned`. Jira, Linear and ClickUp give any
+other change to a field as `updated`.
 
 | Connector | Poll | Webhook | Report | Item |
 |---|---|---|---|---|

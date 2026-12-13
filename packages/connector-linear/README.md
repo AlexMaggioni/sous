@@ -106,9 +106,9 @@ connections, but if it counted a plain list as 50 records, a page of issues woul
 | Query | Points |
 |---|---|
 | The latest times (`SousLatest`) | 5 |
-| A page of issues (`SousIssues`) | 2,127 |
+| A page of issues (`SousIssues`) | 2,387 |
 | A page of comments (`SousComments`) | 1,637 |
-| A page of one issue's further history (`SousHistory`) | 452 |
+| A page of one issue's further history (`SousHistory`) | 517 |
 | The names of up to 250 labels (`SousLabels`) | 301 |
 
 Linear allows an API key 3,000,000 points and 2,500 requests an hour, and an OAuth app 2,000,000
@@ -116,13 +116,13 @@ points an hour. What a poll costs depends on what changed:
 
 - A quiet poll sends `SousLatest` alone: 5 points and 1 request. At one poll a minute that is 300
   points and 60 requests an hour.
-- A poll that finds a new label reads one page of issues: about 2,130 points in 2 requests, plus 301
+- A poll that finds a new label reads one page of issues: about 2,390 points in 2 requests, plus 301
   when an entry names a label its issue no longer has. One that finds a new comment reads one page
-  of comments: about 1,640 points. One that finds both costs about 3,770, so a change of each every
-  minute comes to about 226,000 points and 180 requests an hour.
+  of comments: about 1,640 points. One that finds both costs about 4,030, so a change of each every
+  minute comes to about 242,000 points and 180 requests an hour.
 - A poll at every cap reads 5 pages of issues, 5 more pages of history for each of the 50 issues,
-  the names of labels and 5 pages of comments: about 132,000 points in 262 requests. An API key's
-  hourly limit covers about 22 such polls by points and 9 by requests. A team that changes faster
+  the names of labels and 5 pages of comments: about 150,000 points in 262 requests. An API key's
+  hourly limit covers about 20 such polls by points and 9 by requests. A team that changes faster
   than that for an hour is better served by webhooks.
 
 Linear makes a history entry along with a new issue, such as the one that sets its first state. The
@@ -136,6 +136,7 @@ an automation adds as the issue is made. A webhook gives that change as `labeled
 | `labeled` | a history entry's `addedLabelIds`, one per label | `<entry id>:labeled:<label id>` | the entry's actor | `label`, `state` |
 | `unlabeled` | a history entry's `removedLabelIds`, one per label | `<entry id>:unlabeled:<label id>` | the entry's actor | `label`, `state` |
 | `assigned` | a history entry with `toAssignee` | `<entry id>:assigned` | the entry's actor | `assignee` (the name), `state` |
+| `unassigned` | a history entry with `fromAssignee`, or with `fromAssigneeId` alone | `<entry id>:unassigned` | the entry's actor | `assignee` (the name, or the user's id when Linear no longer shows that user), `state` |
 | `closed` | a history entry whose `toState` is of type `completed`, `canceled` or `duplicate` | `<entry id>:closed` | the entry's actor | `state` |
 | `reopened` | a history entry whose `fromState` is closed and whose `toState` is not | `<entry id>:reopened` | the entry's actor | `state` |
 | `updated` | any other move of state, and an entry that gives no kind above, such as a new title | `<entry id>:updated` | the entry's actor | `state` |
@@ -144,7 +145,8 @@ an automation adds as the issue is made. A webhook gives that change as `labeled
 `state` is the name of the issue's current workflow state, such as `In Progress`. One history
 entry can give several deliveries, such as two labels and an assignee changed at once. Each has the
 label's id in its own id, so no two are the same. A label that was deleted or is hidden has no name
-in the entry, so its `label` field is its id.
+in the entry, so its `label` field is its id. A change from one assignee to another gives `assigned`
+for the new one and `unassigned` for the one before, as the GitHub and GitLab connectors do.
 
 Every delivery has `source: linear`, `item: linear:<identifier>` such as `linear:ENG-12`, the
 issue's `title`, its labels' names in `labels`, and `at`, Linear's own time of the event. For an
@@ -170,13 +172,16 @@ whose id it has seen, so a replayed webhook starts nothing.
 | `labeled` | Issue `update` whose `updatedFrom.labelIds` lacks a label the issue has | `<issue id>:labeled:<label id>:<updatedAt>` | `label`, `state` |
 | `unlabeled` | Issue `update` whose `updatedFrom.labelIds` has a label the issue lost | `<issue id>:unlabeled:<label id>:<updatedAt>` | `label` (the label's id), `state` |
 | `assigned` | Issue `update` with `updatedFrom.assigneeId` and an assignee now | `<issue id>:assigned:<user id>:<updatedAt>` | `assignee`, `state` |
+| `unassigned` | Issue `update` whose `updatedFrom.assigneeId` names the assignee before | `<issue id>:unassigned:<user id>:<updatedAt>` | `assignee` (the user's id), `state` |
 | `closed` | Issue `update` with `updatedFrom.stateId`, now completed, canceled or a duplicate | `<issue id>:closed:<state id>:<updatedAt>` | `state` |
 | `reopened` | Issue `update` with `updatedFrom.stateId`, out of a closed state | `<issue id>:reopened:<state id>:<updatedAt>` | `state` |
-| `updated` | Issue `update` that changes another state, removes the assignee, or changes the title, description, priority, estimate, due date, project, milestone, cycle, parent or team | `<issue id>:updated:<updatedAt>` | `state` |
+| `updated` | Issue `update` that changes another state, or changes the title, description, priority, estimate, due date, project, milestone, cycle, parent or team | `<issue id>:updated:<updatedAt>` | `state` |
 | `commented` | Comment `create` | `<comment id>:commented`, as a poll gives it | `comment` |
 
 A webhook names a removed label's id only, so `fields.label` of an `unlabeled` webhook is the
-label's id, not its name. Filter on `labels` to test what the issue still has.
+label's id, not its name. Filter on `labels` to test what the issue still has. In the same way, a
+webhook names the assignee before by id only, so `fields.assignee` of an `unassigned` webhook is
+the user's id. A change from one assignee to another gives `assigned` and `unassigned`.
 
 A webhook's `at` is the payload's `createdAt`, and `raw` is the whole payload. A comment's item
 comes from its issue's identifier, or else from the payload's `url`. Linear's own history entries
@@ -240,6 +245,12 @@ is not in the list, so an HTML comment such as `<!-- sous -->` may be dropped or
 from a cursor that gives each kind, a restart from that poll's cursor, one webhook per kind, and a
 report with its request body. Every request is `POST /graphql`, so the replay server answers them
 in order. The response bodies follow Linear's documented shapes, kept short.
+
+Linear's webhook page shows no Issue update. `13-receive-unassigned.json` takes `updatedFrom` from
+that page, which says it holds the previous values of the properties that changed. It takes
+`assignee` and `assigneeId` from `IssueWebhookPayload` in the SDK's schema file. The unassignment
+in `02-poll.json` takes `fromAssignee` and `fromAssigneeId` from `IssueHistory` in the same file.
+Both pages are in the list below.
 
 ## Linear's documentation
 
