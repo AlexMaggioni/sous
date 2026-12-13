@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-early-exit",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

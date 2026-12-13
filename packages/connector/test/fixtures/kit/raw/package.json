@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-raw",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}
