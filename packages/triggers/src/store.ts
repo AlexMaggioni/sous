@@ -145,6 +145,10 @@ export function openStore(home: string) {
     reports(): string | undefined {
       return readText(files.reports);
     },
+    /** Renames reports.json to reports.json.damaged, over an older one. */
+    setReportsAside(): void {
+      renameSync(files.reports, `${files.reports}.damaged`);
+    },
     /** Writes reports.json whole. */
     setReports(text: string): void {
       writeWhole(files.reports, text);

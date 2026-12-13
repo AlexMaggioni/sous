@@ -575,7 +575,9 @@ waits at an approval while another works, the report comes when the whole run wa
 
 The reports of one run go in order: each waits for the one before it to be sent or dropped. A
 failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then dropped. Each failure
-goes into the delivery log as `error`. A report never changes the run.
+goes into the delivery log as `error`. A report never changes the run. A run keeps the report
+target, settings included, that its trigger had when the run started, so a retry after the file
+changes still uses them.
 
 The base already raises a desktop notification when a run waits, so an approval in a triggered
 run gives both the `waiting` report and the notification.

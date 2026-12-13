@@ -6,7 +6,7 @@
 // repeats one. A report never changes the run.
 
 import type { Delivery, ReportRequest, ReportStatus } from "@sous-run/connector";
-import { type Client, type EventView, SousError } from "@sous-run/sdk";
+import { type Client, type EventView, type ResultView, SousError } from "@sous-run/sdk";
 import { connectorEntry } from "./connector-entry.js";
 import type { Trigger } from "./file.js";
 import { triggerKey } from "./home.js";
@@ -14,7 +14,11 @@ import type { Place } from "./request.js";
 import { callConnector, connectorEnv } from "./runner.js";
 import type { Store } from "./store.js";
 
-/** Where a trigger's reports go, resolved from its `report` and its source. */
+/**
+ * Where a trigger's reports go, resolved from its `report` and its source when the run is
+ * followed. reports.json keeps it with the run, so a report tried again after the person changes
+ * the trigger file still goes with the settings the run started with.
+ */
 interface Target {
   /** The connector setting, as the trigger file gives it. */
   connector: string;
@@ -57,7 +61,10 @@ interface Followed {
   approvals: Record<string, string>;
   /** Whether the run ended: no event is read after it. */
   ended: boolean;
-  /** The ISO time the status check first saw the run interrupted, while it stays so. */
+  /**
+   * Since when the run is interrupted, while it stays so, as an ISO time: its interrupted status
+   * event's time when the events give one, else the time of the first status check that saw it.
+   */
   interrupted?: string;
   /** Whether the run gave its waiting report for being interrupted. */
   stalled?: boolean;
@@ -96,14 +103,12 @@ function targetOf(trigger: Trigger): Target | undefined {
 }
 
 /**
- * The results of a run, which GET /runs/<id> gives from design 8.5 on. Until then the run has
- * none. This is the one place that reads them.
+ * The results of a run by their names, from the list GET /runs/<id> gives (design 8.5). A result
+ * no entry saved has no value, and is left out.
  */
 async function resultsOf(client: Client, run: string): Promise<Record<string, string>> {
-  const view = (await client.runs.get(run)) as { results?: unknown };
-  const results = view.results;
-  if (typeof results !== "object" || results === null) return {};
-  return Object.fromEntries(Object.entries(results).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  const results: ResultView[] = (await client.runs.get(run)).results ?? [];
+  return Object.fromEntries(results.filter((result) => result.value !== undefined).map((result) => [result.name, result.value!]));
 }
 
 /** What a report call gives when the part stopped before its turn in the lane. */
@@ -140,9 +145,27 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
   const readAt = new Map<string, number>();
   let stopped = false;
 
-  /** The runs followed, read from reports.json once. */
+  /**
+   * The runs followed, read from reports.json once. A file that does not read is set aside as
+   * reports.json.damaged with one error line in the log, and the part follows the runs after it.
+   */
   function followed(): Followed[] {
-    runs ??= (JSON.parse(store.reports() ?? '{ "runs": [] }') as { runs: Followed[] }).runs;
+    if (runs) return runs;
+    try {
+      const read = JSON.parse(store.reports() ?? '{ "runs": [] }') as { runs?: unknown };
+      if (!Array.isArray(read.runs)) throw new Error("it has no list of runs.");
+      runs = read.runs as Followed[];
+    } catch (error) {
+      runs = [];
+      store.setReportsAside();
+      store.log({
+        at: now().toISOString(),
+        project: "",
+        trigger: "",
+        outcome: "error",
+        why: `~/.sous/triggers/reports.json does not read: ${(error as Error).message} sous set it aside as reports.json.damaged, and sends no report of the runs it held.`,
+      });
+    }
     return runs;
   }
 
@@ -181,9 +204,13 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
     if (event.kind === "approval") one.approvals[event.entry] = event.text;
     if (event.kind === "approved") delete one.approvals[event.entry];
     if (event.kind !== "status" || event.frame !== "") return true;
-    // The queued status comes with design 8.6, so the sdk's type lacks it.
+    // The queued status comes with design 8.6, and an interrupted one is no event yet, so the sdk's type lacks both.
     const status = event.status as string;
-    const reason = (event as { reason?: string }).reason;
+    const reason = event.reason;
+    if (status === "interrupted") {
+      one.interrupted = event.at;
+      return true;
+    }
     one.interrupted = undefined;
     one.stalled = undefined;
     if (status === "queued") add(one, "queued", TEXTS.queued);
@@ -253,7 +280,12 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
   async function deliver(one: Followed, report: Pending): Promise<string | undefined | typeof SKIPPED> {
     const found = connectorEntry(one.target.connector, one.project);
     if ("problem" in found) return found.problem;
-    const all = secrets();
+    let all: Record<string, string>;
+    try {
+      all = secrets();
+    } catch (error) {
+      return `~/.sous/secrets.env does not read: ${(error as Error).message}`;
+    }
     const values = Object.fromEntries(one.target.secrets.filter((name) => all[name] !== undefined).map((name) => [name, all[name]!]));
     const request: ReportRequest = {
       settings: one.target.settings,
