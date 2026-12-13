@@ -773,7 +773,7 @@ ids and the engine on each machine begins them.
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |
 | `sous trigger fire <name> [--delivery <id> \| --file <path>]` | `POST /triggers/fire` | Takes a delivery now through every check. A clock trigger takes a tick. |
-| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. |
+| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. It gives 50 lines, or `limit`, and 500 at most: a larger `limit` gives 500. |
 | `sous connector check <path>` | `POST /triggers/check-connector` | Runs the conformance kit on a connector folder. |
 | `sous run ... --from <remote>[/<branch>]` | `POST /runs` with `from` | Starts from the remote. |
 
@@ -886,6 +886,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     as the scope asks, with no file to keep by hand.
 31. **The doctor does not check a trigger's remote.** That needs git, which the triggers part does
     not run. A run that cannot fetch fails with the reason, and its report says so.
+32. **A fired delivery gets a fresh id, `<id>~fire-<ms>`.** `sous trigger fire` would otherwise
+    stop at the duplicate check for a delivery the trigger already saw. A person who fires by hand
+    wants a run, and the log still shows which delivery it replayed.
 33. **A claim follows the rule of a look.** A request begins now only when a look would begin it
     at the back of the queue. A queued entry that waits for its own trigger's full group then does
     not send a `sous run` in the same project to the queue, and an entry ahead in a group the

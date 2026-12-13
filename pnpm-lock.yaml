@@ -103,6 +103,12 @@ importers:
       '@sous-run/connector':
         specifier: workspace:*
         version: link:../connector
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
   packages/view:
     dependencies:
