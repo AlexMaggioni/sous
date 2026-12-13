@@ -122,11 +122,16 @@ accepts any other event with no deliveries. A webhook names only the issue's cur
 a status change is `closed` or `reopened` by that status's category, and a change that clears the
 resolution is `reopened`.
 
+A webhook carries the issue in the form of the REST API's version 2. A description or a comment's
+body is wiki markup text, which a webhook's delivery keeps as it is in `body`. A poll reads the
+version 3 document and gives its plain text, so the two bodies of one event can differ in
+markup. The ids are the same.
+
 ## Reports
 
 A report posts a comment on the issue with `POST /rest/api/3/issue/<key>/comment`, in the
-Atlassian document format: the report's text, then its link, then the line `Reported by sous.` A report on an item that does not
-start with `jira:` fails with a sentence and sends nothing.
+Atlassian document format: the report's text, then its link, then the line `Reported by sous.`
+A report on an item that does not start with `jira:` fails with a sentence and sends nothing.
 
 ## A trigger
 

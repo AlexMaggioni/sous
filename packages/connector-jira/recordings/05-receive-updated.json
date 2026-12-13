@@ -16,7 +16,7 @@
     "webhookEvent": "jira:issue_updated",
     "issue_event_type_name": "issue_updated",
     "user": {
-      "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+      "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
       "accountId": "5b10ac8d82e05b22cc7d4ef5",
       "accountType": "atlassian",
       "displayName": "Ana Lima",
@@ -25,12 +25,12 @@
     "issue": {
       "expand": "",
       "id": "10003",
-      "self": "https://acme.atlassian.net/rest/api/3/issue/10003",
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003",
       "key": "ENG-3",
       "fields": {
         "summary": "Add a dark mode",
         "status": {
-          "self": "https://acme.atlassian.net/rest/api/3/status/1",
+          "self": "https://acme.atlassian.net/rest/api/2/status/1",
           "id": "1",
           "name": "To Do",
           "statusCategory": {
@@ -43,14 +43,14 @@
           "sous"
         ],
         "assignee": {
-          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+          "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
           "accountId": "5b10ac8d82e05b22cc7d4ef5",
           "accountType": "atlassian",
           "displayName": "Ana Lima",
           "active": true
         },
         "creator": {
-          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+          "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
           "accountId": "5b10ac8d82e05b22cc7d4ef5",
           "accountType": "atlassian",
           "displayName": "Ana Lima",
@@ -58,21 +58,7 @@
         },
         "created": "2026-12-11T10:00:00.000+0000",
         "updated": "2026-12-11T10:05:00.000+0000",
-        "description": {
-          "type": "doc",
-          "version": 1,
-          "content": [
-            {
-              "type": "paragraph",
-              "content": [
-                {
-                  "type": "text",
-                  "text": "The settings page needs a dark theme."
-                }
-              ]
-            }
-          ]
-        }
+        "description": "The settings page needs a dark theme."
       }
     },
     "changelog": {
@@ -81,7 +67,6 @@
         {
           "field": "labels",
           "fieldtype": "jira",
-          "fieldId": "labels",
           "from": null,
           "fromString": "",
           "to": null,
@@ -90,7 +75,6 @@
         {
           "field": "assignee",
           "fieldtype": "jira",
-          "fieldId": "assignee",
           "from": null,
           "fromString": null,
           "to": "5b10ac8d82e05b22cc7d4ef5",

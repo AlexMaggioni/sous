@@ -98,7 +98,7 @@ const updated = (items: unknown[], status: { id: string; name: string; key: stri
   issue: issue(status),
   changelog: { id: 10032, items },
 });
-const item = (field: string, from: string | null, fromString: string | null, to: string | null, toString: string | null) => ({ field, fieldtype: "jira", fieldId: field, from, fromString, to, toString });
+const item = (field: string, from: string | null, fromString: string | null, to: string | null, toString: string | null) => ({ field, fieldtype: "jira", from, fromString, to, toString });
 const DONE = { id: "10001", name: "Done", key: "done" };
 const PROGRESS = { id: "3", name: "In Progress", key: "indeterminate" };
 
@@ -167,7 +167,7 @@ test("a webhook from the token's own user that is not a sous comment is not from
 
 test("a webhook comment that carries the report's mark is from a bot", async () => {
   const [created] = accepted(await receive(recording("09-receive-report-comment.json").body, { secret: SECRET }));
-  assert.deepEqual({ actor: created.actor, body: created.body }, { actor: { name: "Sam Diaz", bot: true }, body: "sous finished the run.\nReported by sous." });
+  assert.deepEqual({ actor: created.actor, body: created.body }, { actor: { name: "Sam Diaz", bot: true }, body: "sous finished the run.\n\nReported by sous." });
   const reported = (recording("09-receive-report-comment.json").body as { comment: unknown }).comment;
   const body = { ...updated([], PROGRESS, owner), issue_event_type_name: "issue_commented", comment: reported };
   delete (body as { changelog?: unknown }).changelog;

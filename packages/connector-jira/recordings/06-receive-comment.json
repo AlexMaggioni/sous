@@ -15,41 +15,27 @@
     "timestamp": 1796990400000,
     "webhookEvent": "comment_created",
     "comment": {
-      "self": "https://acme.atlassian.net/rest/api/3/issue/10003/comment/10100",
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003/comment/10100",
       "id": "10100",
       "author": {
-        "self": "https://acme.atlassian.net/rest/api/3/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+        "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
         "accountId": "5b10ac8d82e05b22cc7d4ef5",
         "accountType": "atlassian",
         "displayName": "Ana Lima",
         "active": true
       },
-      "body": {
-        "type": "doc",
-        "version": 1,
-        "content": [
-          {
-            "type": "paragraph",
-            "content": [
-              {
-                "type": "text",
-                "text": "Please start on this."
-              }
-            ]
-          }
-        ]
-      },
+      "body": "Please start on this.",
       "created": "2026-12-11T12:00:00.000+0000",
       "updated": "2026-12-11T12:00:00.000+0000"
     },
     "issue": {
       "id": "10003",
-      "self": "https://acme.atlassian.net/rest/api/3/issue/10003",
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003",
       "key": "ENG-3",
       "fields": {
         "summary": "Add a dark mode",
         "status": {
-          "self": "https://acme.atlassian.net/rest/api/3/status/3",
+          "self": "https://acme.atlassian.net/rest/api/2/status/3",
           "id": "3",
           "name": "In Progress",
           "statusCategory": {

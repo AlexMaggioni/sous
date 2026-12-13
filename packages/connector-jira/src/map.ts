@@ -82,7 +82,10 @@ export function jiraTime(text: string): string {
   return text.replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
 }
 
-/** The plain text of an Atlassian document. Blocks go on lines of their own. Text is kept as it is. */
+/**
+ * The plain text of an Atlassian document, as a poll gives a description or a comment. Blocks go
+ * on lines of their own. A webhook gives wiki markup text instead, which is kept as it is.
+ */
 export function textOf(doc: unknown): string {
   if (typeof doc === "string") return doc;
   const lines: string[] = [];
@@ -112,9 +115,9 @@ export function textOf(doc: unknown): string {
  */
 export const REPORT_MARK = "Reported by sous.";
 
-/** Whether a comment's text ends with the report's mark, on a line of its own. */
+/** Whether a comment's text ends with the report's mark, on a line of its own, after any line ends. */
 function reportedBySous(text: string): boolean {
-  return text.split("\n").at(-1)?.trim() === REPORT_MARK;
+  return text.trim().split("\n").at(-1)?.trim() === REPORT_MARK;
 }
 
 /** Who made a change, and whether it is a bot: an app account, or the account the setting names. */
