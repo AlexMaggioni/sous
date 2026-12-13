@@ -383,10 +383,14 @@ trigger's named secrets, nothing else of the server's.
 |---|---|---|
 | `describe` | `{}` | `{ name, version, verbs: ["poll", "receive", "report"], secrets: [names] }` |
 | `poll` | `{ settings, cursor }` | `{ deliveries, cursor }` |
-| `receive` | `{ settings, headers, body64 }` | `{ accept: true, deliveries }` or `{ accept: false, why }` |
+| `receive` | `{ settings, headers, query, body64 }` | `{ accept: true, deliveries }` or `{ accept: false, why }` |
 | `report` | `{ settings, item, delivery, status, text, run, link, results }` | `{ ok: true }` |
 
 A program that fails exits with a code other than 0 and writes `{ "error": "<sentence>" }`.
+
+In `receive`, `headers` have lower-case names, `query` holds the address's query parameters as
+texts, and `body64` is the raw body in base64. A service that proves itself in the address, as
+Jira does, is checked by its connector from `query` (choice 34).
 
 Each trigger has at most one connector call at a time, and each run's reports go one at a time.
 The triggers part starts these calls from its tick and does not wait for them there, so a slow
@@ -450,10 +454,37 @@ A recording is a folder of JSON files, one per case. Each case names its verb:
 }
 ```
 
-The server answers each request with the first unused exchange of the same method and path, and a
-request the recording lacks fails the case. A `receive` case gives `headers` and `body` in place of
-`exchanges`, and the kit signs the body with the case's secret. A `report` case gives its request
-and the exchanges the report must make, with each request's body.
+The kit reads the cases in the order of their file names. The server answers each request with the
+first unused exchange of the same method and path, and a request the recording lacks fails the
+case. A poll case may give `"cursor": { "from": "<file name of an earlier case>" }`; the kit then
+runs that case first and passes the cursor it answered.
+
+A `receive` case gives `headers`, `query` and `body` in place of `exchanges`, with `prove`, which
+says how its sender proves itself, and `expect`, which is `{ accept, deliveries }`:
+
+```json
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": { "GITHUB_WEBHOOK_SECRET": "test-secret" },
+  "headers": { "x-github-event": "issues" },
+  "query": {},
+  "body": { "action": "labeled" },
+  "prove": { "secret": "GITHUB_WEBHOOK_SECRET", "header": "x-hub-signature-256", "hmac": "sha256", "prefix": "sha256=" },
+  "expect": { "accept": true, "deliveries": [{ "id": "7", "kind": "labeled", "item": "github:acme/app#3" }] }
+}
+```
+
+`body` is a JSON value, sent as its JSON text, or `bodyText` gives the raw text instead. `prove`
+names a secret and one place, and the kit fills that place before it calls `receive`:
+
+- `header` with `hmac` (`sha256` or `sha1`) puts the hex HMAC of the raw body, keyed by the
+  secret, in that header, after `prefix` (default none). GitHub, ClickUp and Linear prove this way.
+- `header` alone puts the secret's value in that header, as GitLab's `X-Gitlab-Token` does.
+- `query` puts the secret's value in that query parameter, as a secret in Jira's address does.
+
+A `report` case gives `request`, the report request of 6.1 without `settings`, and the exchanges
+the report must make, each request with its `body`.
 
 The kit checks that:
 
@@ -463,8 +494,8 @@ The kit checks that:
 4. A poll with no cursor gives a cursor.
 5. A poll from the cursor of the case before it, with the recording's later events, gives each of
    those events once, and none of the first case's. That is what a restart does.
-6. A `receive` case with a good signature is accepted, and the same case with one byte of the
-   signature changed is refused.
+6. A `receive` case with a good proof is accepted, and the same case with one byte of the proof
+   changed is refused.
 7. A `report` case makes each request its exchanges list, with the body they give.
 
 Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`, and check 7 when
@@ -840,6 +871,20 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     not send a `sous run` in the same project to the queue, and an entry ahead in a group the
     request needs still goes first. The claim and the look share one walk, so the two rules
     cannot drift apart.
+34. **The kit proves a `receive` case the way its service does.** GitHub, ClickUp and Linear sign
+    the body with an HMAC, GitLab sends its token in a header, and Jira puts a secret in the
+    address. A `prove` key in each case covers the three with one kit. `receive` gets the
+    address's `query`, so a connector can check a secret there; without it, Jira's webhooks could
+    not be proved.
+35. **A remote's git calls stop after 60 seconds in all.** A cap on the total time is simple, and
+    it also stops a remote that sends a byte now and then. A first fetch of a large remote that
+    shares little with the project can pass it. The start then fails with the sentence, and a
+    `git fetch` by hand in the project makes the next start fast.
+36. **A run `from` a remote checks its workflow and scripts in the project folder.** `sous check`,
+    `sous trigger test` and the start's own checks read the project folder before any fetch, so
+    they answer at once and the same way for a queued run. The run then uses the fetched commit's
+    copies. A script that exists only on the remote fails the check, so the project folder must
+    be on a branch that has the workflow's scripts.
 
 ## 13. Build
 
