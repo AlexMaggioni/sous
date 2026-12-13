@@ -2,11 +2,12 @@
 // then the warnings, and exits 1 on a problem. init writes a working workflow into an empty git
 // project, which check then passes. doctor fails until the skill is installed, and skill installs,
 // shows and removes the sous skill in the places of Claude Code and Codex in the command's HOME,
-// in place of the copy sous 0.2.0 installed there (decision 106).
+// in place of the copy sous 0.2.0 installed there (decision 106), or of a link, or a chain of
+// links, that ends at a cli package's skill folder.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import type { Catalog, Doctor } from "@sous-run/sdk";
 import { homePaths } from "@sous-run/engine";
@@ -142,6 +143,123 @@ test("doctor fails until the skill is installed, and skill install, status and u
   assert.deepEqual(Object.values(blocked), [1, "", `sous: ${claude} holds something sous did not put there. Move it aside, then run sous skill install again.\n`]);
   assert.equal(readFileSync(join(claude, "SKILL.md"), "utf8"), "Mine.\n");
   assert.ok(!existsSync(codex), "a blocked install writes nothing");
+});
+
+/** Puts a link at `place` to `target`, after removing what was there, and makes the place's folder. rmSync leaves a broken link there. */
+function relink(place: string, target: string): void {
+  const held = lstatSync(place, { throwIfNoEntry: false });
+  if (held?.isSymbolicLink()) unlinkSync(place);
+  else if (held) rmSync(place, { recursive: true });
+  mkdirSync(dirname(place), { recursive: true });
+  symlinkSync(target, place);
+}
+
+test("skill install, status and uninstall treat a link to a link to a cli package's skill folder as a link, and touch only the first link", async (t) => {
+  const w = await world(t);
+  // The places of the machine the problem was found on: Claude Code's place in CLAUDE_CONFIG_DIR
+  // links to ~/.claude/skills/sous, which links to a checkout's skill folder.
+  const env = { CLAUDE_CONFIG_DIR: join(w.user, "profile") };
+  const sous = (...args: string[]) => w.sousWith({ env }, ...args);
+  const place = join(w.user, "profile", "skills", "sous");
+  const second = join(w.user, ".claude", "skills", "sous");
+  const codex = join(w.user, ".agents", "skills", "sous");
+  const folder = join(w.dir, "checkout", "packages", "cli", "skill", "sous");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "SKILL.md"), "The skill in a checkout.\n");
+  relink(second, folder);
+  const chain = () => relink(place, relative(dirname(place), second));
+  chain();
+  const end = realpathSync(folder);
+  const untouched = () => {
+    assert.equal(readlinkSync(second), folder, "the second link of the chain still points at the checkout");
+    assert.deepEqual(readdirSync(folder), ["SKILL.md"], "the folder at the end of the chain gains no file");
+    assert.equal(readFileSync(join(folder, "SKILL.md"), "utf8"), "The skill in a checkout.\n", "the folder at the end of the chain is unchanged");
+  };
+
+  const installed = await sous("skill", "install");
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${place}, in place of a link to ${end}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.ok(lstatSync(place).isDirectory(), "the place holds a copy, and no link");
+  assert.equal(readFileSync(join(place, "SKILL.md"), "utf8"), readFileSync(new URL("../skill/sous/SKILL.md", import.meta.url), "utf8"), "the place holds the skill of this sous");
+  assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
+  untouched();
+
+  chain();
+  assert.deepEqual(Object.values(await sous("skill", "status")), [0, `Claude Code: ${place}, a link to ${end}\nCodex: ${codex}, from sous 0.2.0\n`, ""]);
+  const status = await sous("skill", "status", "--json");
+  assert.equal(status.code, 0, status.err);
+  assert.deepEqual(JSON.parse(status.out), {
+    version: "0.2.0",
+    places: [
+      { program: "claude", place, held: "link", version: null, target: end, stale: false },
+      { program: "codex", place: codex, held: "copy", version: "0.2.0", target: null, stale: false },
+    ],
+  });
+  const json = await sous("skill", "install", "--json");
+  assert.equal(json.code, 0, json.err);
+  assert.deepEqual(JSON.parse(json.out), {
+    version: "0.2.0",
+    places: [
+      { program: "claude", place, replaced: "link", target: end },
+      { program: "codex", place: codex, replaced: "copy" },
+    ],
+  });
+  untouched();
+
+  chain();
+  assert.deepEqual(Object.values(await sous("skill", "uninstall")), [0, `The sous skill is removed from ${place} and ${codex}.\n`, ""]);
+  assert.throws(() => lstatSync(place), { code: "ENOENT" }, "uninstall removes the first link");
+  untouched();
+});
+
+test("skill install refuses a link whose chain ends anywhere but a cli package's skill folder, and nothing changes", async (t) => {
+  const w = await world(t);
+  const place = join(w.user, ".claude", "skills", "sous");
+  const codex = join(w.user, ".agents", "skills", "sous");
+  const mine = join(w.dir, "mine", "skills", "sous");
+  mkdirSync(mine, { recursive: true });
+  writeFileSync(join(mine, "SKILL.md"), "Mine.\n");
+  // A plain second link, and one whose own path ends as a cli package's skill folder does.
+  const throughs = [join(w.dir, "links", "sous"), join(w.dir, "fake", "packages", "cli", "skill", "sous")];
+  const ends: Array<[string, string]> = [
+    [mine, "a folder that is no sous package's skill"],
+    [join(w.dir, "gone", "skills", "sous"), "a target that is gone and no sous package's skill folder"],
+  ];
+  const refusal = `sous: ${place} holds something sous did not put there. Move it aside, then run sous skill install again.\n`;
+
+  for (const through of throughs)
+    for (const [end, what] of ends) {
+      const chain = `${place} to ${through} to ${what}`;
+      relink(through, end);
+      relink(place, through);
+      assert.deepEqual(Object.values(await w.sous("skill", "status")), [0, `Claude Code: ${place} holds something sous did not put there\nCodex: none, it would be ${codex}\n`, ""], chain);
+      assert.deepEqual(Object.values(await w.sous("skill", "install")), [1, "", refusal], chain);
+      assert.deepEqual(Object.values(await w.sous("skill", "uninstall")), [0, `No sous skill is installed.\n${place} holds something sous did not put there, and stays.\n`, ""], chain);
+      assert.equal(readlinkSync(place), through, chain);
+      assert.equal(readlinkSync(through), end, chain);
+      assert.ok(!existsSync(codex), `a blocked install writes nothing: ${chain}`);
+    }
+  assert.equal(readFileSync(join(mine, "SKILL.md"), "utf8"), "Mine.\n");
+});
+
+test("a chain of links whose last target is a cli package's skill folder that is gone reads as a stale link, and install replaces only its first link", async (t) => {
+  const w = await world(t);
+  const place = join(w.user, ".claude", "skills", "sous");
+  const codex = join(w.user, ".agents", "skills", "sous");
+  const second = join(w.dir, "links", "sous");
+  const gone = join(w.dir, "old", "packages", "cli", "skill", "sous");
+  relink(second, gone);
+  relink(place, second);
+
+  assert.deepEqual(Object.values(await w.sous("skill", "status")), [0, `Claude Code: ${place}, a link to ${gone}, which is gone. Run sous skill install to update it.\nCodex: none, it would be ${codex}\n`, ""]);
+  const status = await w.sous("skill", "status", "--json");
+  assert.equal(status.code, 0, status.err);
+  assert.deepEqual(JSON.parse(status.out).places[0], { program: "claude", place, held: "link", version: null, target: gone, stale: true });
+
+  const installed = await w.sous("skill", "install");
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${place}, in place of a link to ${gone}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.ok(lstatSync(place).isDirectory(), "the place holds a copy, and no link");
+  assert.equal(readlinkSync(second), gone, "the second link of the chain is unchanged");
+  assert.ok(!existsSync(gone), "install makes no folder at the end of the chain");
 });
 
 test("catalog lists the programs, the workflows and the agents, in text and in JSON", async (t) => {
