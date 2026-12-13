@@ -65,8 +65,12 @@ const BETWEEN = 16;
 const CAPTION = 18;
 const NW = 212;
 
-/** An exit's `when` as its label shows it: cut to 24 characters. The label's title holds it whole. */
-export const clipWhen = (when: string): string => (when.length > 24 ? `${when.slice(0, 23).trimEnd()}\u2026` : when);
+/**
+ * An exit's `when` as its label shows it: cut to 24 characters. A cut drops the punctuation and
+ * spaces it ends on, so "changes." reads "changes\u2026" and not as four dots. The label's title holds
+ * it whole.
+ */
+export const clipWhen = (when: string): string => (when.length > 24 ? `${when.slice(0, 23).replace(/[\s\p{P}]+$/u, "")}\u2026` : when);
 
 /**
  * An exit's `when` as it follows "<name> to <step>": a sentence, which starts with a capital, as
