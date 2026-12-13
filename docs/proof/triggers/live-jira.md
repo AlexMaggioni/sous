@@ -10,7 +10,7 @@ and once more by webhook if a public address is at hand.
 
 1. A Jira Cloud site you can use for tests, such as `https://<you>-sous-test.atlassian.net`, and
    in it a project with the key `SOUS`. Any project type works.
-2. An API token for your Atlassian account at
+2. An API token for your own Atlassian account at
    https://id.atlassian.com/manage-profile/security/api-tokens.
 3. A test repository on GitHub that you can push to and open pull requests on, cloned to a folder
    such as `~/jira-story`, with `gh` signed in.
@@ -87,8 +87,8 @@ Commit both files and push them, since a run starts from the remote's default br
 | 3 | Wait 30 seconds, then `sous trigger log jira-label` | One `baseline` line, and no run. |
 | 4 | In Jira, create the issue "Story one" in `SOUS`. | Within a minute the log shows an `opened` delivery that matched nothing. |
 | 5 | Add the label `sous` to the issue. | Within a minute the log shows a `labeled` delivery that started one run. `sous list` shows the run. |
-| 6 | Open the issue in Jira. | A comment by your account says the run started. A second comment says it finished, with the pull request's link. |
-| 7 | `sous trigger log jira-label` | The two comments came back as `commented` deliveries from a bot, and started nothing. |
+| 6 | Open the issue in Jira. | A comment by your account says the run started. A second comment says it finished, with the pull request's link. Each ends with the line "Reported by sous." |
+| 7 | `sous trigger log jira-label` | The `labeled` delivery from step 5 was yours, not a bot's, and started the run. The two comments came back as `commented` deliveries from a bot, by their last line, and started nothing. |
 | 8 | Remove the label `sous`, then add it again. | One `unlabeled` and one `labeled` delivery. The second run starts only after the first has ended. |
 | 9 | `sous serve --stop`, add a comment in Jira, then `sous serve --no-open`. | The next poll gives the comment once. `sous trigger log` shows one `commented` line for it. |
 
@@ -97,15 +97,14 @@ Commit both files and push them, since a run starts from the remote's default br
 This needs a public address in front of sous, such as a tunnel.
 
 1. Turn the polling trigger off with `sous trigger off jira-label`.
-2. Add a second trigger without `poll`, with your account id in `account` (from the `accountId`
-   of `https://<site>/rest/api/3/myself`, opened while signed in):
+2. Add a second trigger without `poll`. Leave out `account`, since the token is your own and your
+   own labels must start runs:
 
    ```yaml
      jira-hook:
        connector: "@sous-run/connector-jira@0.2.0"
        settings:
          site: https://<you>-sous-test.atlassian.net
-         account: <your account id>
        secrets: [JIRA_WEBHOOK_SECRET, JIRA_EMAIL, JIRA_API_TOKEN]
        when:
          kind: labeled
@@ -124,7 +123,8 @@ This needs a public address in front of sous, such as a tunnel.
    of that path with `?secret=<the value of JIRA_WEBHOOK_SECRET>` after it. Its events are Issue
    created and updated, and Comment created. Its JQL is `project = SOUS`.
 5. Create an issue and add the label `sous`. The log shows the `labeled` delivery at once, and
-   one run starts. The issue gets the started and the finished comments, as in step 6.
+   one run starts. The issue gets the started and the finished comments, as in step 6, and their
+   webhooks start nothing.
 6. Change one character of the secret in the webhook's URL in Jira and add a label again. The log
    shows the request `refused`, and no run starts.
 

@@ -2,6 +2,10 @@
 // one event gives one id whichever way it comes: `opened:<issue id>`, `comment:<comment id>`, and
 // `history:<changelog id>:<field>` for a change, with the label after it for a label's change. This
 // file is pure.
+//
+// A delivery is a bot's, by choice 38, when Jira flags its account as an app, when it is a comment
+// sous's report wrote, or when its account is the one the account setting names. The token's own
+// user is often the person, whose own label must start a run, so it is no bot by itself.
 
 import type { Delivery } from "@sous-run/connector";
 
@@ -9,7 +13,7 @@ import type { Delivery } from "@sous-run/connector";
 export interface Context {
   /** The site's address, for links, such as https://acme.atlassian.net. */
   site: string;
-  /** The account id of the token's own user, when it is known. */
+  /** The account the account setting names as sous's own, or null. */
   self: string | null;
   /** The category key of each status, by the status's id, such as "done". */
   categories: Map<string, string>;
@@ -101,10 +105,22 @@ export function textOf(doc: unknown): string {
   return lines.join("\n");
 }
 
-/** Who made a change, and whether it is a bot: an app account, or the token's own user. */
-function actorOf(user: User | undefined, context: Context): Delivery["actor"] | undefined {
+/**
+ * The last line of every comment sous's report writes. Jira's document format has no hidden
+ * comment, and neither the search nor a webhook carries a comment's properties, so the mark is a
+ * short line the reader sees.
+ */
+export const REPORT_MARK = "Reported by sous.";
+
+/** Whether a comment's text ends with the report's mark, on a line of its own. */
+function reportedBySous(text: string): boolean {
+  return text.split("\n").at(-1)?.trim() === REPORT_MARK;
+}
+
+/** Who made a change, and whether it is a bot: an app account, or the account the setting names. */
+function actorOf(user: User | undefined, context: Context, reported = false): Delivery["actor"] | undefined {
   if (!user) return undefined;
-  const bot = user.accountType === "app" || (context.self !== null && user.accountId === context.self);
+  const bot = reported || user.accountType === "app" || (context.self !== null && user.accountId === context.self);
   return { name: user.displayName ?? user.accountId ?? "", bot };
 }
 
@@ -149,7 +165,7 @@ function commented(issue: Issue, comment: Comment, raw: unknown, context: Contex
     id: `comment:${comment.id}`,
     kind: "commented",
     ...base(issue, context),
-    ...withActor(comment.author, context),
+    ...withActor(comment.author, context, reportedBySous(text)),
     body: text,
     at: jiraTime(comment.created ?? sent),
     fields: { comment: text, ...state(issue) },
@@ -157,8 +173,8 @@ function commented(issue: Issue, comment: Comment, raw: unknown, context: Contex
   };
 }
 
-function withActor(user: User | undefined, context: Context): Pick<Delivery, "actor"> {
-  const actor = actorOf(user, context);
+function withActor(user: User | undefined, context: Context, reported = false): Pick<Delivery, "actor"> {
+  const actor = actorOf(user, context, reported);
   return actor ? { actor } : {};
 }
 

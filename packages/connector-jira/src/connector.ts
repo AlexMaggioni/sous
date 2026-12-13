@@ -3,11 +3,11 @@
 // poll searches the issues updated since its cursor, newest first, with their changelogs and
 // comments. Its cursor is the update time of the newest issue it read and the keys of the issues
 // updated at that time, as JSON text. receive checks the secret in the webhook's address. report
-// posts a comment on the issue.
+// posts a comment on the issue that ends with the report's mark.
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
-import { issueDeliveries, jiraTime, webhookDeliveries, type Context } from "./map.js";
+import { issueDeliveries, jiraTime, REPORT_MARK, webhookDeliveries, type Context } from "./map.js";
 
 /** The issues one search page asks for. */
 export const PAGE_SIZE = 50;
@@ -36,7 +36,7 @@ interface SearchPage {
   isLast?: boolean;
 }
 
-/** The site, the API's address and the token user's account from the settings. */
+/** The site, the API's address and the account the settings name as sous's own. */
 function siteOf(settings: Settings): Site {
   const { site, api, account } = settings;
   if (typeof site !== "string" || !/^https?:\/\/[^/]/.test(site)) {
@@ -139,8 +139,6 @@ async function categories(site: Site, auth: string): Promise<Map<string, string>
 
 /** A poll from a cursor: the events after it, oldest first, and the cursor of the newest issue read. */
 async function fromCursor(site: Site, auth: string, clause: string, cursor: Cursor): Promise<PollAnswer> {
-  const me = (await call(site, auth, "GET", "/rest/api/3/myself")) as { accountId?: string };
-  const self = site.account ?? me.accountId ?? null;
   const jql = cursor.at === null ? `${clause} ORDER BY updated DESC` : `${clause} AND updated >= "${jqlTime(cursor.at)}" ORDER BY updated DESC`;
   const issues: { key: string; fields?: { updated?: string } }[] = [];
   let token: string | undefined;
@@ -152,7 +150,7 @@ async function fromCursor(site: Site, auth: string, clause: string, cursor: Curs
     token = page.nextPageToken;
     if (older !== -1 || !token || page.isLast === true) break;
   }
-  const context: Context = { site: site.site, self, categories: new Map() };
+  const context: Context = { site: site.site, self: site.account, categories: new Map() };
   const map = () => issues.flatMap((issue) => issueDeliveries(issue, context)).filter((delivery) => after(delivery, cursor));
   let deliveries = map();
   if (deliveries.some((delivery) => /^history:[^:]+:status$/.test(delivery.id))) {
@@ -170,11 +168,12 @@ function same(given: string, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected)) && given.length === expected.length;
 }
 
-/** The comment's body in the Atlassian document format: the text, then the link. */
+/** The comment's body in the Atlassian document format: the text, then the link, then the mark. */
 function commentOf(text: string, link: string | undefined): unknown {
   const content: unknown[] = [{ type: "text", text }];
   if (link) content.push({ type: "text", text: " " }, { type: "text", text: link, marks: [{ type: "link", attrs: { href: link } }] });
-  return { body: { type: "doc", version: 1, content: [{ type: "paragraph", content }] } };
+  const mark = { type: "paragraph", content: [{ type: "text", text: REPORT_MARK }] };
+  return { body: { type: "doc", version: 1, content: [{ type: "paragraph", content }, mark] } };
 }
 
 export const jira = {

@@ -14,7 +14,7 @@ connector speaks the protocol of `@sous-run/connector`: `describe`, `poll`, `rec
 | `api` | The API's address. Left out, it is the site. | all |
 | `project` | A project key, such as `ENG`. The poll reads that project's issues. | poll |
 | `jql` | A JQL query in place of `project`, without `ORDER BY`. | poll |
-| `account` | The account id of the token's user, for webhooks to mark its own changes as a bot's. | receive |
+| `account` | The account id of a machine account you gave sous. Its changes count as a bot's. | poll, receive |
 
 A poll needs `project` or `jql`. A setting that is missing or of the wrong type fails the verb
 with a sentence that names it.
@@ -61,11 +61,20 @@ Ids are the same from a poll and from a webhook: `opened:<issue id>`, `comment:<
 
 ### Bots
 
-`actor.bot` is true for an account whose `accountType` is `app`, such as Automation for Jira, and
-for the token's own user. A poll learns the token's user from `GET /rest/api/3/myself`, so the
-comments sous posts as reports do not start runs. A webhook comes with no token, so it learns
-the user from the `account` setting. Find your account id in the address of your Jira profile
-page, or in the `accountId` that `/rest/api/3/myself` answers.
+`actor.bot` is true in three cases, on a poll and on a webhook alike:
+
+1. Jira flags the account as an app: its `accountType` is `app`, such as Automation for Jira.
+2. The delivery is a comment that sous's own report wrote. Its last line is `Reported by sous.`
+3. The account is the one the `account` setting names.
+
+The token's own user is not a bot by itself. The token is often your own, and your own label must
+start a run. The connector does not look the token's user up. When you give sous a machine
+account of its own, put that account's id in `account`. You find it in the `accountId` that
+`https://<site>/rest/api/3/myself` answers while you are signed in as that account.
+
+The report's mark is a visible last line because Jira keeps nothing hidden that a poll and a
+webhook both carry. Jira's document format has no HTML comment, and a comment's properties come
+neither with the search's comments nor with a webhook's comment.
 
 ## Polling
 
@@ -110,7 +119,7 @@ resolution is `reopened`.
 ## Reports
 
 A report posts a comment on the issue with `POST /rest/api/3/issue/<key>/comment`, in the
-Atlassian document format: the report's text, then its link. A report on an item that does not
+Atlassian document format: the report's text, then its link, then the line `Reported by sous.` A report on an item that does not
 start with `jira:` fails with a sentence and sends nothing.
 
 ## A trigger
@@ -136,7 +145,7 @@ triggers:
       link: pr_url
 ```
 
-For webhooks, leave out `poll`, add `account` to `settings`, and list
+For webhooks, leave out `poll` and list
 `[JIRA_WEBHOOK_SECRET, JIRA_EMAIL, JIRA_API_TOKEN]` as secrets.
 
 ## Recordings
@@ -148,7 +157,8 @@ and a report.
 ## Jira's documentation
 
 - Issue search: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/#api-rest-api-3-search-jql-get
-- The current user: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/#api-rest-api-3-myself-get
+- The current user, to find an account id: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/#api-rest-api-3-myself-get
+- Comment properties, which the search and webhooks leave out: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comment-properties/
 - Statuses: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-workflow-statuses/#api-rest-api-3-status-get
 - Comments: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-post
 - Webhooks: https://developer.atlassian.com/cloud/jira/platform/webhooks/

@@ -81,7 +81,8 @@ test("the poll maps each kind's actor, title, body, link, labels and fields", as
 test("raw holds Jira's own history or comment for the event", async () => {
   const baseline = await pollCase("01-baseline.json", null);
   const { answer } = await pollCase("02-events.json", baseline.answer.cursor);
-  const page = recording("02-events.json").exchanges![1].response.body as { issues: { fields: { comment: { comments: unknown[] } }; changelog: { histories: { id: string }[] } }[] };
+  const first = recording("02-events.json").exchanges!.find((exchange) => exchange.request.path.startsWith("/rest/api/3/search/jql"))!;
+  const page = first.response.body as { issues: { fields: { comment: { comments: unknown[] } }; changelog: { histories: { id: string }[] } }[] };
   const history = page.issues[0].changelog.histories.find((one) => one.id === "10030");
   assert.deepEqual(answer.deliveries.find((delivery) => delivery.id === "history:10030:labeled:sous")!.raw, history);
   assert.deepEqual(answer.deliveries.find((delivery) => delivery.id === "comment:10100")!.raw, page.issues[0].fields.comment.comments[0]);
