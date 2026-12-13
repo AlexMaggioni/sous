@@ -135,6 +135,8 @@ const BAD: [string, string][] = [
   [clock("report: { to: none, link: [a] }"), "t: report link must be the name of a result, as text."],
   [clock("report: { to: ./reporter, settings: [a] }"), "t: report settings must be a map."],
   [clock("report: { to: ./reporter, secrets: [1A] }"), "t: report secrets must be a list of secret names: letters, digits and underscores, not starting with a digit."],
+  [clock("report: source"), "t: report to source is only for a connector trigger, since a clock trigger has no service to tell. Give none or a connector."],
+  [webhook("report: { to: source, link: url }"), "t: report to source is only for a connector trigger, since a webhook trigger has no service to tell. Give none or a connector."],
   [clock("concurrency: 0"), "t: concurrency is 0, and it must be a whole number of at least 1."],
 ];
 
@@ -242,7 +244,8 @@ function mismatches(value: unknown, schema: Schema, path = "$"): string[] {
 const GOOD = [
   EXAMPLE,
   "triggers: {}\n",
-  clock("report: source", "remote: upstream", 'branch: "release/{{ fields.label }}"', "concurrency: 1"),
+  connector("report: source", "remote: upstream", 'branch: "release/{{ fields.label }}"', "concurrency: 1"),
+  webhook("report: { to: none, queued: true }"),
   clock("inputs: { a: text, b: 3, c: true }"),
   clock("when: { kind: tick, fields.n: [1, 2], labels: { contains: sous }, title: { starts: Fix }, body: { matches: ^a }, item: { exists: false }, raw.x: { not: { not: 3 } } }"),
   one("t", "webhook: { token: HOOK_TOKEN }", "workflow: w"),
