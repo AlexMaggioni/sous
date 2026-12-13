@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createClient } from "@sous-run/sdk/node";
 import { git, idOf, world, type World } from "./helpers/world.js";
 
 /** The commits of the remote's branches. */
@@ -48,6 +49,9 @@ test("run --from <remote> starts at the remote's default branch, --from <remote>
     const waited = await w.sous("wait", id);
     assert.equal(waited.code, 0, waited.err);
     const record = w.record(id);
+    const server = w.server()!;
+    const view = await createClient({ url: server.url, token: server.token }).runs.get(id);
+    assert.deepEqual(view.from, record.from, "the run's view shows where it started");
     return [record.from, record.startCommit];
   };
   assert.deepEqual(await started("origin"), [{ remote: "origin", branch: "trunk" }, remote.trunk]);
