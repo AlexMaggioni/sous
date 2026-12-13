@@ -1,0 +1,10 @@
+{
+  "verb": "receive",
+  "settings": { "proof": "query" },
+  "secrets": { "PROVE_SECRET": "s3cret" },
+  "headers": {},
+  "query": { "other": "kept" },
+  "bodyText": "{\"id\":\"c\"}",
+  "prove": { "secret": "PROVE_SECRET", "query": "token" },
+  "expect": { "accept": true, "deliveries": [{ "id": "c", "kind": "updated" }] }
+}

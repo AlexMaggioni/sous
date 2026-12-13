@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-hung",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}
