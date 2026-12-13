@@ -1,0 +1,50 @@
+name: build
+description: Build one stage from its design. A planner cuts tickets, a lead builds each in a helper with a worktree of its own and lands it, and verifiers prove the gates.
+inputs:
+  design:
+    type: string
+    required: true
+    description: The stage's design, as text or as the file that holds it.
+  from:
+    type: string
+    default: ""
+    description: The commit the stage's skeleton started from, for the planner's change list.
+  proofs:
+    type: string
+    default: proofs
+    description: The folder where the verifiers keep each gate's script and evidence.
+context: |
+  This run builds one stage from its design. The stage's design, or the file that holds it:
+
+  {{design}}
+
+  The stage's tests run with the command in `$STAGE_TEST`, which the run's `--env-file` sets.
+steps:
+  - id: check-env
+    run: |
+      if [ -z "${STAGE_TEST:-}" ]; then
+        echo "STAGE_TEST is not set. Put STAGE_TEST=<the command that runs the stage's tests> in the file of the run's --env-file, then run sous resume."
+        exit 1
+      fi
+      echo "The stage's tests run with: $STAGE_TEST"
+
+  - id: plan
+    agent: build-planner
+    prompt: |
+      Cut the stage into tickets from its design alone. The stage's skeleton started from this
+      commit, when one is named here: {{from}}. Read the change list with `git diff --name-status`
+      from it.
+    outputs:
+      plan.md: |
+        Each ticket: its id, its title, the ids of the tickets it needs first, the ids of the gates
+        it serves, whether it has tests of its own, and its body: what it builds, its files, and its
+        tests with what each expects. Each gate: its id and the gate in the design's own words. The
+        command that runs the stage's tests. The gaps you had to guess.
+
+  - id: lead
+    agent: build-lead
+    prompt: Build the plan, ticket by ticket, then have each gate proved. The verifiers keep each gate's script and evidence in {{proofs}}/.
+    inputs: [plan/plan.md]
+    helpers: { mode: "on", max: 50 }
+    handoff:
+      - .sous/scripts/commit-proofs.sh

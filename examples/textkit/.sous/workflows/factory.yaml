@@ -1,0 +1,24 @@
+name: factory
+description: Triage one bug ticket, and deliver it with the ticket workflow when it is clear.
+inputs:
+  ticket:
+    type: string
+    required: true
+    description: The ticket, as text.
+steps:
+  - id: triage
+    agent: triager
+    prompt: |
+      Judge whether a developer could build this ticket without asking anyone:
+
+      {{ticket}}
+    to:
+      - step: deliver
+        when: The ticket is clear. Your message says what is wrong and what the right result is.
+      - step: done
+        when: The ticket is too vague. Your message starts with "Too vague:" and says what a person must add.
+
+  - id: deliver
+    workflow: ticket
+    with:
+      ticket: "{{ticket}}"

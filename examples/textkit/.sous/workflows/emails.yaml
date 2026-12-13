@@ -1,0 +1,45 @@
+name: emails
+description: Sort an inbox, draft replies to the emails that need one, and save the drafts once you approve them.
+inputs:
+  mailbox:
+    type: string
+    default: mail/inbox.json
+    description: A JSON file of emails, [{ id, from, subject, body }], from the project folder.
+place: folder
+steps:
+  - id: sort
+    agent: mail-sorter
+    prompt: Read the emails in {{mailbox}}, a JSON list of emails, each with an id, from, subject and body. Sort them.
+    outputs:
+      sorted.md: Each email's id, whether it needs a reply, and why, in one sentence each.
+
+  - id: write
+    agent: mail-writer
+    prompt: |
+      Draft a reply to each email that needs one. Read each email in {{mailbox}}. Put every draft in
+      one file, with a line of three dashes between two drafts, each in this form:
+
+          To: <the email's from>
+          Subject: Re: <the email's subject>
+
+          <the reply>
+
+      After the drafts, list the emails that need no reply, with why. When the person sends the
+      drafts back with a note, draft them again with it.
+    inputs: [sort/sorted.md]
+    outputs:
+      drafts.md: The drafts, then the emails that need no reply.
+
+  - id: approve-drafts
+    approval: Read the drafts. Approve them to save them to drafts.md in the project folder, or send them back with a note. Nothing sends an email.
+    inputs: [write/drafts.md]
+    to:
+      - step: save
+        name: approve
+      - step: write
+        name: redraft
+        when: The drafts need changes. The note says which.
+
+  - id: save
+    script: .sous/scripts/save-drafts.sh
+    inputs: [write/drafts.md]

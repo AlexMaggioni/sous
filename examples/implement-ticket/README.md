@@ -1,51 +1,50 @@
 # implement-ticket
 
-A sous workflow that takes a Linear ticket to a pull request. It is a team of four agents:
+A sous workflow that takes a Linear ticket to a pull request. Its steps:
 
-- `test-writer` writes the ticket's tests first. Its handoff to the implementer runs
-  `scripts/lock-tests.sh`, which commits the tests and locks those files.
-- `implementer` makes the tests pass. Its handoff to the reviewer runs `scripts/checks.sh`, which
-  refuses when a locked test changed or the test command fails.
-- `reviewer`, a fresh session each round, sends blockers to the implementer and a case no test
-  catches to the test writer.
-- `verifier` proves on the running result the criteria the tests cannot prove, as the `qa` input
-  says.
-
-The handoff to `done` runs `scripts/open-pr.sh`. Its message is the pull request: the title on the
-first line, then the body. The script runs the checks again, commits the work, pushes the branch
-and opens the pull request with `gh`.
+1. `write-tests`: a test writer writes the ticket's tests first and saves `criteria.md`, the
+   numbered criteria with the tests that cover each. Its handoff runs
+   `.sous/scripts/lock-tests.sh`, which commits the tests and locks those files.
+2. `implement`: an implementer makes the tests pass and saves `change.md`. When a locked test
+   looks wrong, it asks you. When you agree, it sends the test writer back to change it.
+3. `check`: `.sous/scripts/checks.sh` fails when a locked test changed or the test command fails,
+   and its output goes back to the implementer.
+4. `review`: a fresh reviewer each round sends blockers to the implementer, a case no test
+   catches to the test writer, and the criteria that need the running result to the verifier, as
+   the `qa` input says.
+5. `verify`: a verifier proves those criteria on the running result.
+6. `open-pr`: `.sous/scripts/open-pr.sh` gets the pull request as its message, the title on the
+   first line and then the body. It runs the checks again, commits the work, pushes the branch and
+   opens the pull request with `gh`.
 
 ## The files
 
-- `.sous/workflows/implement-ticket.md`: the team and the brief every member gets.
-- `scripts/lock-tests.sh`, `scripts/checks.sh` and `scripts/open-pr.sh`: the route commands. The
-  comment at the top of each says what it does.
+- `.sous/workflows/implement-ticket.yaml`: the steps.
+- `.sous/agents/`: `test-writer`, `implementer`, `reviewer` and `verifier`.
+- `.sous/scripts/`: `lock-tests.sh`, `checks.sh` and `open-pr.sh`. The comment at the top of each
+  says what it does.
 
 ## Run it on a ticket
 
-1. Copy `.sous/workflows/implement-ticket.md` and the `scripts` folder into your project, and
-   commit them. The run works in a new worktree, which holds only committed files.
-2. Put agent files named `test-writer`, `implementer`, `reviewer` and `verifier` in the project's
-   `.claude/agents`. sous looks there before `~/.claude/agents`, so these win over other agents of
-   the same names. For agents kept as rulesync subagents, copy them to the project's
-   `.rulesync/subagents` and run `npx rulesync generate --targets claudecode --features subagents`.
-   The skills they name must be where Claude Code finds them, such as `~/.claude/skills`.
-3. Give Claude Code the Linear MCP server, in your user settings or the project's `.mcp.json`. Each
-   agent reads the ticket through it.
+1. Copy the `.sous` folder into your project, and commit it. The run works in a new worktree,
+   which holds only committed files.
+2. sous finds an agent in `.sous/agents` first. To use your own agents of the same names, such as
+   those in `.claude/agents`, remove the example's files.
+3. Give Claude Code the Linear MCP server, in your user settings or the project's `.mcp.json`.
+   Each agent reads the ticket through it.
 4. Log in to `gh`, and make sure the project's remote is `origin`.
 5. Give the worktree its dependencies. It has no ignored files, such as `node_modules` or `.env`.
-   An agent named `setup` in the project's `.claude/agents` runs first in each new worktree and
-   can install them. `copy:` in `.sous/config.json` copies ignored files into it. With neither,
-   the test writer installs them before it writes the tests.
+   `setup` in `.sous/config.json` runs in each new worktree and can install them, and `copy`
+   there copies ignored files into it. With neither, the test writer installs them.
 6. Check out the branch the work starts from, then check the workflow and start it:
 
 ```sh
-sous check implement-ticket --ticket IE-323
+sous check implement-ticket
 sous run implement-ticket --ticket IE-323 --env-file .env
 ```
 
-`--env-file` gives each turn and each route command the file's variables, such as keys the tests
-need. Other inputs:
+`--env-file` gives each turn and each script the file's variables, such as keys the tests need.
+Other inputs:
 
 - `--test "<command>"` runs the whole test suite, `npm test` by default.
 - `--qa auto|always|never`: `auto` proves on the running result only the criteria that need it, or
@@ -53,19 +52,5 @@ need. Other inputs:
 - `--base <branch>` is the branch the pull request goes into. By default it is the repository's
   default branch.
 
-`sous status` lists the run, and `sous log <run> -f` follows its messages. The test writer's
-questions and a request to change a locked test come to you. Answer with
-`sous tell <run> <member> "<answer>"`. To change a locked test, tell the test writer, whose next
-handoff locks the change.
-
-## What it gives up from implement-ticket.js
-
-The old workflow was code around the same agents. This one leaves these out:
-
-- The test checker and the test judge. You judge a request to change a locked test.
-- The runs of each test alone with its red or green label, and the check that a red test still
-  fails on the starting code.
-- The type checker and the linter, unless the `--test` command runs them.
-- The `--pr false` and `--proofs` inputs, the draft pull request, and the body the code built. The
-  member that hands to done writes the body.
-- The run's start on the `--base` branch. Check that branch out before the run.
+`sous status` lists the run, and `sous log <run> -f` follows it. The questions of the test writer
+and the implementer come to you. Answer with `sous tell <run> "<answer>"`.
