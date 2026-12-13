@@ -72,20 +72,38 @@ function serverFile(home: string): ServerFile | undefined {
   }
 }
 
+/** How long httpFetch waits for a whole answer when the call gives no limit: 300 seconds, as Node's fetch waits for headers. */
+const DEFAULT_LIMIT_MS = 300_000;
+
 /**
- * A fetch on node:http with no time limit, for the clients connect gives. The global fetch of
- * Node.js gives up when an answer's headers or the gap between two parts of its body take more
- * than 5 minutes (undici's headersTimeout and bodyTimeout). A call such as check-connector runs a
- * slow connector for longer than that, and the server answers every call, so the client waits.
+ * A fetch on node:http, for the clients connect gives. No call waits forever: a call gives up when
+ * its whole answer has not come by its limit, `init.limit` or 300 seconds, with a sentence that
+ * says the server did not answer in time. The global fetch of Node.js has no such limit of its own
+ * for the whole call, and gives up after 300 seconds on the headers or on a gap in the body
+ * (undici's headersTimeout and bodyTimeout), which cuts check-connector short. That call gets a
+ * longer limit from the client (triggers design 6.4, choice 44). httpFetch does not follow
+ * redirects: a 302 comes back as it is, where the global fetch follows it. The server never
+ * redirects.
  */
 export const httpFetch: Fetch = (url, init) =>
   new Promise((resolve, reject) => {
     const length = init.body === undefined ? {} : { "content-length": String(Buffer.byteLength(init.body)) };
+    const limit = init.limit ?? DEFAULT_LIMIT_MS;
+    const timer = setTimeout(() => {
+      const { origin, pathname } = new URL(url);
+      reject(new Error(`The sous server at ${origin} did not answer ${init.method} ${pathname} in ${limit / 1000} seconds.`));
+      sent.destroy();
+    }, limit);
+    const fail = (error: Error) => {
+      clearTimeout(timer);
+      reject(error);
+    };
     const sent = httpRequest(url, { method: init.method, headers: { ...init.headers, ...length } }, (response) => {
       const chunks: Buffer[] = [];
       response.on("data", (chunk: Buffer) => chunks.push(chunk));
-      response.on("error", reject);
+      response.on("error", fail);
       response.on("end", () => {
+        clearTimeout(timer);
         const data = Buffer.concat(chunks);
         const status = response.statusCode ?? 0;
         resolve({
@@ -102,7 +120,7 @@ export const httpFetch: Fetch = (url, init) =>
         });
       });
     });
-    sent.on("error", reject);
+    sent.on("error", fail);
     sent.end(init.body);
   });
 
