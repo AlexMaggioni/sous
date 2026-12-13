@@ -54,6 +54,8 @@ export interface RunRow {
   result?: string;
   /** The first line of why the run failed, stopped or is blocked. A RunView has the whole reason. */
   reason?: string;
+  /** The run's tags, by key, as its start gave them. A run started with none has none. */
+  tags?: Record<string, string>;
 }
 
 /** A question or an approval that waits for the person. */
@@ -86,6 +88,10 @@ export interface RunView extends RunRow {
   place: "worktree" | "folder";
   /** The run's git branch, for a run in a worktree. */
   branch?: string;
+  /** For a run started `from` a remote: the remote, and the branch sous fetched, named or the remote's default. */
+  from?: { remote: string; branch: string };
+  /** The files attached to the run's start, in order: each one's name, its about, and its path in the run's attached folder. */
+  attached?: AttachedView[];
   /** The run's inputs, by name. */
   inputs: Record<string, string>;
   /** True when the run was started hands-off, so a question gets no answer from the person. */
@@ -104,6 +110,16 @@ export interface RunView extends RunRow {
   scripts: ScriptView[];
   /** The calls the run's state allows now. */
   can: { tell: boolean; approve: boolean; stop: boolean; resume: boolean; discard: boolean };
+}
+
+/** A file attached to a run's start. */
+export interface AttachedView {
+  /** Its file name. */
+  name: string;
+  /** What the file is, as the start said. */
+  about?: string;
+  /** Its full path: <run>/attached/<name>. */
+  path: string;
 }
 
 /** What `sous wait --json` and `sous run --wait --json` print, taken from the RunView. */
@@ -466,6 +482,8 @@ export interface RunsQuery {
   project?: string;
   /** Only the runs with this status. */
   status?: ShownStatus;
+  /** Only the runs with every one of these tags. The client sends each as tag=<key>=<value>. */
+  tags?: Record<string, string>;
 }
 
 /** What every start takes. */
@@ -482,6 +500,18 @@ export interface StartBase {
   overseer?: string;
   /** A file of variables for the scripts, as `--env-file` names it. */
   envFile?: string;
+  /**
+   * Starts the run's worktree from a remote's branch, not the project's last commit: the branch
+   * named, or the remote's default branch. sous fetches it before it makes the run, and its scripts
+   * come from that commit. It refuses `place: folder`.
+   */
+  from?: { remote: string; branch?: string };
+  /** Files for the run, written to <run>/attached/<name>. A name is a plain file name. The first entry's note lists them. */
+  files?: Array<{ name: string; text: string; about?: string }>;
+  /** Text tags of the run, which GET /runs?tag=<key>=<value> filters on. */
+  tags?: Record<string, string>;
+  /** The run's title. Left out, the workflow's name and its first input, or the prompt's first line. */
+  title?: string;
 }
 
 /** A start of a workflow. */

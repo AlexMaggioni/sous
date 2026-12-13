@@ -142,6 +142,15 @@ function queryOf(query: object | undefined): string {
   return pairs.length ? `?${pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`).join("&")}` : "";
 }
 
+/** The query of GET /runs, with each tag as its own tag=<key>=<value>. */
+function runsQueryOf(query: RunsQuery | undefined): string {
+  const { tags, ...rest } = query ?? {};
+  const plain = queryOf(rest);
+  const tagged = Object.entries(tags ?? {}).map(([key, value]) => `tag=${encodeURIComponent(`${key}=${value}`)}`);
+  if (!tagged.length) return plain;
+  return `${plain ? `${plain}&` : "?"}${tagged.join("&")}`;
+}
+
 /** The path of a call on run `id`. */
 const runPath = (id: string, call = "") => `/runs/${encodeURIComponent(id)}${call ? `/${call}` : ""}`;
 
@@ -179,7 +188,7 @@ export function createClient(options: ClientOptions): Client {
 
   const runs: Client["runs"] = {
     start: (request) => post("/runs", request),
-    list: (query) => get(`/runs${queryOf(query)}`),
+    list: (query) => get(`/runs${runsQueryOf(query)}`),
     get: (id) => get(runPath(id)),
     events: (id, query) => get(`${runPath(id, "events")}${queryOf(query)}`),
     async wait(id, { every = 1000, timeout } = {}) {
