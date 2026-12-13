@@ -23,8 +23,10 @@ import { busy } from "./items.js";
 import { check, type Pipeline } from "./pipeline.js";
 import type { ProjectFiles } from "./projects.js";
 import { realProject } from "./projects.js";
+import type { Received } from "./receive.js";
 import { type Place, runRequest } from "./request.js";
 import type { OnEntry, Store } from "./store.js";
+import type { HookCall } from "./webhook.js";
 
 /** What the calls work with. */
 export interface Context {
@@ -39,6 +41,8 @@ export interface Context {
   url: string;
   /** The named secrets of ~/.sous/secrets.env, read at each call, or why the file cannot be read. */
   secrets: () => { secrets: Record<string, string> } | { problem: string };
+  /** Hands a connector trigger's webhook to its connector's receive, as receive.ts says. */
+  receive: (place: Place, trigger: Trigger, call: HookCall, on: string) => Promise<Received>;
 }
 
 /** A call the part refuses, with its status and sentence. */

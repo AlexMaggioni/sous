@@ -25,7 +25,5 @@ export function triggersPart(options: TriggersOptions = {}): PartFactory {
   return (context) => makePart(context, { now, limit, describeLimitMs: options.describeLimitMs, lanes: options.lanes ?? new Lanes() });
 }
 
-// The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket
-// 11b of the build wires them into the triggers part.
-export { callConnector, connectorEnv, Lanes, type ConnectorCall } from "./runner.js";
-export { connectorEntry, type ConnectorEntry } from "./connector-entry.js";
+// The lanes the part's `lanes` option takes, so a test can share them with its own calls.
+export { Lanes } from "./runner.js";

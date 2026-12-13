@@ -1,7 +1,8 @@
 # @sous-run/triggers
 
 The triggers part of `sous serve`. It reads each project's `.sous/triggers.yaml`, fires the clock
-triggers that are on, and asks the server for a run with `POST /runs`, as any client would. It
+triggers that are on, polls the connector triggers that are on, and asks the server for a run with
+`POST /runs`, as any client would. It
 reaches the engine only through the server's API. `docs/features/triggers/DESIGN.md` describes
 triggers.
 
@@ -27,6 +28,10 @@ triggers.
 | `src/file.ts` | The reader of `.sous/triggers.yaml`, with one sentence per problem. |
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
 | `src/clock.ts` | The minute a clock trigger fires at, and its `tick` delivery. |
+| `src/poll.ts` | A connector trigger's polls: when they come due, the baseline, the cursor, retries and the notification. |
+| `src/receive.ts` | A connector trigger's webhooks: receive and its deliveries in the trigger's lane, and each answer. |
+| `src/runner.ts` | One call of a connector program, its environment, and one call at a time per trigger. |
+| `src/connector-entry.ts` | The entry file of the connector a trigger names. |
 | `src/cron.ts` | The five-field cron reader, in the machine's time zone. |
 | `src/filter.ts` | The `when` conditions, and the first path that does not hold. |
 | `src/template.ts` | `{{ path }}` templates, and the paths that were empty. |
@@ -34,7 +39,7 @@ triggers.
 | `src/pipeline.ts` | The checks a delivery goes through, the run request, and the log line. |
 | `src/items.ts` | Work items: whether an item is busy, the runs each started, and the items dropped after 30 days. |
 | `src/store.ts` | The files under `~/.sous/triggers/`, each written whole and renamed. |
-| `src/home.ts` | The paths of those files, a project's hash, a trigger's key, and the secrets of `secrets.env`. |
+| `src/home.ts` | The paths of those files, a project's hash, a trigger's key, the server's environment, and the secrets of `secrets.env`. |
 | `schema/triggers.schema.json` | The JSON schema of `.sous/triggers.yaml`, for editors. |
 
 ## Files in the sous home
@@ -45,7 +50,7 @@ and its name.
 | File | What it holds |
 |---|---|
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
-| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot, duplicate, filter and busy checks in the last 30 days (none for a clock), the clock's last minute, and the file's problem once logged. |
+| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot, duplicate, filter and busy checks in the last 30 days (none for a clock), the clock's last minute, the problem once logged, the connector's cursor with what it belongs to, and the polls that failed in a row since the trigger turned on. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/items.json` | By trigger key, each item a run was made for, with each run's id and when its run request answered. An item whose runs all ended is dropped 30 days after its latest run. |
 | `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. A file that does not read becomes `reports.json.damaged`. |

@@ -28,8 +28,18 @@ export interface TriggerState {
   seen: Record<string, string>;
   /** The clock's last minute that fired, as an ISO time. */
   minute?: string;
-  /** The problem the log last recorded for the trigger's file. */
+  /** The problem the log last recorded for the trigger's file, or for its connector's folder. */
   problem?: string;
+  /** The connector's cursor, from the last poll that ended well. */
+  cursor?: string;
+  /** What the cursor belongs to: a hash of the connector, its settings and when the trigger turned on. */
+  cursorFor?: string;
+  /** The polls that failed in a row since the last one that ended well. */
+  failures?: number;
+  /** When the trigger turned on, as an ISO time, for the failures: turned on again, it counts from none. */
+  failuresFor?: string;
+  /** Whether the part sent its notification for these failures. */
+  notified?: boolean;
 }
 
 const SEEN_FOR = 30 * 24 * 60 * 60_000;

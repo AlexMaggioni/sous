@@ -1,8 +1,9 @@
 // The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
 // second and its doctor checks (8.8). The tick reads on.json and each project's trigger file again
-// when they change, fires the clock triggers whose minute came, and starts their run requests
-// without waiting. It also starts the reports' work of each run they follow (reports.ts). Once a
-// day it starts a look that drops old work items (design choice 42).
+// when they change, fires the clock triggers whose minute came, starts the polls that came due,
+// and waits for neither their run requests nor their connector calls. It also starts the reports'
+// work of each run they follow (reports.ts). Once a day it starts a look that drops old work items
+// (design choice 42).
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
@@ -12,7 +13,9 @@ import { hook } from "./hook.js";
 import { projectHash, readSecrets, serverEnv, triggerKey } from "./home.js";
 import { prune } from "./items.js";
 import { createPipeline } from "./pipeline.js";
+import { createPoller } from "./poll.js";
 import { projectFiles } from "./projects.js";
+import { createReceiver } from "./receive.js";
 import { createReports } from "./reports.js";
 import type { Lanes } from "./runner.js";
 import { openStore, type OnEntry } from "./store.js";
@@ -43,8 +46,8 @@ function limitedFetch(limit: number): Fetch {
 /** What the part takes besides the server: the clock, the time limit of a call to the server and the lanes of the triggers. */
 
 /**
- * The triggers part, on the server at `url` and the sous home `home`. Each call to the server
- * fails after `limit` ms.
+ * The triggers part, on the server at `url` and the sous home `home`, whose secrets.env gives the
+ * named secrets. Each call to the server fails after `limit` ms.
  */
 export function makePart({ url, token, home }: PartContext, { now, limit, describeLimitMs, lanes }: PartOptions): Part {
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
@@ -52,7 +55,9 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
   const secrets = () => readSecrets(home);
   const reports = createReports({ client, store, home, now, secrets, base: serverEnv, lane: (key, call) => lanes.run(key, call) });
   const pipeline = createPipeline({ client, store, now, limit, onRun: reports.follow });
-  const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets };
+  const receiver = createReceiver({ lanes, store, pipeline, home, secrets });
+  const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets, receive: receiver.receive };
+  const poller = createPoller({ lanes, client, store, pipeline, now, home, secrets });
   let stopped = false;
   /** When the tick last looked for old work items, in ms, and that look, which stop waits for. */
   let looked: number | undefined;
@@ -78,8 +83,9 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
   }
 
   /**
-   * Fires the clock triggers of a project whose minute came. A trigger the file does not name is
-   * skipped and stays on (choice 41): a checkout or a half-saved file must not turn it off.
+   * Fires the clock triggers of a project whose minute came, and starts the polls that came due.
+   * A trigger the file does not name is skipped and stays on (choice 41): a checkout or a
+   * half-saved file must not turn it off.
    */
   function fireClocks(project: string, entries: OnEntry[]): void {
     const file = context.files.of(project);
@@ -87,6 +93,11 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
     for (const entry of entries) {
       const trigger = file.triggers.find((one) => one.name === entry.trigger);
       if (!trigger) continue;
+      if (trigger.connector !== undefined && trigger.poll !== undefined) {
+        // The poller keeps the problem of the trigger's connector folder.
+        poller.tick(place, trigger, entry.at);
+        continue;
+      }
       const key = triggerKey(place.hash, trigger.name);
       const state = store.state(key, now());
       if (state.problem !== undefined) {
@@ -138,7 +149,9 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
     },
     async stop() {
       stopped = true;
-      await context.pipeline.idle();
+      await poller.stop();
+      await receiver.stop();
+      await pipeline.idle();
       await reports.stop();
       await looking;
     },

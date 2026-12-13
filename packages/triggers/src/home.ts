@@ -86,3 +86,19 @@ export function readSecrets(home: string): { secrets: Record<string, string> } |
     return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so sous has none of its named secrets now.` };
   }
 }
+
+/**
+ * The values of the secrets `names`, from what readSecrets gave for the home `home`. A secrets.env
+ * that could not be read throws its problem, and a name the file lacks throws a sentence that names
+ * the secret and the file, never a value.
+ */
+export function namedSecrets(home: string, read: { secrets: Record<string, string> } | { problem: string }, names: string[]): Record<string, string> {
+  if ("problem" in read) throw new Error(read.problem);
+  const given: Record<string, string> = {};
+  for (const name of names) {
+    const value = read.secrets[name];
+    if (value === undefined) throw new Error(`The trigger names the secret ${name}, and ${homeFiles(home).secrets} has no ${name}.`);
+    given[name] = value;
+  }
+  return given;
+}

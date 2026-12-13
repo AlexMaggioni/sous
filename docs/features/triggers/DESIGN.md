@@ -969,6 +969,11 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     has a run that has not ended, and 30 days matches the seen ids (choice 26). Once a day, the
     part's tick starts a look that reads the old items' runs from the API, so a run that still
     works after 30 days keeps its item. The look runs beside the deliveries and holds up none.
+43. **A trigger turned off during a poll or a receive takes no more of its deliveries.** The
+    triggers part checks that the trigger is still on before each delivery. A cursor it saves
+    after the trigger turned off does no harm. The cursor belongs to the time the trigger turned
+    on, so a trigger turned on again starts with a new baseline. A call that fails after the
+    trigger turned off logs nothing and counts no failure.
 
 ## 13. Build
 
