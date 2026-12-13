@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { triggersPart } from "../src/index.js";
 import { setup, type Setup } from "./helpers/part.js";
-import { calls, scriptedFile, settle, startsOf, tickAt, TOKEN, turnOn, until } from "./helpers/poll.js";
+import { calls, scriptedFile, startsOf, tickAt, TOKEN, turnOn, until } from "./helpers/poll.js";
 import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
@@ -27,11 +27,11 @@ async function holdSecondCall(s: Setup, dir: string): Promise<void> {
   await until(() => startsOf(dir, "gone") === 2, "the second call");
 }
 
-/** Lets the held call end, and waits for the part to take its answer. */
-async function release(dir: string): Promise<void> {
+/** Lets the held call end, and waits for the part to take its answer: stop waits for the polls under way. */
+async function release(s: Setup, dir: string): Promise<void> {
   await rm(join(dir, "hold-gone"));
   await until(() => calls(dir).filter((call) => call.event === "end").length === 2, "the second call's end");
-  await settle();
+  await s.part.stop!();
 }
 
 /** The cursor in the trigger's state file. */
@@ -47,7 +47,7 @@ test("a trigger turned off during its poll starts no run from the poll's answer 
   try {
     await holdSecondCall(s, dir);
     assert.deepEqual(await s.call("POST", ["off"], { body: { project: s.project, names: ["gone"] } }), { status: 200, json: { names: ["gone"] } });
-    await release(dir);
+    await release(s, dir);
     assert.equal(s.engine.starts.length, 0);
     assert.deepEqual((await s.log()).map((line) => line.outcome), ["baseline"]);
     assert.equal(await cursorOf(s), "1");
@@ -66,7 +66,7 @@ test("a trigger turned off and on again during its poll starts no run from the o
     await s.call("POST", ["off"], { body: { project: s.project, names: ["gone"] } });
     s.clock.now = at(15);
     await turnOn(s, ["gone"]);
-    await release(dir);
+    await release(s, dir);
     assert.equal(s.engine.starts.length, 0);
     assert.deepEqual((await s.log()).map((line) => line.outcome), ["baseline"]);
     assert.equal(await cursorOf(s), "1");

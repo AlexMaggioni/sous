@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { triggersPart } from "../src/index.js";
 import { setup } from "./helpers/part.js";
-import { calls, scriptedFile, settle, startsOf, tickAt, TOKEN, turnOn, until } from "./helpers/poll.js";
+import { calls, scriptedFile, startsOf, tickAt, TOKEN, turnOn, until } from "./helpers/poll.js";
 import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
@@ -26,7 +26,8 @@ test("a held call, once released, leaves no extra start behind it", async () => 
     for (const second of [10, 20, 30, 40]) await tickAt(s, at(second));
     await rm(join(dir, "hold-held"));
     await until(async () => (await s.log()).length === 1, "the held call's baseline");
-    await settle();
+    // stop waits for every poll the ticks started, so a queued one would have run by now.
+    await s.part.stop!();
     assert.deepEqual(calls(dir).map((call) => call.event), ["start", "end"]);
   } finally {
     await rm(join(dir, "hold-held"), { force: true });
