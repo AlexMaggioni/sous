@@ -4,6 +4,7 @@
     { "path": "packages/harnesses" },
     { "path": "packages/cli" },
     { "path": "packages/sdk" },
-    { "path": "packages/engine" }
+    { "path": "packages/engine" },
+    { "path": "packages/triggers" }
   ]
 }

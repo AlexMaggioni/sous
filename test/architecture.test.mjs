@@ -31,8 +31,9 @@ const SCOPE = "@sous-run";
 /** The only packages. cli is the sous command, which calls the server through the sdk and runs
  *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
- *  its client. view is the page the server sends, which reads the runs through the sdk. */
-const PACKAGES = ["cli", "engine", "harnesses", "sdk", "view"];
+ *  its client. triggers turns outside events into runs, through the server's API only. view is
+ *  the page the server sends, which reads the runs through the sdk. */
+const PACKAGES = ["cli", "engine", "harnesses", "sdk", "triggers", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -46,9 +47,9 @@ const OLD_NAMES = {};
  */
 const MAY_IMPORT = {
   // cli calls the server through the sdk's client. It imports from engine only serve, to run the
-  // server in sous serve, and what serve takes and gives.
+  // server in sous serve, and what serve takes and gives. It gives serve the triggers part.
   cli: {
-    ours: ["sdk", "engine"],
+    ours: ["sdk", "engine", "triggers"],
     outside: [],
     names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
@@ -56,6 +57,9 @@ const MAY_IMPORT = {
   engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
+  // triggers reaches the engine only through the server's API, with the sdk's client. It never
+  // imports the engine.
+  triggers: { ours: ["sdk"], outside: ["yaml"] },
   // view takes the contract of the server's API and its client from sdk.
   view: {
     ours: ["sdk"],
@@ -119,6 +123,7 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/triggers/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -132,6 +137,7 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/triggers/src/home.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",

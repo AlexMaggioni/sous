@@ -64,6 +64,8 @@ importers:
 
   packages/sdk: {}
 
+  packages/triggers: {}
+
   packages/view:
     dependencies:
       '@base-ui/react':
