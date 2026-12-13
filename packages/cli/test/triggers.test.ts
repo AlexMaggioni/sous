@@ -230,10 +230,20 @@ test("trigger fire exits 1 when the run's request fails, with the server's reaso
   assert.equal(fired.out, `nightly  failed: ${line!.why}\n`);
 });
 
-test("trigger list on a file that does not read says the file gave no trigger, and claims no empty file", async (t) => {
+test("trigger list on a file that does not read exits 2 with the file's problem, and an empty file names no trigger", async (t) => {
   const w = await triggerWorld(t);
   w.write(".sous/triggers.yaml", "triggers: [nightly\n");
-  assert.equal(await ok(w, "trigger", "list"), `No trigger: ${w.projectDir}/.sous/triggers.yaml is missing, names none, or does not read.\n`);
+  const broken = await w.sous("trigger", "list");
+  assert.deepEqual([broken.code, broken.out], [2, ""]);
+  assert.ok(broken.err.startsWith(`sous: ${w.projectDir}/.sous/triggers.yaml has a problem: .sous/triggers.yaml does not read as YAML: `), broken.err);
+  const listed = await w.client().triggers.list({ project: w.projectDir }).then(
+    () => "listed",
+    (error: Error) => error.message,
+  );
+  assert.equal(`sous: ${listed}\n`, broken.err);
+
+  w.write(".sous/triggers.yaml", "triggers: {}\n");
+  assert.equal(await ok(w, "trigger", "list"), `${w.projectDir}/.sous/triggers.yaml names no trigger.\n`);
 });
 
 test("trigger test and fire refuse a --file over 1 MB in the cli, and name the file", async (t) => {
@@ -317,6 +327,10 @@ test("sous mcp gives the trigger calls as tools: list_triggers lists the project
   );
   const both = (await call(5, "tools/call", { name: "turn_on_triggers", arguments: { project: w.projectDir, names: ["nightly"], all: true } })) as { content: Array<{ text: string }>; isError?: boolean };
   assert.deepEqual([both.isError, both.content[0]!.text], [true, "turn_on_triggers takes `names` or `all`, not both."]);
+  w.write(".sous/triggers.yaml", "triggers: [nightly\n");
+  const unread = (await call(6, "tools/call", { name: "list_triggers", arguments: { project: w.projectDir } })) as { content: Array<{ text: string }>; isError?: boolean };
+  assert.equal(unread.isError, true);
+  assert.ok(unread.content[0]!.text.startsWith(`${w.projectDir}/.sous/triggers.yaml has a problem: .sous/triggers.yaml does not read as YAML: `), unread.content[0]!.text);
   const refused = (await call(4, "tools/call", { name: "test_trigger", arguments: { project: w.projectDir } })) as { content: Array<{ text: string }>; isError?: boolean };
   assert.deepEqual([refused.isError, refused.content[0]!.text], [true, "test_trigger needs `trigger`, the trigger's name."]);
   child.stdin!.end();
