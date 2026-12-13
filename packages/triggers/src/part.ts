@@ -36,17 +36,16 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     }
   }
 
-  /** Fires the clock triggers of a project whose minute came, and gives the entries of triggers the file no longer names. */
-  function fireClocks(project: string, entries: OnEntry[]): OnEntry[] {
+  /**
+   * Fires the clock triggers of a project whose minute came. A trigger the file does not name is
+   * skipped and stays on (choice 41): a checkout or a half-saved file must not turn it off.
+   */
+  function fireClocks(project: string, entries: OnEntry[]): void {
     const file = context.files.of(project);
     const place = { project, hash: projectHash(project) };
-    const gone: OnEntry[] = [];
     for (const entry of entries) {
       const trigger = file.triggers.find((one) => one.name === entry.trigger);
-      if (!trigger) {
-        gone.push(entry);
-        continue;
-      }
+      if (!trigger) continue;
       const key = triggerKey(place.hash, trigger.name);
       const state = store.state(key, now());
       if (state.problem !== undefined) {
@@ -62,7 +61,6 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
       });
       void context.pipeline.take(place, trigger, tickOf(trigger.name, minute)).catch(() => undefined);
     }
-    return gone;
   }
 
   return {
@@ -70,13 +68,11 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     answer: (call) => answer(context, call),
     async tick() {
       if (stopped) return;
-      const gone: OnEntry[] = [];
       for (const [project, entries] of byProject()) {
         const problems = context.files.of(project).problems;
         if (problems.length) noteProblem(project, entries, problems.join(" "));
-        else gone.push(...fireClocks(project, entries));
+        else fireClocks(project, entries);
       }
-      if (gone.length) store.setOn(store.on().filter((entry) => !gone.includes(entry)));
     },
     async checks(): Promise<DoctorCheck[]> {
       const checks: DoctorCheck[] = [];
