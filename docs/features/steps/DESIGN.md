@@ -2572,3 +2572,18 @@ What the QA found outside the gates:
   it.
 - After the kill in gate 3, the script stopped the 11 processes left under the dead worker
   before the resume. Slice 5 does not show the resume ending them. Slice 4's QA did.
+
+### The switch
+
+Ticket 13 made the switch in eight commits, 36d18418 to 5113a1d3. They delete the old engine,
+the old workflow parser, the `--team` code, their tests and the old page. `cli2` becomes `cli`,
+`view2` becomes `view`, the command is `sous` again, its home is `~/.sous` and its port 4318. The
+examples, the docs and the skill describe the step model, and the release publishes cli, engine,
+harnesses and sdk at one version. A reviewer that wrote none of it read two rounds. The first
+found two blockers: the architecture table's count of harnesses exports that engine never imports
+went from 11 to 15, and CONTRIBUTING published every package by hand. The implementer fixed both
+by rewriting the commits, and the second round found none.
+
+`pnpm test` passed on 5113a1d3: the architecture test 14 of 14, sdk 13, harnesses 368, view 512,
+engine 443 and cli 96, with the pack test skipped. The pack test, run with `SOUS_PACK=1`, passed 5
+of 5 on the same code before its rebase, which brought in only lines of this file.
