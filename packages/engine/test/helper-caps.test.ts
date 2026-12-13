@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { approveRun } from "../src/control.js";
 import { readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { runView } from "../src/views.js";
 import { agent, plan } from "./helpers/plan.js";
 import { handoff, promptOf, repliesOf, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { joinOf } from "../src/join.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, plan } from "./helpers/plan.js";
 import { handoff, world } from "./helpers/world.js";
 

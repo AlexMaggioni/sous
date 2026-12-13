@@ -182,7 +182,8 @@ function currentState(seen: Seen, step: PlanStep, entry: EntryState): EntryView[
   }
   if (status === "running" && isBlocked(seen.state, entry)) return "blocked";
   if (status === "running") return entry.asked?.to === "person" || (step.kind === "approval" && !entry.handed) ? "waiting" : "running";
-  if (status === "interrupted") return "stopped";
+  // A run that waits for a slot does no work, as one whose worker ended.
+  if (status === "interrupted" || status === "queued") return "stopped";
   return status;
 }
 
@@ -328,7 +329,7 @@ export function runView(home: HomePaths, id: string): RunView {
     can: {
       tell: status !== "done" && reachable(record.plan, state).length > 0,
       approve: status !== "done" && (openApprovals(record.plan, state, events).length > 0 || helperApprovals(state, events).length > 0),
-      stop: status === "running" || status === "waiting" || status === "interrupted",
+      stop: status === "queued" || status === "running" || status === "waiting" || status === "interrupted",
       resume: status === "failed" || status === "stopped" || status === "interrupted" || status === "blocked",
       discard: status !== "running",
     },

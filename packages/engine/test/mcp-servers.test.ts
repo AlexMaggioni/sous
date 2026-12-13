@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fillServers } from "../src/env.js";
 import type { SessionSettings } from "../src/plan.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, plan } from "./helpers/plan.js";
 import { handoff, repliesOf, withEnv, world } from "./helpers/world.js";
 

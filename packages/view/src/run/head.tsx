@@ -20,6 +20,7 @@ import { TOASTS, useNotesToast, useToast } from "../ui/toast.tsx";
 export type RunTab = "team" | "thread";
 
 const STATUS_WORD: Record<ShownStatus, string> = {
+  queued: "Queued",
   running: "Running",
   waiting: "Needs you",
   blocked: "Blocked",

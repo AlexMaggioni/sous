@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { appendEvents } from "../src/events.js";
 import { watchRuns } from "../src/notify.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, exit, plan, workflow } from "./helpers/plan.js";
 import { server } from "./helpers/server.js";
 import { ask, handoff, release, world, type World } from "./helpers/world.js";

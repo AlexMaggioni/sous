@@ -42,10 +42,10 @@ interface FoundGroup {
 
 /**
  * The words of a run's status that a query finds it by: its status, and the sidebar's status group,
- * needs you, running or finished.
+ * needs you, running or finished. A queued run is in Running, as the sidebar lists it.
  */
 function statusWords(run: RunRow): string[] {
-  const group = needsYou(run) ? "needs you" : run.status === "running" ? "running" : "finished";
+  const group = needsYou(run) ? "needs you" : run.status === "running" || run.status === "queued" ? "running" : "finished";
   return [run.status, group];
 }
 

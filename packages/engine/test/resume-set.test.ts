@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resumeRun, stopRun } from "../src/control.js";
 import type { AgentStep } from "../src/plan.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { readState } from "../src/store.js";
 import { agent, exit, plan } from "./helpers/plan.js";
 import { handoff, promptOf, world, type World } from "./helpers/world.js";

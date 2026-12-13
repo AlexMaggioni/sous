@@ -21,8 +21,11 @@ export interface Avatar {
 
 // ── The views (design 17.4) ─────────────────────────────────────────────────────────────────────
 
-/** A run's status as the lists show it: the record's status, or `interrupted` for a run whose record says running and whose worker is dead. */
-export type ShownStatus = "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted";
+/**
+ * A run's status as the lists show it: the record's status, or `interrupted` for a run whose record
+ * says running and whose worker is dead. A `queued` run waits for a slot of its project or its group.
+ */
+export type ShownStatus = "queued" | "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted";
 
 /** A run in a list, such as the answer of GET /runs. */
 export interface RunRow {
@@ -416,7 +419,7 @@ export interface StatusEvent extends EventBase {
   /** What happened. */
   kind: "status";
   /** The new status. */
-  status: "running" | "waiting" | "blocked" | "done" | "failed" | "stopped";
+  status: "queued" | "running" | "waiting" | "blocked" | "done" | "failed" | "stopped";
   /** Why the run failed, stopped or is blocked. */
   reason?: string;
 }
@@ -512,6 +515,12 @@ export interface StartBase {
   tags?: Record<string, string>;
   /** The run's title. Left out, the workflow's name and its first input, or the prompt's first line. */
   title?: string;
+  /**
+   * A group the run is in beside its project, such as the runs of one schedule. `name` does not
+   * start with project:, and `cap` is how many of the group's runs may work at once, a whole number
+   * of at least 1. The latest start that names a group sets its cap.
+   */
+  group?: { name: string; cap: number };
 }
 
 /** A start of a workflow. */
@@ -537,6 +546,8 @@ export type StartRequest = WorkflowStart | PromptStart;
 export interface Started {
   /** The new run's id. */
   id: string;
+  /** Set when the run waits for a slot: how many queued runs of its project or its group are ahead of it. */
+  queued?: { ahead: number };
 }
 
 /** The query of GET /runs/<id>/events. Its answer is EventView[]. */

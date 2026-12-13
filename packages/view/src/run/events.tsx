@@ -118,7 +118,8 @@ const PHASE: Record<"handoff" | "step" | "setup" | "teardown", string> = {
   teardown: "The teardown script",
 };
 
-const STATUS: Record<"running" | "waiting" | "blocked" | "done" | "failed" | "stopped", string> = {
+const STATUS: Record<"queued" | "running" | "waiting" | "blocked" | "done" | "failed" | "stopped", string> = {
+  queued: "The run waits for a slot.",
   running: "The run is running.",
   waiting: "The run waits for you.",
   blocked: "The run is blocked.",

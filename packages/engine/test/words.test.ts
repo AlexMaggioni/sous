@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { CONTINUE, CONTINUE_TASK, capReason, entryNote, systemLines } from "../src/words.js";
 import { agent, plan } from "./helpers/plan.js";
 import { handoff, world } from "./helpers/world.js";

@@ -43,6 +43,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@sous-run/dispatcher':
+        specifier: workspace:*
+        version: link:../dispatcher
       '@sous-run/harnesses':
         specifier: workspace:*
         version: link:../harnesses

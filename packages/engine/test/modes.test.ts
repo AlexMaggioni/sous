@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, exit, plan } from "./helpers/plan.js";
 import { ask, handoff, promptOf, repliesOf, world, type FakeCallRule, type FakeLine, type World } from "./helpers/world.js";
 

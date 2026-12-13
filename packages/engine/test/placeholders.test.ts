@@ -16,7 +16,7 @@ import { readEvents } from "../src/events.js";
 import { homePaths } from "../src/home.js";
 import type { AgentStep, ApprovalStep, ScriptStep, WorkflowStep } from "../src/plan.js";
 import { check, resolvePlan } from "../src/resolve.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { commitAll, fixedOffers, folder, type Cleanup } from "./helpers/files.js";
 import { withEnv, world } from "./helpers/world.js";
 

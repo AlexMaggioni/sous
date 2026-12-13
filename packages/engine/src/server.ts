@@ -24,6 +24,7 @@ import { extname, join } from "node:path";
 import type { DoctorCheck, Part, PartContext, PartFactory } from "@sous-run/sdk";
 import { answer, BASE_CALLS, type Body } from "./api.js";
 import { resumeRun } from "./control.js";
+import { stopDispatch } from "./dispatch.js";
 import { olderServe } from "./doctor.js";
 import { Problem } from "./errors.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
@@ -61,7 +62,8 @@ export interface Served {
   token: string;
   /**
    * Stops the server: it closes its connections, waits for a look under way, stops the parts' timer,
-   * awaits each part's stop and removes server.json. Stopping the server stops no run.
+   * awaits each part's stop, stops the home's dispatcher in this process and removes server.json.
+   * Stopping the server stops no run.
    */
   stop(): Promise<void>;
   /** Settles once the server stopped, by stop(), a signal or the abort of `signal`. */
@@ -462,6 +464,7 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
         await stopParts(parts);
       };
       await Promise.all([new Promise<void>((done) => server.close(() => done())), halt(), partsStop()]);
+      stopDispatch(home);
       ended();
     })();
     return stopping;
