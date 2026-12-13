@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { HarnessFailure, HarnessId, StepEvents } from "../src/index.js";
+import type { HarnessFailure, HarnessId, StepEvents } from "../src/types.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 
 const ROOT = caseRoot("delivered");

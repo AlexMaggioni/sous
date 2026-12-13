@@ -1,6 +1,6 @@
 // What an agent at work does now, as one line for a run's row (decision 95), such as "reading
 // src/app.ts": its latest tool call or text in the turn that runs. Carried from liveLine in
-// packages/cli/src/api.ts.
+// sous 0.2.0's packages/cli/src/api.ts.
 
 import type { TranscriptLine } from "@sous-run/sdk";
 import { plain } from "./markdown.js";

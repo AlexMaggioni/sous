@@ -5,7 +5,7 @@ import { homeWith, openAt, runRow } from "./helpers/app.tsx";
 import { platformOf, windowOf } from "./helpers/window.ts";
 
 // Cmd+K and Cmd+B never take keys that belong to an input method while it composes a character.
-// The run view's box has no @ list, so the tests of the old box's list stay in packages/view.
+// The run view's box has no @ list, so the tests of the old box's list went with the old page.
 
 let undoPlatform = () => {};
 

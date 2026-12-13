@@ -1,7 +1,7 @@
 // The catalog (design 9.3): what a run in a project can use. The programs with their models and
 // efforts, the YAML workflows of the project and the home, the agents of the folders of design
 // 4.2, the skills each program finds, and the MCP servers each program's config names. Carried
-// from packages/cli/src/catalog.ts. A workflow's row counts what `sous check` finds, and its view
+// from sous 0.2.0's packages/cli/src/catalog.ts. A workflow's row counts what `sous check` finds, and its view
 // has those problems and warnings, its file's text and its steps as the graph of a run that has
 // not started. An agent's view names the workflows with a step that names it. Without a project,
 // only the home's and the user's files count.

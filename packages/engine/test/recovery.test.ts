@@ -1,4 +1,4 @@
-// Recovery (design 9.5), in this process on a temp home, carried from packages/cli/test: the first
+// Recovery (design 9.5), in this process on a temp home, carried from sous 0.2.0's packages/cli/test: the first
 // look that sees the runs, a seen run that dies and resumes, the minute between two resumes, the
 // bound of three and its note, a run that stopped or ended, a resume that throws, the lock, a
 // recovery.json that does not parse, a run folder that went away, a run stopped while another

@@ -8,7 +8,7 @@
 // server that needs a login. Each answer carries `connection: close`, so a program sends each
 // request on a new connection. The server does not keep the process alive.
 //
-// Carried from packages/cli/src/endpoint.ts.
+// Carried from sous 0.2.0's packages/cli/src/endpoint.ts.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";

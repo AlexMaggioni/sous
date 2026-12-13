@@ -1,4 +1,4 @@
-// Recovery when something goes wrong, carried from packages/cli/test: a resume that removes its own
+// Recovery when something goes wrong, carried from sous 0.2.0's packages/cli/test: a resume that removes its own
 // run's folder and throws, a resume time in recovery.json that does not parse, and a recovery.json
 // of the wrong shape.
 

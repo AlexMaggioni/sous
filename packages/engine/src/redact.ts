@@ -1,4 +1,4 @@
-// The redaction of the text the catalog sends, carried from packages/cli/src/redact.ts.
+// The redaction of the text the catalog sends, carried from sous 0.2.0's packages/cli/src/redact.ts.
 // redactKnownCredentials hides only the credentials of a known shape, so a workflow's source, an
 // agent's instructions and a skill's body keep their version numbers, file names, domains and
 // commit hashes. redactText also hides any long run of letters and digits, for the strings of an

@@ -18,7 +18,7 @@
 // hook still checks each call against the step's tool lists and the sous tools its message grants.
 //
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
-// turn goes on in the same session with "Continue the task.", as the old loop does.
+// turn goes on in the same session with "Continue the task.", as the old loop did.
 //
 // After three turns of an entry in a row that end with no accepted handoff and no question, the
 // third "Continue" is not sent: sous asks the person about the entry (decision 107). Only sous's own

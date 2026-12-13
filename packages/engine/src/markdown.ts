@@ -1,4 +1,4 @@
-// Markdown in a one-line summary, carried from packages/cli/src/markdown.ts. A notification gives
+// Markdown in a one-line summary, carried from sous 0.2.0's packages/cli/src/markdown.ts. A notification gives
 // a short line of what an agent wrote, such as a question or a result, with its Markdown marks
 // taken out.
 

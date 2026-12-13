@@ -1,5 +1,5 @@
 // What an agent at work does now, as a run's row says it: the cases of the old cli's test of
-// liveLine (packages/cli/test/api.test.ts), carried with nowLine.
+// liveLine (sous 0.2.0's packages/cli/test/api.test.ts), carried with nowLine.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

@@ -9,7 +9,9 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { ProtocolTurn } from "../src/claude/protocol.js";
-import { createHarness, type HistoryEntry, type Steer, type SteerOutcome, type Step, type StepEvents } from "../src/index.js";
+import { createHarness, type HistoryEntry, type SteerOutcome, type StepEvents } from "../src/index.js";
+import type { Step } from "../src/types.js";
+import type { Steer } from "../src/seam.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 import { REPORT, hookLines } from "./helpers/fake-calls.js";
 

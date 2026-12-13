@@ -1,6 +1,6 @@
 // The page's Join (design 9.3): what opens an entry's session by hand, the terminal apps that can
 // open `sous join`, and the opening itself. joinApps and openIn are carried from
-// packages/cli/src/command.ts. With SOUS_JOIN_LOG set, as in tests, openIn writes what it would
+// sous 0.2.0's packages/cli/src/command.ts. With SOUS_JOIN_LOG set, as in tests, openIn writes what it would
 // open to that file and opens nothing. A join opens an entry of any frame by its path, or the
 // overseer's session by ~overseer (decision 111).
 

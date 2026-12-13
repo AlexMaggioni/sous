@@ -1,4 +1,4 @@
-// The usage-limit wait, on the fakes with a real worker process (design 6.8, as the old loop does
+// The usage-limit wait, on the fakes with a real worker process (design 6.8, as the old loop did
 // it): a limit makes the run wait for the reset with its record and its views saying so, and the
 // entry then goes on in its session with "Continue the task."; a stop during the wait stops the run.
 // The first test's reset counts from when the fake hits the limit, so the machine's speed does not

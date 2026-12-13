@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../src/index.js";
-import type { HarnessId, Step } from "../src/index.js";
+import type { HarnessId, Step } from "../src/types.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 

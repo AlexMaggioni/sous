@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { query, type SDKMessage, type SDKResultMessage, type SDKSystemMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createHarness } from "../../src/index.js";
-import type { HistoryEntry, Step, StepResult } from "../../src/index.js";
+import type { HistoryEntry, Step, StepResult } from "../../src/types.js";
 
 const ON = process.env.SOUS_LIVE_SLASH === "1";
 const MODEL = "haiku";

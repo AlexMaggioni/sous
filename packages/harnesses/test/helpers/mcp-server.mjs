@@ -1,6 +1,6 @@
 // A test MCP server that stands in for sous's endpoint: one session on 127.0.0.1, on a path and a
 // bearer token of its own, that records every request and answers each call. It answers the way
-// sous's endpoint (packages/cli/src/endpoint.ts) does, so a test of an adapter
+// sous's endpoint (sous 0.2.0's packages/cli/src/endpoint.ts) does, so a test of an adapter
 // meets what the real endpoint sends:
 //
 // - a wrong path, a wrong token, or a token after endSession() gets 404 with a reason, never 401

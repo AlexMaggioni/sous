@@ -4,7 +4,7 @@
 // bash, in a process group of its own, so a stop ends what it started. The script waits until its
 // starter has recorded the group, so a starter killed before that leaves nothing running.
 //
-// runScript is carried from runCommand in packages/cli/src/command.ts, with the variables given
+// runScript is carried from runCommand in sous 0.2.0's packages/cli/src/command.ts, with the variables given
 // whole by the caller.
 //
 // The output folder of an entry (design 7.2) is in the working folder too, so the functions that

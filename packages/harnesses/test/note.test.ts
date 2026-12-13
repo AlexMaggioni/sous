@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { HarnessId, Step } from "../src/index.js";
+import type { HarnessId, Step } from "../src/types.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 
 const ROOT = caseRoot("note");

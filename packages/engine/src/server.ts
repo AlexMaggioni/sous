@@ -6,7 +6,7 @@
 // Only the page and the clients that read server.json may call it. It answers only when the Host
 // header names 127.0.0.1 or localhost with its port, it refuses an Origin of another site, an API
 // call must carry the token, and a call with a body must say it sends JSON, which a form on another
-// site cannot send without asking first. These are the checks of packages/cli/src/serve.ts, which
+// site cannot send without asking first. These are the checks of sous 0.2.0's packages/cli/src/serve.ts, which
 // this file carries, with the token added.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";

@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../src/index.js";
-import type { Step } from "../src/index.js";
+import type { Step } from "../src/types.js";
 import { Client as CallClient, REPORT, mcpServer } from "./helpers/fake-calls.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");

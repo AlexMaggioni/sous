@@ -1,4 +1,4 @@
-// Recovery (design 9.5), carried from packages/cli/src/recovery.ts. Each look of the server's
+// Recovery (design 9.5), carried from sous 0.2.0's packages/cli/src/recovery.ts. Each look of the server's
 // timer resumes a run that an earlier look saw running and that it now finds interrupted, at most
 // three times, a minute apart. <home>/recovery.json keeps the runs it saw and how often it resumed
 // each, so the list lasts across a restart of the server or of the machine. A run stopped with

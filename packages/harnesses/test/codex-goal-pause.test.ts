@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { Step } from "../src/index.js";
+import type { Step } from "../src/types.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 import { closedUrl, TOKEN } from "./helpers/fake-calls.js";
 

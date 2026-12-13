@@ -1,6 +1,6 @@
 // The redaction of the text the catalog sends: a workflow's source, an agent's instructions and a
 // skill's body. These are the old engine's cases from a3294b40^:test/contracts/redact.test.ts,
-// ported to redactKnownCredentials, as packages/cli/test/redact.test.ts has them. It hides only the credentials of
+// ported to redactKnownCredentials, as sous 0.2.0's packages/cli/test/redact.test.ts has them. It hides only the credentials of
 // a known shape, so an opaque token with no such shape stays, as other people's text does.
 
 import assert from "node:assert/strict";

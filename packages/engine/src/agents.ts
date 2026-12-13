@@ -8,7 +8,7 @@
 // run engine fills it in from the environment when a turn starts, so a secret never lands in the
 // plan or in run.json.
 //
-// splitFrontmatter and the Claude Code and Codex readers are carried from packages/cli/src/agents.ts.
+// splitFrontmatter and the Claude Code and Codex readers are carried from sous 0.2.0's packages/cli/src/agents.ts.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, sep } from "node:path";
@@ -190,7 +190,7 @@ function asWritten(lines: string[]): string[] {
  * (decision 101). In a frontmatter, the line that starts with `avatar:` and, for a block, each
  * indented line under it. In a Codex file, the lines that start with `avatar =` or `avatar.`
  * before the first table, and an `[avatar]` table with its lines. Carried from linesOf in
- * packages/cli/src/catalog.ts, which kept the first line only.
+ * sous 0.2.0's packages/cli/src/catalog.ts, which kept the first line only.
  */
 function avatarLineOf(source: string, format: AgentFormat): string | undefined {
   if (format === "codex") {

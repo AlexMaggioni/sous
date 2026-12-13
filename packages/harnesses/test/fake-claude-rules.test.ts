@@ -13,7 +13,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { query, type CanUseTool, type HookCallback, type HookInput, type Options, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createHarness } from "../src/index.js";
-import type { HistoryEntry, Step } from "../src/index.js";
+import type { HistoryEntry, Step } from "../src/types.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const CLAUDE = join(FAKES, "claude");

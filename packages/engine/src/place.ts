@@ -10,7 +10,7 @@
 // and assumptions. A .sous/.gitignore next to it keeps it, the saved files in out/ and itself out
 // of the agents' commits.
 //
-// Carried from packages/cli/src/place.ts, without the member worktrees and the project's copy
+// Carried from sous 0.2.0's packages/cli/src/place.ts, without the member worktrees and the project's copy
 // list, which the files ticket reads.
 
 import { execFileSync } from "node:child_process";

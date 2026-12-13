@@ -2,7 +2,7 @@
 // per test file. A story opens a page of the world's server at two sizes, 1440x900 (desktop) or
 // 375x812 (phone), in the light or the dark theme. The page records each console error, page error
 // and CSP violation, and the story fails when its page had any. axe(page) runs axe and fails on a
-// serious or critical issue, naming each. Adapted from the old page's helper in packages/cli.
+// serious or critical issue, naming each. Adapted from the old page's helper of sous 0.2.0.
 //
 // The browsers come from PLAYWRIGHT_BROWSERS_PATH, which test/with-temp-home.mjs points at the real
 // home's browser cache. With no Chromium there, the launch fails and names the command that

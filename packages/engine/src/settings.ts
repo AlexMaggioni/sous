@@ -3,7 +3,7 @@
 // skills, MCP servers and tools. readSets reads each --set against the run's agent steps, and
 // checkSets checks the accepted ones against what the programs offer, in the words of the old
 // --set with steps in place of members. offerReader asks the programs what they offer. It decides
-// from what it is given and reads no file. Carried in part from packages/cli/src/settings.ts.
+// from what it is given and reads no file. Carried in part from sous 0.2.0's packages/cli/src/settings.ts.
 
 import type { Harness, McpServer } from "@sous-run/harnesses";
 import { joined } from "./errors.js";

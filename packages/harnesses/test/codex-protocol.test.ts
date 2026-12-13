@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { newTally, tallyNotification } from "../src/codex/protocol.js";
 import { createHarness } from "../src/index.js";
-import type { HarnessFailure, HistoryEntry, Step } from "../src/index.js";
+import type { HarnessFailure, HistoryEntry, Step } from "../src/types.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 import { closedUrl, hookLines, logged, mcpServer, REPORT, TOKEN } from "./helpers/fake-calls.js";
 

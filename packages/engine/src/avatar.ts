@@ -1,7 +1,7 @@
 // An agent's avatar: a shape and a color from a small muted palette, in the order of the page's
 // mock E. pickAvatar picks both from the agent's name with E's own hash, so an agent with no avatar
 // line looks the same on every page and in every run. readAvatar reads an agent file's avatar line
-// and picks each key the line leaves out or gets wrong. Carried from packages/cli/src/avatar.ts.
+// and picks each key the line leaves out or gets wrong. Carried from sous 0.2.0's packages/cli/src/avatar.ts.
 
 import type { Avatar, Color, Shape } from "@sous-run/sdk";
 

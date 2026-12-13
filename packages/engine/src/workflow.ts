@@ -2,7 +2,7 @@
 // for each key or value the schema refuses, named with the keys its place takes. It reads no other
 // file: a { file } text, a script and a nested workflow stay as written, and resolve.ts reads them.
 // bindInputs binds a run's inputs, and fill puts the values into a text. readInputs, bindInputs and
-// readCopy are carried from packages/cli/src/workflow.ts.
+// readCopy are carried from sous 0.2.0's packages/cli/src/workflow.ts.
 
 import { basename, extname, isAbsolute } from "node:path";
 import { parse } from "yaml";

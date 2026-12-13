@@ -4,7 +4,7 @@
 // after the change, such as after a resume.
 //
 // The file takes NAME=value lines. A line may start with `export`, a value may be in quotes, and a
-// line that is empty or starts with # is skipped. Carried from packages/cli/src/env.ts. The
+// line that is empty or starts with # is skipped. Carried from sous 0.2.0's packages/cli/src/env.ts. The
 // project's .sous/secrets.env, in the same form, reaches only scripts, never a session.
 //
 // `${NAME}` in an MCP server's env or headers is read from the run's environment at the turn's
