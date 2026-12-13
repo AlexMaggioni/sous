@@ -38,3 +38,13 @@ test("an issue event of an action the kind list does not name keeps GitLab's wor
   assert.equal(delivery?.kind, "deleted");
   assert.deepEqual(checkDelivery(delivery!), []);
 });
+
+test("an Issue Hook of an action the kind list does not name keeps GitLab's word as its kind", () => {
+  const body = { ...assigned, object_attributes: { ...(assigned as unknown as { object_attributes: object }).object_attributes, action: "move" } };
+  const deliveries = hookDeliveries(body, { project: "acme/app" });
+  assert.deepEqual(
+    deliveries.map(({ id, kind }) => ({ id, kind })),
+    [{ id: "issue-1004-2026-12-12T09:40:00.000Z-move", kind: "move" }],
+  );
+  for (const delivery of deliveries) assert.deepEqual(checkDelivery(delivery), []);
+});
