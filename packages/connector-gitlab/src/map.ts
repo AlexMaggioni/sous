@@ -218,12 +218,35 @@ interface HookIssue {
   labels: string[];
 }
 
+/** The path of a hook's project, such as acme/app, and its numeric id, as far as the hook gives them. */
+function hookProject(payload: unknown): { path?: string; id?: number } {
+  const project = at(payload, "project");
+  const id = at(project, "id") ?? at(payload, "project_id");
+  return { path: text(at(project, "path_with_namespace")), ...(typeof id === "number" ? { id } : {}) };
+}
+
 /**
- * The common part of a hook's delivery: the item, actor and title. The actor is a bot's when isBot
- * says so, or when the note's text, if it is a note, carries the mark.
+ * The project a hook's items name. With no project setting it is the hook's own path, or its id.
+ * With one, it is the setting, when the hook's path matches it (letter case aside) or its id
+ * equals it. A hook of another project gives a sentence that names both, so a report never goes
+ * to an issue of a project the trigger does not watch.
+ */
+export function projectOf(payload: unknown, setting: string): { project: string } | { why: string } {
+  const own = hookProject(payload);
+  const name = own.path ?? (own.id === undefined ? "" : String(own.id));
+  if (!setting) return { project: name };
+  if (/^\d+$/.test(setting) ? own.id === Number(setting) : own.path?.toLowerCase() === setting.toLowerCase()) return { project: setting };
+  return { why: `The webhook is of the project ${name || "it does not name"}, and the trigger watches ${setting}.` };
+}
+
+/**
+ * The common part of a hook's delivery: the item, actor and title. The item names the context's
+ * project, or with none the hook's own. The actor is a bot's when isBot says so, or when the
+ * note's text, if it is a note, carries the mark.
  */
 function hookCommon(payload: unknown, issue: HookIssue, context: Context, note?: string) {
-  const project = context.project || text(at(at(payload, "project"), "path_with_namespace")) || String(at(payload, "project_id") ?? "");
+  const own = hookProject(payload);
+  const project = context.project || own.path || String(own.id ?? "");
   const user = at(payload, "user");
   const name = text(at(user, "username")) ?? "";
   return {

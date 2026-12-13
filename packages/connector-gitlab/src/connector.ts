@@ -9,6 +9,7 @@ import {
   hookDeliveries,
   labelDelivery,
   MARK,
+  projectOf,
   type Context,
   type GitLabEvent,
   type GitLabIssue,
@@ -263,7 +264,8 @@ function sameSecret(given: string, secret: string): boolean {
 
 /**
  * A webhook. Its X-Gitlab-Token header must equal the secret GITLAB_WEBHOOK_SECRET, compared in
- * constant time, and its body must be JSON. Each Issue Hook and Note Hook it maps gives deliveries.
+ * constant time, and its body must be JSON. A hook of another project than the project setting is
+ * refused. Each Issue Hook and Note Hook it maps gives deliveries.
  */
 async function receive({ settings: given, headers, body, secrets }: ReceiveCall): Promise<ReceiveAnswer> {
   const settings = readSettings(given, false);
@@ -278,7 +280,9 @@ async function receive({ settings: given, headers, body, secrets }: ReceiveCall)
   } catch {
     return { accept: false, why: "The webhook's body is not JSON." };
   }
-  return { accept: true, deliveries: hookDeliveries(payload, { project: settings.project, self: settings.user }) };
+  const project = projectOf(payload, settings.project);
+  if ("why" in project) return { accept: false, why: project.why };
+  return { accept: true, deliveries: hookDeliveries(payload, { project: project.project, self: settings.user }) };
 }
 
 /** The project and iid of an item `gitlab:<project>#<iid>`, or a sentence that says it is not one. */
