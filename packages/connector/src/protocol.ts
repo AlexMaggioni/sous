@@ -157,9 +157,10 @@ export function checkDelivery(value: unknown): string[] {
   if (has("item") && !isText(value.item)) problems.push("The delivery's item, when it has one, must be text.");
   if (has("actor")) {
     const actor = value.actor;
-    if (!isObject(actor) || !isText(actor.name) || typeof actor.bot !== "boolean" || Object.keys(actor).length !== 2) {
+    if (!isObject(actor) || !isText(actor.name) || typeof actor.bot !== "boolean") {
       problems.push("The delivery's actor, when it has one, must be an object with a name, as text, and bot, true or false.");
     }
+    if (isObject(actor)) problems.push(...extraKeys(actor, ["name", "bot"], "The delivery's actor"));
   }
   for (const key of ["title", "body", "link"]) {
     if (has(key) && !isText(value[key])) problems.push(`The delivery's ${key}, when it has one, must be text.`);

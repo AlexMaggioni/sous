@@ -120,7 +120,8 @@ echo '{"settings":{"api":"http://127.0.0.1:8080"},"cursor":null}' | TRACKER_TOKE
 The helper answers `describe` from the definition, with the verbs it defines. It gives each
 declared secret from the environment, and a secret missing there is an error that names it. It
 checks each delivery's shape and refuses a wrong one with a sentence. A thrown error becomes the
-error answer. `console.log` writes to stderr, so stdout holds the answer alone.
+error answer, and so does an error thrown later from a timer. A verb that never settles answers an
+error that says so. Every method of `console` writes to stderr, so stdout holds the answer alone.
 
 `checkDelivery(value)` and `checkAnswer(verb, value)` give the problems with a delivery or an
 answer as sentences, and an empty list for a good one.

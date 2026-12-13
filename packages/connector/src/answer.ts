@@ -83,7 +83,7 @@ export async function answerCall(definition: ConnectorDefinition, input: Program
 class Refusal extends Error {}
 
 /** The sentence of a thrown value. */
-function sentenceOf(error: unknown): string {
+export function sentenceOf(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   const text = String(error);
   return text && text !== "[object Object]" ? text : "The connector failed with no message.";
