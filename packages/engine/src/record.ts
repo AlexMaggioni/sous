@@ -30,6 +30,12 @@ export interface RunRecord {
   start?: { place: "worktree" | "folder"; from?: { remote: string; branch?: string } };
   /** A group the run is in beside its project, from the start's `group`, with the cap it asked for. */
   group?: { name: string; cap: number };
+  /**
+   * True while a queued run waits at the front of the queue, as an answer or recovery put it. The
+   * queue file is made again from the records with these runs first, so a process that died before
+   * it wrote the entry does not send the run to the back. The worker's start removes it.
+   */
+  front?: true;
   /** The folder the run works in: its worktree, or the project folder. */
   folder: string;
   /** Whether the run works in a worktree of its own or in the project folder. */

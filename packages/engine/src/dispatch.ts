@@ -18,7 +18,7 @@
 import { createDispatcher, type Dispatcher, type Entry, type Group, type Queue } from "@sous-run/dispatcher";
 import type { Started } from "@sous-run/sdk";
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, realpathSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Missing, Problem } from "./errors.js";
@@ -38,6 +38,9 @@ const WORKER = fileURLToPath(new URL(`./worker-entry${extname(fileURLToPath(impo
 /** How often a look runs with nothing else to start it. */
 const LOOK_MS = 2000;
 
+/** How old a folder of attached files staged for a start must be before the dispatcher removes it. */
+const STALE_MS = 3_600_000;
+
 /** The group of a project's runs, by the project folder's real path. */
 function projectGroup(projectDir: string): string {
   try {
@@ -53,9 +56,44 @@ const groupsOf = (home: HomePaths, record: Pick<RunRecord, "projectDir" | "group
   ...(record.group ? [record.group] : []),
 ];
 
-/** The number of the home's runs in `group` that work: the record says running and the worker lives. */
-function working(home: HomePaths, group: string): number {
-  return listRuns(home).filter((record) => record.status === "running" && record.pid !== undefined && alive(record.pid) && (record.group?.name === group || projectGroup(record.projectDir) === group)).length;
+/**
+ * The number of the home's runs in each group that work: the record says running and the worker
+ * lives. It reads every record once.
+ */
+function workingCounts(home: HomePaths): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const record of listRuns(home)) {
+    if (record.status !== "running" || record.pid === undefined || !alive(record.pid)) continue;
+    for (const group of [projectGroup(record.projectDir), ...(record.group ? [record.group.name] : [])]) counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** The home's queued runs in queue order: those an answer or recovery put at the front first, then the oldest first. */
+function queuedRuns(home: HomePaths): RunRecord[] {
+  return listRuns(home)
+    .filter((record) => record.status === "queued")
+    .sort((a, b) => Number(b.front === true) - Number(a.front === true) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+/** A queued run's entry as the run store gives it, at the time the run was made. */
+function storedEntry(home: HomePaths, record: RunRecord): Entry {
+  return { id: record.id, groups: groupsOf(home, record), at: record.createdAt };
+}
+
+/**
+ * Reads queue.json under its lock. A file that is not JSON is kept beside it as queue.json.bad, and
+ * the queue is made again from the run store.
+ */
+function readQueue(home: HomePaths, file: string): Entry[] {
+  try {
+    return readJson<Entry[]>(file) ?? [];
+  } catch {
+    renameSync(file, `${file}.bad`);
+    const entries = queuedRuns(home).map((record) => storedEntry(home, record));
+    writeJson(file, entries);
+    return entries;
+  }
 }
 
 /**
@@ -69,7 +107,7 @@ function fileQueue(home: HomePaths): Queue & { held<T>(change: () => T): T } {
   const change = <T>(edit: (entries: Entry[]) => T, none: T): T => {
     if (!existsSync(home.home)) return none;
     return locked(lock, "the queue", () => {
-      const entries = readJson<Entry[]>(file) ?? [];
+      const entries = readQueue(home, file);
       const out = edit(entries);
       writeJson(file, entries);
       return out;
@@ -77,7 +115,7 @@ function fileQueue(home: HomePaths): Queue & { held<T>(change: () => T): T } {
   };
   return {
     held: (change) => locked(lock, "the queue", change),
-    list: () => (existsSync(home.home) ? locked(lock, "the queue", () => readJson<Entry[]>(file) ?? []) : []),
+    list: () => (existsSync(home.home) ? locked(lock, "the queue", () => readQueue(home, file)) : []),
     add: (entry, front) => change((entries) => void (front ? entries.unshift(entry) : entries.push(entry)), undefined),
     remove: (id) =>
       change((entries) => {
@@ -92,7 +130,8 @@ function fileQueue(home: HomePaths): Queue & { held<T>(change: () => T): T } {
 /**
  * Makes queue.json agree with the run store when the home's dispatcher is made: it drops the
  * entries whose run is gone or no longer queued, keeps the others as they were written, and adds
- * each queued run the file lacks, the oldest first.
+ * each queued run the file lacks. A run marked `front` goes before the others, and the rest go at
+ * the back, the oldest first.
  */
 function reconcile(home: HomePaths, queue: ReturnType<typeof fileQueue>): void {
   if (existsSync(home.home)) queue.held(() => reconcileHeld(home, queue));
@@ -100,20 +139,36 @@ function reconcile(home: HomePaths, queue: ReturnType<typeof fileQueue>): void {
 
 /** The part of reconcile under the queue's lock. */
 function reconcileHeld(home: HomePaths, queue: Queue): void {
-  const queued = listRuns(home)
-    .filter((record) => record.status === "queued")
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const queued = queuedRuns(home);
   const ids = new Set(queued.map((record) => record.id));
   const listed = queue.list();
   for (const entry of listed) if (!ids.has(entry.id)) queue.remove(entry.id);
   const kept = new Set(listed.map((entry) => entry.id));
-  for (const record of queued) if (!kept.has(record.id)) queue.add({ id: record.id, groups: groupsOf(home, record), at: record.createdAt }, false);
+  const missing = queued.filter((record) => !kept.has(record.id));
+  for (const record of missing.filter((record) => record.front).reverse()) queue.add(storedEntry(home, record), true);
+  for (const record of missing.filter((record) => !record.front)) queue.add(storedEntry(home, record), false);
 }
 
-/** The home's dispatcher in this process, and the timer of its looks. */
+/** Removes the folders of attached files that a start staged over an hour ago and never moved into its run, as a process that died leaves them. */
+function removeStale(home: HomePaths): void {
+  const before = Date.now() - STALE_MS;
+  for (const name of existsSync(home.home) ? readdirSync(home.home) : []) {
+    if (!name.startsWith("attaching-")) continue;
+    const folder = join(home.home, name);
+    try {
+      if (statSync(folder).mtimeMs < before) rmSync(folder, { recursive: true, force: true });
+    } catch {
+      // Gone already, or not ours to remove.
+    }
+  }
+}
+
+/** The home's dispatcher in this process, the timer of its looks, and the working counts of the call under way. */
 interface Door {
   dispatcher: Dispatcher;
   timer: NodeJS.Timeout;
+  /** The counts read for the claim or look under way. Each claim and look reads them again, and they last to the end of the current turn of the event loop. */
+  counts?: Map<string, number>;
 }
 
 /** The dispatcher of each home this process used, by the home's folder. */
@@ -124,16 +179,40 @@ function dispatcherOf(home: HomePaths): Dispatcher {
   const known = doors.get(home.home);
   if (known) return known.dispatcher;
   const queue = fileQueue(home);
+  removeStale(home);
   reconcile(home, queue);
-  const dispatcher = createDispatcher({
-    queue,
-    working: (group) => working(home, group),
-    begin: (id) => begin(home, id),
-    onFailure: (id, error) => failBegin(home, id, error),
-  });
-  const timer = setInterval(() => void look(home), LOOK_MS);
-  timer.unref();
-  doors.set(home.home, { dispatcher, timer });
+  const door: Door = {
+    dispatcher: createDispatcher({
+      queue,
+      working: (group) => working(door, home, group),
+      begin: (id) => begin(home, id),
+      onFailure: (id, error) => failBegin(home, id, error),
+    }),
+    timer: setInterval(() => void look(home), LOOK_MS),
+  };
+  door.timer.unref();
+  doors.set(home.home, door);
+  return door.dispatcher;
+}
+
+/**
+ * The number of the home's runs in `group` that work, from counts read once per claim or look. A
+ * look the dispatcher starts by itself, after a begin settles, runs in a later turn and reads them
+ * again.
+ */
+function working(door: Door, home: HomePaths, group: string): number {
+  if (door.counts === undefined) {
+    door.counts = workingCounts(home);
+    queueMicrotask(() => (door.counts = undefined));
+  }
+  return door.counts.get(group) ?? 0;
+}
+
+/** The home's dispatcher, with the working counts to be read again by its next claim or look. */
+function fresh(home: HomePaths): Dispatcher {
+  const dispatcher = dispatcherOf(home);
+  const door = doors.get(home.home);
+  if (door) door.counts = undefined;
   return dispatcher;
 }
 
@@ -162,9 +241,10 @@ export function stopDispatch(home: HomePaths): void {
  */
 function look(home: HomePaths): Promise<void> {
   if (!existsSync(home.home)) return Promise.resolve();
-  const dispatcher = dispatcherOf(home);
+  const dispatcher = fresh(home);
   try {
-    // A claim notes the caps it names and holds nothing once released.
+    // A claim notes the caps of its groups as the latest, whether it is given or refused, and a
+    // claim released at once holds nothing: the dispatcher's claim contract.
     const projects = new Map<string, Group>();
     for (const entry of dispatcher.queued()) {
       const project = entry.groups.find((group) => group.name.startsWith("project:"));
@@ -196,6 +276,7 @@ function startWorker(home: HomePaths, id: string, event = false): RunRecord {
       delete record.endedAt;
       delete record.reason;
       delete record.limit;
+      delete record.front;
     });
     const log = openSync(run.workerLog, "a");
     let pid: number | undefined;
@@ -299,7 +380,7 @@ function enqueue(home: HomePaths, record: RunRecord, front: boolean): RunRecord 
  */
 export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord {
   const checked = checkStart(home, plan, launch);
-  const claim = dispatcherOf(home).claim(groupsOf(home, { projectDir: checked.projectDir, ...(launch.group ? { group: launch.group } : {}) }));
+  const claim = fresh(home).claim(groupsOf(home, { projectDir: checked.projectDir, ...(launch.group ? { group: launch.group } : {}) }));
   if (!claim) return enqueue(home, writeQueued(home, plan, launch, checked), false);
   try {
     return startWorker(home, makeRun(home, plan, launch, checked).id);
@@ -318,7 +399,7 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
  */
 export async function startFrom(home: HomePaths, plan: Plan, launch: Launch & { from: { remote: string; branch?: string } }): Promise<RunRecord> {
   const checked = checkStart(home, plan, launch);
-  const claim = dispatcherOf(home).claim(groupsOf(home, { projectDir: checked.projectDir, ...(launch.group ? { group: launch.group } : {}) }));
+  const claim = fresh(home).claim(groupsOf(home, { projectDir: checked.projectDir, ...(launch.group ? { group: launch.group } : {}) }));
   if (!claim) return enqueue(home, writeQueued(home, plan, launch, checked), false);
   const id = launch.id ?? newRunId();
   try {
@@ -342,7 +423,7 @@ export function goOn(home: HomePaths, id: string, front: boolean, event: boolean
   const run = runPaths(home, id);
   const record = readRecord(run);
   if (!record) throw new Missing(`There is no run ${id}.`);
-  const claim = record.start ? undefined : dispatcherOf(home).claim(groupsOf(home, record));
+  const claim = record.start ? undefined : fresh(home).claim(groupsOf(home, record));
   if (claim) {
     try {
       return startWorker(home, id, event);
@@ -362,6 +443,9 @@ export function goOn(home: HomePaths, id: string, front: boolean, event: boolean
       delete now.endedAt;
       delete now.reason;
       delete now.limit;
+      // The record keeps the front place too, so the queue made again after a crash keeps it.
+      if (front) now.front = true;
+      else delete now.front;
     });
   });
   if (!queued) throw new Missing(`There is no run ${id}.`);

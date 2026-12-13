@@ -1180,8 +1180,10 @@ says how many runs of its groups are ahead of it. The queue is `~/.sous/queue.js
 first out. A run behind one that waits for a full group begins when its own groups have room. sous
 looks at the queue after each start, when a worker ends, and every 2 seconds. A queued run begins
 with its worktree made from the project's latest commit then, or from a fetch of its `from` remote
-then, and a `running` status event. A begin that fails, such as a remote that lacks the branch,
-makes the run `failed` with the reason in a status event.
+then, and a `running` status event. A begin that fails, such as a remote that lacks the branch or a
+project folder that is gone, makes the run `failed` with the reason in a status event. A
+`queue.json` that is not JSON is kept as `queue.json.bad`, and sous makes the queue again from the
+queued runs.
 
 A tell or an approval to a waiting run, and recovery's resume, put the run at the front of the
 queue when its project is full. It keeps its worktree, and the message waits in its events. A tell
