@@ -1,0 +1,224 @@
+live-github-part-a-pass-2, 2026-12-13 17:11:28 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-live-github (768521d0)
+
+== setup: the repository, the account, the label and a new issue
+PASS [setup] the token reads AlexMaggioni/sous-live-github: AlexMaggioni/sous-live-github
+--   AlexMaggioni/sous-live-github is private: true, default branch main
+--   the token's account, which labels the issue: AlexMaggioni
+PASS [setup] the label sous exists: sous
+--   the issue: https://github.com/AlexMaggioni/sous-live-github/issues/16
+PASS [setup] the new issue has no label: 0
+
+== setup: the sous home, the remote and the project
+PASS [setup] secrets.env is readable by its owner alone: -rw-------
+PASS [setup] the script's environment has no GITHUB_TOKEN or GH_TOKEN: 0
+PASS [setup] the project's origin is the local bare repository: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-github.gTdhTA/remote.git
+PASS [setup] the remote's default branch: main
+--   triggers.yaml:
+       triggers:
+         issues-labeled:
+           connector: <sous>/packages/connector-github
+           settings:
+             repo: AlexMaggioni/sous-live-github
+           secrets: [GITHUB_TOKEN]
+           poll: 10s
+           when:
+             kind: labeled
+             fields.label: sous
+           workflow: live-pr
+           inputs:
+             ticket: "{{ item }}"
+           report:
+             to: source
+             link: pr_url
+--   the server's port: 55147; the trigger polls every 10s
+
+== step 1: sous connector check <sous>/packages/connector-github
+     check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     check 3  passed  Each case run twice gives the same answer.
+     check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     case 01-poll-baseline.json  passed
+     case 02-poll-kinds.json  passed
+     case 03-poll-restart.json  passed
+     case 10-receive-opened.json  passed
+     case 11-receive-labeled.json  passed
+     case 12-receive-unlabeled.json  passed
+     case 13-receive-assigned.json  passed
+     case 14-receive-unassigned.json  passed
+     case 15-receive-closed.json  passed
+     case 16-receive-reopened.json  passed
+     case 17-receive-edited.json  passed
+     case 18-receive-commented.json  passed
+     case 19-receive-ping.json  passed
+     case 30-report-comment.json  passed
+PASS [1] sous connector check exits 0: 0
+PASS [1] the kit's checks that passed: 7
+PASS [1] lines that did not pass: 0
+--   the check started a server by itself, pid 93487; sous serve --stop
+     The sous server at http://127.0.0.1:55147 is stopped. Its runs go on.
+PASS [1] the server the check started, 93487, stopped
+
+== step 2: sous serve in a terminal of its own
+PASS [2] the environment sous serve starts with has no GITHUB_TOKEN or GH_TOKEN: 0
+PASS [2] sous serve printed its address within 30 seconds
+     Serving the page at http://127.0.0.1:55147
+     Ctrl-C stops it.
+PASS [2] the address sous serve printed: http://127.0.0.1:55147
+PASS [2] server.json names the server this script started: 93875
+
+== step 3: sous trigger on issues-labeled
+     issues-labeled is on.
+PASS [3] sous trigger on exits 0: 0
+PASS [3] what it says: issues-labeled is on.
+PASS [3] sous trigger list gives the trigger on: [{"name":"issues-labeled","on":true}]
+
+== step 4: sous trigger log issues-labeled, after two polls
+PASS [4] the first poll wrote its baseline line within 40 seconds
+     2026-12-13T22:11:36.731Z  issues-labeled  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+PASS [4] the log's lines: one baseline, nothing else: ["baseline"]
+PASS [4] sous status: No runs yet. Start one with sous run.
+PASS [4] run folders in the sous home: 0
+PASS [4] comments on issue #16: 0
+
+== step 5: on GitHub, AlexMaggioni adds the label sous to issue #16
+PASS [5] gh issue edit --add-label exits 0: 0
+--   GitHub's event: {"id":39228093909,"event":"labeled","label":"sous","actor":"AlexMaggioni","type":"User","created_at":"2026-12-13T22:12:04Z"}
+PASS [5] GitHub gives the labeled event's actor and type: AlexMaggioni User sous
+
+== step 6: sous trigger log issues-labeled, within a minute
+PASS [6] the log has a line for GitHub's event 39228093909 within 60 seconds
+     2026-12-13T22:11:36.731Z  issues-labeled  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+     2026-12-13T22:12:09.959Z  issues-labeled  39228093909  started  run 20261213-171209-991c  running
+--   the line: {"at":"2026-12-13T22:12:09.959Z","project":"<world>/project","trigger":"issues-labeled","outcome":"started","delivery":"39228093909","item":"github:AlexMaggioni/sous-live-github#16","title":"Live story: add a line","run":"20261213-171209-991c","status":"running"}
+PASS [6] its item: github:AlexMaggioni/sous-live-github#16
+PASS [6] its outcome: started
+PASS [6] it names a run: 20261213-171209-991c
+--   the delivery the line names, the run's event.json: {"id":"39228093909","kind":"labeled","item":"github:AlexMaggioni/sous-live-github#16","actor":{"name":"AlexMaggioni","bot":false},"fields":{"label":"sous","state":"open"},"title":"Live story: add a line"}
+PASS [6] the delivery's id, kind and label: 39228093909 labeled sous
+PASS [6] the delivery's actor: the account's login, not a bot: {"name":"AlexMaggioni","bot":false}
+PASS [6] lines for event 39228093909: 1
+PASS [4.5] the run started from the remote's default branch: startCommit: ca7f482b0b93df9402638ad2ce83b27d4cd942cf
+PASS [4.5] the run's tags: ["github:AlexMaggioni/sous-live-github#16","39228093909"]
+
+== step 7: sous status 20261213-171209-991c
+PASS [7] sous wait 20261213-171209-991c exits 0 (done): 0
+     20261213-171209-991c  done  issues-labeled: Live story: add a line
+     folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-live-github.gTdhTA/sous-home/worktrees/20261213-171209-991c (branch sous/20261213-171209-991c)
+     
+       open-pr  done  (open-pr.1 done)
+     
+     result: refs/heads/live-20261213-171209-991c
+     d472abdbf02cd90fdbfcfae5d2785c260537a031
+     https://github.com/AlexMaggioni/sous-live-github/pull/17
+     hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:
+         gh event listen --resource https://github.com/AlexMaggioni/sous-live-github/pull/17 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1
+       - It prints the first event as a JSON line on stdout and exits; run it again to wait for the next one.
+       - Add `--timeout` to stop waiting after a while, for example `--timeout 30m`; it then exits with status 8.
+       - Events carry no details; read the pull request to see what changed.
+       - It misses changes made before it starts, so read the pull request once it is running.
+       - See `gh event listen --help` for other event types.
+       - Event subscriptions are in preview and may not be enabled for your account.
+     
+     last events:
+       #1  entered open-pr.1
+       #2  script step .sous/scripts/open-pr.sh of open-pr.1, exit 0 in 4459 ms
+       #3  status done
+PASS [7] the first line of sous status: 20261213-171209-991c done
+PASS [7] the run's status (json): done
+--   the result pr_url: https://github.com/AlexMaggioni/sous-live-github/pull/17
+PASS [7] the result pr_url is a pull request of AlexMaggioni/sous-live-github
+
+== step 8: issue #16 on GitHub
+PASS [8] issue #16 has two comments within 60 seconds
+     {"user":"AlexMaggioni","created_at":"2026-12-13T22:12:10Z","body":"The run started.\n\n<!-- sous -->"}
+     {"user":"AlexMaggioni","created_at":"2026-12-13T22:12:16Z","body":"The run is done.\n\nhttps://github.com/AlexMaggioni/sous-live-github/pull/17\n\n<!-- sous -->"}
+PASS [8] the comments' bodies: started, then done with the pull request's link, each with the mark: ["The run started.\n\n<!-- sous -->","The run is done.\n\nhttps://github.com/AlexMaggioni/sous-live-github/pull/17\n\n<!-- sous -->"]
+PASS [8] the comments' author: AlexMaggioni
+PASS [8] the mark shows in no comment's HTML: 0
+PASS [8] the started comment's HTML: <p dir="auto">The run started.</p>
+PASS [8] the done comment's HTML links the pull request: href="https://github.com/AlexMaggioni/sous-live-github/pull/17"
+--   started comment at 2026-12-13T22:12:10Z, run created 2026-12-13T22:12:09.943Z, ended 2026-12-13T22:12:14.531Z
+PASS [7.0] the started comment came no later than the run's end, to the second (design 7)
+
+== step 9: the pull request on GitHub
+PASS [9] pull requests titled 'A line for issue 16': 1
+--   pull request: {"number":17,"title":"A line for issue 16","state":"open","head":"live-20261213-171209-991c","base":"main","body":"Closes #16.","html_url":"https://github.com/AlexMaggioni/sous-live-github/pull/17","user":"AlexMaggioni"}
+PASS [9] its title, state, head and base: A line for issue 16 | open | live-20261213-171209-991c | main
+PASS [9] its body: Closes #16.
+PASS [9] its address is the run's pr_url: https://github.com/AlexMaggioni/sous-live-github/pull/17
+hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:
+    gh event listen --resource https://github.com/AlexMaggioni/sous-live-github/pull/17 --event com.github.pull_request.review.submitted.v1,com.github.pull_request.state.changed.v1
+  - It prints the first event as a JSON line on stdout and exits; run it again to wait for the next one.
+  - Add `--timeout` to stop waiting after a while, for example `--timeout 30m`; it then exits with status 8.
+  - Events carry no details; read the pull request to see what changed.
+  - It misses changes made before it starts, so read the pull request once it is running.
+  - See `gh event listen --help` for other event types.
+  - Event subscriptions are in preview and may not be enabled for your account.
+PASS [9] its change: [{"filename":"live.txt","patch":"@@ -0,0 +1 @@\n+A line for issue 16."}]
+
+== step 10: two polls later, sous trigger log issues-labeled
+     2026-12-13T22:11:36.731Z  issues-labeled  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+     2026-12-13T22:12:09.959Z  issues-labeled  39228093909  started  run 20261213-171209-991c  done
+PASS [10] log lines, two polls later: 2
+PASS [10] comments on issue #16, two polls later: 2
+
+== step 11: stop sous serve; remove the label and add it again; start sous serve
+PASS [11] Ctrl-C (SIGINT) stopped sous serve, pid 93875, within 15 seconds
+PASS [11] server.json is gone: gone
+PASS [11] no process of the world is left while the server is down: 
+PASS [11] gh issue edit --remove-label exits 0: 0
+PASS [11] gh issue edit --add-label exits 0: 0
+     {"id":39228093909,"event":"labeled","label":"sous","actor":"AlexMaggioni","created_at":"2026-12-13T22:12:04Z"}
+     {"id":39228140862,"event":"unlabeled","label":"sous","actor":"AlexMaggioni","created_at":"2026-12-13T22:12:50Z"}
+     {"id":39228143875,"event":"labeled","label":"sous","actor":"AlexMaggioni","created_at":"2026-12-13T22:12:53Z"}
+PASS [11] GitHub's events on the issue: labeled, unlabeled, labeled: ["labeled","unlabeled","labeled"]
+PASS [11] sous serve started again within 30 seconds
+     Serving the page at http://127.0.0.1:55147
+     Ctrl-C stops it.
+PASS [11] the log has lines for 39228140862 and 39228143875 within 60 seconds
+PASS [11] the unlabeled event 39228140862: outcome: filtered
+--   why: when kind does not hold.
+PASS [11] the labeled event 39228143875: outcome: started
+PASS [11] it names a new run: 20261213-171258-ea47
+PASS [11] sous wait 20261213-171258-ea47 exits 0 (done): 0
+--   run 20261213-171258-ea47: {"status":"done","results":[{"name":"pr_url","value":"https://github.com/AlexMaggioni/sous-live-github/pull/18"}]}
+PASS [11] issue #16 has four comments within 60 seconds
+     2026-12-13T22:11:36.731Z  issues-labeled  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+     2026-12-13T22:12:09.959Z  issues-labeled  39228093909  started  run 20261213-171209-991c  done
+     2026-12-13T22:12:58.313Z  issues-labeled  39228140862  filtered
+       when kind does not hold.
+     2026-12-13T22:12:58.527Z  issues-labeled  39228143875  started  run 20261213-171258-ea47  done
+PASS [11] the whole log, two polls after the run: each delivery once: [["-","baseline"],["39228093909","started"],["39228140862","filtered"],["39228143875","started"]]
+PASS [11] the comments of the second run: started, then done with its pull request's link: ["The run started.\n\n<!-- sous -->","The run is done.\n\nhttps://github.com/AlexMaggioni/sous-live-github/pull/18\n\n<!-- sous -->"]
+PASS [11] comments on issue #16 in all: 4
+PASS [11] pull requests titled 'A line for issue 16': 2
+
+== step 12: sous trigger off issues-labeled
+     issues-labeled is off.
+PASS [12] sous trigger off exits 0: 0
+PASS [12] what it says: issues-labeled is off.
+PASS [12] sous trigger list gives the trigger off: [{"name":"issues-labeled","on":false}]
+PASS [12] on.json lists no trigger: []
+PASS [12] no log line after the trigger is off: 4
+
+== the end: stop the server, close the story's issue and pull requests
+--   stopped the server 4751
+PASS [end] the server 4751 stopped
+PASS [end] no process the script started is left: 
+--   closed pull request #18
+--   closed pull request #17
+--   closed issue #16
+PASS [end] issue #16 is closed: closed
+PASS [end] open pull requests titled 'A line for issue 16': 0
+--   left on GitHub for the owner: issue https://github.com/AlexMaggioni/sous-live-github/issues/16, pull requests https://github.com/AlexMaggioni/sous-live-github/pull/17 and https://github.com/AlexMaggioni/sous-live-github/pull/18, branches live-20261213-171209-991c and live-20261213-171258-ea47
+
+PASS [end] the log holds neither the token nor any text shaped like a GitHub token
+live-github-part-a-pass-2 passed: 79 checks
