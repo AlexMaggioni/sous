@@ -2005,6 +2005,15 @@ Risks:
   requests they match, which is false once Codex asks for none (decision 127). The engine keeps no
   adapter notes today, so nobody reads them. The fix passes the mode to `toolNotes` in
   `packages/harnesses/src/codex/config.ts`, after the switch, when the harnesses may change.
+- An explicit `--place worktree` outside a git repository works in the folder without a word, and
+  in a repository with no commit it fails with git's own "fatal: invalid reference: HEAD". A
+  helper's `place: worktree` gets a refusal in sous's words (`packages/engine/src/helpers.ts`).
+- Ticket 13's review listed behaviors that the reference or the changelog state and no test
+  checks: the server's 404 for an odd static path and its favicon, the refusal of a missing
+  `--env-file`, the note for a missing file to copy, `--place` winning over the workflow's place,
+  the replacement of a 0.1.0 skill link, Join in paradev, a `tell` waiting while a person holds
+  the session, the catalog's source order and two settings refusals. The code of each predates
+  the switch, and no test was deleted to hide one.
 
 Left out, on purpose:
 
