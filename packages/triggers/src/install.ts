@@ -9,8 +9,9 @@ import { npmPackage } from "./connector-entry.js";
 import { homeFiles } from "./home.js";
 
 /**
- * How long npm may take, in milliseconds. It stays under the 300 seconds Node's fetch waits for
- * an answer, so the cli hears the install's own sentence.
+ * How long npm may take, in milliseconds. It stays under the 300 seconds that httpFetch, the fetch
+ * of the cli and `sous mcp`, waits for an answer by default, so the cli hears the install's own
+ * sentence.
  */
 const INSTALL_LIMIT_MS = 4 * 60_000;
 

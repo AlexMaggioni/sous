@@ -1774,7 +1774,8 @@ Each choice the scope left open, the option taken, and why.
 97. Start picks the project of the newest run first. The page cannot know the folder the person
     works in.
 98. The hold call waits up to 60 seconds for the worker to give the hold, well under the 300
-    seconds a Node fetch waits for an answer. It answers `{ given: true }` once given. Otherwise it
+    seconds that the fetch of the cli and `sous mcp` waits for an answer by default (triggers
+    design 6.4). It answers `{ given: true }` once given. Otherwise it
     answers `{ given: false }` and the hold stays marked, and `sous join` asks again with the same
     `pid`. A repeat call by the process that holds the entry keeps the hold as it is. Tests shorten
     the wait with `SOUS_HOLD_MS`.
