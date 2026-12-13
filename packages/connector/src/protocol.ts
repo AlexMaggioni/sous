@@ -8,7 +8,7 @@ export const VERBS = ["describe", "poll", "receive", "report"] as const;
 export type Verb = (typeof VERBS)[number];
 
 /** The kinds every first-party connector gives where its service has them (design 6.5). */
-export const KINDS = ["opened", "labeled", "unlabeled", "commented", "assigned", "closed", "reopened", "updated"] as const;
+export const KINDS = ["opened", "labeled", "unlabeled", "commented", "assigned", "unassigned", "closed", "reopened", "updated"] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** The statuses a report carries (design section 7). */

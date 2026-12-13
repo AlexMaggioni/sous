@@ -1603,8 +1603,8 @@ the protocol, and refuses the whole answer when a delivery has the wrong shape o
 share an id. A delivery has `id`, `source`, `kind`, `at` as an ISO time with its zone, and `raw`,
 the service's own payload or `null`. It may have `item`, `actor` (`{ name, bot }`), `title`,
 `body`, `link`, `labels` and `fields`. The first-party connectors give the kinds `opened`,
-`labeled`, `unlabeled`, `commented`, `assigned`, `closed`, `reopened` and `updated` where their
-service has them.
+`labeled`, `unlabeled`, `commented`, `assigned`, `unassigned`, `closed`, `reopened` and
+`updated` where their service has them.
 
 sous kills a call after 60 seconds, with every process in its group, and kills one whose stdout
 passes 8 MB. The program's environment holds `PATH`, `HOME`, `TMPDIR`, `LANG` and the secrets the

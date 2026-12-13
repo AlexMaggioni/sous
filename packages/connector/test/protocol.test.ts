@@ -87,7 +87,7 @@ test("checkDelivery gives a sentence for each problem", () => {
 
 test("the verbs and the shared kinds have their names", () => {
   assert.deepEqual([...VERBS], ["describe", "poll", "receive", "report"]);
-  assert.deepEqual([...KINDS], ["opened", "labeled", "unlabeled", "commented", "assigned", "closed", "reopened", "updated"]);
+  assert.deepEqual([...KINDS], ["opened", "labeled", "unlabeled", "commented", "assigned", "unassigned", "closed", "reopened", "updated"]);
 });
 
 test("checkAnswer takes a good describe answer and refuses a bad one", () => {

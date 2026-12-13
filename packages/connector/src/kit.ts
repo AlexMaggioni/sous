@@ -1,11 +1,12 @@
 // The conformance kit of sous connectors, design section 6.4: `@sous-run/connector/kit`. It runs
 // a connector program against its recorded cases, with no network, and answers a report of the
-// seven checks. kit/folder.ts reads the folder, kit/program.ts runs the program, kit/replay.ts
-// answers the program's requests from the recording, kit/cases.ts reads a case and kit/checks.ts
-// judges what the program answered.
+// seven checks. kit/folder.ts reads the folder, kit/program.ts runs the program through run.ts,
+// the one place that starts a connector program, kit/replay.ts answers the program's requests
+// from the recording, kit/cases.ts reads a case and kit/checks.ts judges what the program
+// answered.
 
 import { join } from "node:path";
-import { checkAnswer } from "./protocol.js";
+import type { Verb } from "./protocol.js";
 import { fromProblem, readCase } from "./kit/cases.js";
 import type { Case, PollCase, ReceiveCase } from "./kit/cases.js";
 import { deliveryProblems, firstDifference, withProof } from "./kit/checks.js";
@@ -66,10 +67,10 @@ export interface KitReport {
  *
  * - It never throws for a connector's fault. A missing folder, package.json, entry or recordings
  *   folder is a failure with its sentence.
- * - It runs the program as the triggers part does: `node <entry> <verb>`, the request as JSON on
- *   stdin, one JSON answer on stdout, a time limit per call that kills the program's process
- *   group, and an environment of PATH, HOME, TMPDIR, LANG and the case's secrets. Each answer is
- *   checked with checkAnswer.
+ * - It runs the program with runConnector, as the triggers part does: `node <entry> <verb>`, the
+ *   request as JSON on stdin, one JSON answer on stdout, a time limit per call that kills the
+ *   program's process group, and an environment of PATH, HOME, TMPDIR, LANG and the case's
+ *   secrets. Each answer is checked with checkAnswer.
  * - Each case gets a replay server on 127.0.0.1, and settings.api is its address, over any value
  *   the case gives. The server answers each request with the first unused exchange of the same
  *   method and path (with its query), and a request the case lacks with 599. A request the case
@@ -170,7 +171,7 @@ class Findings {
 }
 
 /** One call of the program: a verb, its request and the secrets of its environment. */
-type Runner = (verb: string, request: unknown, secrets: Record<string, string>) => ReturnType<typeof runProgram>;
+type Runner = (verb: Verb, request: unknown, secrets: Record<string, string>) => ReturnType<typeof runProgram>;
 
 /** What describe lists, or undefined when describe fails, with its failure in check 1. */
 async function describeVerbs(run: Runner, findings: Findings): Promise<{ verbs: string[]; secrets: string[] } | undefined> {
@@ -179,9 +180,11 @@ async function describeVerbs(run: Runner, findings: Findings): Promise<{ verbs: 
     findings.add({ checks: [1], text: result.failure });
     return undefined;
   }
-  const problems = checkAnswer("describe", result.answer);
-  for (const problem of problems) findings.add({ checks: [1], text: `The connector's describe gave a wrong answer: ${problem}` });
-  return problems.length ? undefined : (result.answer as { verbs: string[]; secrets: string[] });
+  if ("problems" in result) {
+    for (const problem of result.problems) findings.add({ checks: [1], text: `The connector's describe gave a wrong answer: ${problem}` });
+    return undefined;
+  }
+  return result.answer as { verbs: string[]; secrets: string[] };
 }
 
 /** The checks a case serves, which a failure of the whole case fails. */
@@ -222,11 +225,8 @@ async function runOnce(kase: Case, request: unknown, replay: Replay, context: Co
   const result = await context.run(kase.verb, request, kase.secrets);
   let answer: Record<string, unknown> | undefined;
   if ("failure" in result) add(result.failure);
-  else {
-    const problems = checkAnswer(kase.verb, result.answer);
-    problems.forEach(add);
-    if (!problems.length) answer = result.answer as Record<string, unknown>;
-  }
+  else if ("problems" in result) result.problems.forEach(add);
+  else answer = result.answer as Record<string, unknown>;
   replay.problems().forEach(add);
   return answer;
 }
@@ -301,9 +301,8 @@ async function judgeReceive(kase: ReceiveCase, answer: Record<string, unknown>, 
       add([6], `${said}: ${result.failure}`);
       continue;
     }
-    const problems = checkAnswer("receive", result.answer);
-    for (const problem of problems) add([6], `${said}: ${problem}`);
-    if (!problems.length && (result.answer as { accept: boolean }).accept) add([6], `The connector accepted the case ${words}.`);
+    if ("problems" in result) for (const problem of result.problems) add([6], `${said}: ${problem}`);
+    else if ((result.answer as { accept: boolean }).accept) add([6], `The connector accepted the case ${words}.`);
   }
 }
 
