@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { approveRun, resumeRun, stopRun, tellRun } from "../src/control.js";
 import { readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { runRows, runView } from "../src/views.js";
 import { agent, approval, exit, plan } from "./helpers/plan.js";
 import { ask, handoff, world, type World } from "./helpers/world.js";

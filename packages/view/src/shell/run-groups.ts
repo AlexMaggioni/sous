@@ -14,7 +14,7 @@ export interface RunGroup {
 }
 
 /** The statuses of a run that is not at rest. */
-const LIVE = new Set<string>(["running", "waiting"]);
+const LIVE = new Set<string>(["queued", "running", "waiting"]);
 
 /**
  * True when the run waits for the person: it runs or waits, and a question or an approval is open.

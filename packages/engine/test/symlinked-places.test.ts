@@ -10,7 +10,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkS
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { homePaths } from "../src/home.js";
-import { discardRun, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { discardRun } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, world, type World } from "./helpers/world.js";
 

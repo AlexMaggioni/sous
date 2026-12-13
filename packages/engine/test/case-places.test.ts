@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
-import { discardRun, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { discardRun } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, world, type World } from "./helpers/world.js";
 

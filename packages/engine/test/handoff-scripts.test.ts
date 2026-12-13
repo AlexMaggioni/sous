@@ -16,7 +16,8 @@ import { entryDir, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
 import type { Script } from "../src/plan.js";
-import { shownStatus, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { shownStatus } from "../src/runs.js";
 import { agent, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, release, repliesOf, world, type FakeLine, type World } from "./helpers/world.js";
 
