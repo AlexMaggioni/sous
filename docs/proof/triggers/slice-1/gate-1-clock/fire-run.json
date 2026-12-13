@@ -1,0 +1,70 @@
+{
+  "format": "steps-1",
+  "id": "20261213-141906-6200",
+  "status": "done",
+  "createdAt": "2026-12-13T19:19:06.453Z",
+  "title": "tick",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.TUPLbF/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.TUPLbF/sous-home/worktrees/20261213-141906-6200",
+  "place": "worktree",
+  "branch": "sous/20261213-141906-6200",
+  "workflow": {
+    "name": "clock-check",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.TUPLbF/project/.sous/workflows/clock-check.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "clock-check",
+    "steps": [
+      {
+        "kind": "script",
+        "id": "record",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "cp \"$SOUS_ATTACHED/event.json\" \"$SOUS_OUT/event.json\"\ngit rev-parse HEAD > \"$SOUS_OUT/head.txt\"\necho \"event: $(cat \"$SOUS_ATTACHED/event.json\")\"\necho \"head: $(git rev-parse HEAD)\"\n"
+        },
+        "outputs": [
+          {
+            "file": "event.json",
+            "description": "The delivery, as the run received it."
+          },
+          {
+            "file": "head.txt",
+            "description": "The commit at HEAD in the step's folder."
+          }
+        ]
+      }
+    ]
+  },
+  "handsOff": true,
+  "startCommit": "e61deb2e695c866b6c7e637677d3b753c022d781",
+  "from": {
+    "remote": "origin",
+    "branch": "trunk"
+  },
+  "attached": [
+    {
+      "name": "event.json",
+      "about": "The delivery that started this run."
+    }
+  ],
+  "tags": {
+    "sous.trigger": "65277840#tick",
+    "sous.delivery": "tick@2026-12-13T19:19:00.000Z~fire-1797189546330"
+  },
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.TUPLbF/sous-home/worktrees/20261213-141906-6200",
+      "branch": "sous/20261213-141906-6200"
+    }
+  ],
+  "pid": 44757,
+  "endedAt": "2026-12-13T19:19:06.613Z",
+  "result": "event: {\n  \"id\": \"tick@2026-12-13T19:19:00.000Z~fire-1797189546330\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T19:19:00.000Z\",\n  \"raw\": null\n}\nhead: e61deb2e695c866b6c7e637677d3b753c022d781"
+}
