@@ -12,9 +12,10 @@
 import { spawn } from "node:child_process";
 import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { request as httpRequest } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createClient, type Client } from "./client.js";
+import { createClient, type Client, type Fetch } from "./client.js";
 import type { Health } from "./contract.js";
 
 export { createClient, SousError } from "./client.js";
@@ -71,6 +72,40 @@ function serverFile(home: string): ServerFile | undefined {
   }
 }
 
+/**
+ * A fetch on node:http with no time limit, for the clients connect gives. The global fetch of
+ * Node.js gives up when an answer's headers or the gap between two parts of its body take more
+ * than 5 minutes (undici's headersTimeout and bodyTimeout). A call such as check-connector runs a
+ * slow connector for longer than that, and the server answers every call, so the client waits.
+ */
+export const httpFetch: Fetch = (url, init) =>
+  new Promise((resolve, reject) => {
+    const length = init.body === undefined ? {} : { "content-length": String(Buffer.byteLength(init.body)) };
+    const sent = httpRequest(url, { method: init.method, headers: { ...init.headers, ...length } }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("error", reject);
+      response.on("end", () => {
+        const data = Buffer.concat(chunks);
+        const status = response.statusCode ?? 0;
+        resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          headers: {
+            get: (name) => {
+              const value = response.headers[name.toLowerCase()];
+              return value === undefined ? null : Array.isArray(value) ? value.join(", ") : value;
+            },
+          },
+          text: async () => data.toString("utf8"),
+          arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+        });
+      });
+    });
+    sent.on("error", reject);
+    sent.end(init.body);
+  });
+
 /** The server of server.json and its health, or undefined when none answers. */
 async function answering(home: string): Promise<{ file: ServerFile; health: Health } | undefined> {
   const file = serverFile(home);
@@ -100,7 +135,7 @@ async function stopServer(pid: number): Promise<void> {
 async function current(home: string, version: string): Promise<Client | undefined> {
   const found = await answering(home);
   if (!found) return undefined;
-  if (found.health.version === version) return createClient({ url: found.file.url, token: found.file.token });
+  if (found.health.version === version) return createClient({ url: found.file.url, token: found.file.token, fetch: httpFetch });
   await stopServer(found.health.pid);
   return undefined;
 }
@@ -202,7 +237,7 @@ async function start(home: string, command: string[], version: string, timeout: 
   const end = Date.now() + timeout;
   for (;;) {
     const found = await answering(home);
-    if (found?.health.version === version) return createClient({ url: found.file.url, token: found.file.token });
+    if (found?.health.version === version) return createClient({ url: found.file.url, token: found.file.token, fetch: httpFetch });
     if (ended !== undefined || Date.now() > end) {
       const said = logTail(home);
       throw new Error(`The sous server did not start with ${command.join(" ")} serve. ${ended ?? `It did not answer in ${timeout} ms.`}${said ? ` ${join(home, "server.log")} ends with:\n${said}` : ""}`);
