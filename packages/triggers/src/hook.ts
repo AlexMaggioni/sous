@@ -50,6 +50,7 @@ export async function hook(context: Context, call: HookRequest): Promise<Answer>
   if (trigger.source === "clock") return answer(404, "refused", `${name} is a clock trigger, and a clock takes no webhook.`);
   if (trigger.poll !== undefined) return answer(404, "refused", `${name} is a connector trigger with poll, and a trigger that polls takes no webhook.`);
   if (call.method !== "POST") return answer(405, "refused", `A webhook takes POST, not ${call.method}.`);
+  if (call.tooLarge) return answer(413, "refused", "The body is over 1 MB, the most a webhook may send.");
   if (!trigger.webhook) {
     const received = await context.receive({ project, hash }, trigger, call, on.at);
     if ("taken" in received) {
@@ -58,7 +59,6 @@ export async function hook(context: Context, call: HookRequest): Promise<Answer>
     }
     return answer(received.status, received.outcome, received.why, received.told);
   }
-  if (call.tooLarge) return answer(413, "refused", "The body is over 1 MB, the most a webhook may send.");
   const secrets = context.secrets();
   if ("problem" in secrets) return answer(503, "error", secrets.problem, "The server cannot check this hook's proof now.");
   const problem = proofProblem(trigger.webhook, call, secrets.secrets);
