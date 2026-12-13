@@ -5,31 +5,13 @@
     "project": "ENG"
   },
   "secrets": {
-    "JIRA_EMAIL": "sous-bot@acme.test",
+    "JIRA_EMAIL": "sam@acme.test",
     "JIRA_API_TOKEN": "test-token"
   },
   "cursor": {
     "from": "02-events.json"
   },
   "exchanges": [
-    {
-      "request": {
-        "method": "GET",
-        "path": "/rest/api/3/myself"
-      },
-      "response": {
-        "status": 200,
-        "body": {
-          "self": "https://acme.atlassian.net/rest/api/3/user?accountId=712020:aa11bb22-cc33-dd44-ee55-ff6677889900",
-          "accountId": "712020:aa11bb22-cc33-dd44-ee55-ff6677889900",
-          "accountType": "atlassian",
-          "displayName": "sous bot",
-          "active": true,
-          "emailAddress": "sous-bot@acme.test",
-          "timeZone": "Europe/Paris"
-        }
-      }
-    },
     {
       "request": {
         "method": "GET",

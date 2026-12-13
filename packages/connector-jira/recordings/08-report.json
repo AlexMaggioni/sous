@@ -5,7 +5,7 @@
     "project": "ENG"
   },
   "secrets": {
-    "JIRA_EMAIL": "sous-bot@acme.test",
+    "JIRA_EMAIL": "sam@acme.test",
     "JIRA_API_TOKEN": "test-token"
   },
   "request": {
@@ -60,6 +60,15 @@
                     ]
                   }
                 ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Reported by sous."
+                  }
+                ]
               }
             ]
           }
@@ -74,7 +83,7 @@
             "self": "https://acme.atlassian.net/rest/api/3/user?accountId=712020:aa11bb22-cc33-dd44-ee55-ff6677889900",
             "accountId": "712020:aa11bb22-cc33-dd44-ee55-ff6677889900",
             "accountType": "atlassian",
-            "displayName": "sous bot",
+            "displayName": "Sam Diaz",
             "active": true
           },
           "body": {
@@ -103,6 +112,15 @@
                         }
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Reported by sous."
                   }
                 ]
               }

@@ -5,7 +5,7 @@
     "project": "ENG"
   },
   "secrets": {
-    "JIRA_EMAIL": "sous-bot@acme.test",
+    "JIRA_EMAIL": "sam@acme.test",
     "JIRA_API_TOKEN": "test-token"
   },
   "cursor": null,

@@ -8,12 +8,16 @@ let restore = () => {};
 afterEach(() => restore());
 
 /** Runs a recorded poll case from a cursor, and gives the answer and the requests it made. */
-async function pollCase(file: string, cursor: string | null): Promise<{ answer: PollAnswer; sent: Sent[]; unused: number }> {
+async function pollCase(
+  file: string,
+  cursor: string | null,
+  extra: Record<string, unknown> = {},
+): Promise<{ answer: PollAnswer; sent: Sent[]; unused: number }> {
   const recorded = recording(file);
   const fake = replay(recorded.exchanges ?? []);
   restore = fake.restore;
   try {
-    const answer = await jira.poll({ settings: settingsOf(file), cursor, secrets: recorded.secrets });
+    const answer = await jira.poll({ settings: { ...settingsOf(file), ...extra }, cursor, secrets: recorded.secrets });
     assert.deepEqual(checkAnswer("poll", answer), []);
     return { answer, sent: fake.sent, unused: fake.unused().length };
   } finally {
@@ -83,11 +87,29 @@ test("raw holds Jira's own history or comment for the event", async () => {
   assert.deepEqual(answer.deliveries.find((delivery) => delivery.id === "comment:10100")!.raw, page.issues[0].fields.comment.comments[0]);
 });
 
-test("a change by an app account, or by the token's own user, is from a bot", async () => {
+test("a change by an app account, or a comment that carries the report's mark, is from a bot", async () => {
   const baseline = await pollCase("01-baseline.json", null);
   const { answer } = await pollCase("02-events.json", baseline.answer.cursor);
   const bots = answer.deliveries.filter((delivery) => delivery.actor?.bot).map((delivery) => delivery.id);
   assert.deepEqual(bots, ["comment:10101", "history:10021:unlabeled:triage"]);
+});
+
+test("a change by the token's own user that is not a sous comment is not from a bot", async () => {
+  const baseline = await pollCase("01-baseline.json", null);
+  const { answer, sent } = await pollCase("02-events.json", baseline.answer.cursor);
+  const labeled = answer.deliveries.find((delivery) => delivery.id === "history:10040:labeled:docs")!;
+  assert.deepEqual(labeled.actor, { name: "Sam Diaz", bot: false });
+  assert.ok(!sent.some((request) => request.path.startsWith("/rest/api/3/myself")), "the poll does not look up the token's user");
+});
+
+test("a change by the account the account setting names is from a bot", async () => {
+  const baseline = await pollCase("01-baseline.json", null);
+  const { answer } = await pollCase("02-events.json", baseline.answer.cursor, { account: "5b10ac8d82e05b22cc7d4ef5" });
+  const byAna = answer.deliveries.filter((delivery) => delivery.actor?.name === "Ana Lima");
+  assert.ok(byAna.length > 0);
+  assert.ok(byAna.every((delivery) => delivery.actor?.bot === true));
+  const labeled = answer.deliveries.find((delivery) => delivery.id === "history:10040:labeled:docs")!;
+  assert.equal(labeled.actor?.bot, false);
 });
 
 test("paging reads the newest first and stops at the first issue older than the cursor", async () => {
@@ -103,7 +125,7 @@ test("paging reads the newest first and stops at the first issue older than the 
 test("each request signs in with the email and the API token", async () => {
   const baseline = await pollCase("01-baseline.json", null);
   const { sent } = await pollCase("02-events.json", baseline.answer.cursor);
-  const basic = `Basic ${Buffer.from("sous-bot@acme.test:test-token").toString("base64")}`;
+  const basic = `Basic ${Buffer.from("sam@acme.test:test-token").toString("base64")}`;
   assert.ok(sent.every((request) => request.headers.authorization === basic));
 });
 
@@ -134,7 +156,6 @@ function endlessJira(pages: number): { searches: string[] } {
   restore = () => void (globalThis.fetch = original);
   globalThis.fetch = async (input: string | URL | Request) => {
     const url = new URL(String(input));
-    if (url.pathname === "/rest/api/3/myself") return Response.json({ accountId: "me", accountType: "atlassian", displayName: "me" });
     searches.push(url.search);
     const page = Number(url.searchParams.get("nextPageToken") ?? "0");
     const updated = new Date(Date.UTC(2026, 11, 12, 12 - page)).toISOString().replace("Z", "+0000");
@@ -149,7 +170,7 @@ function endlessJira(pages: number): { searches: string[] } {
   return { searches };
 }
 
-const SECRETS = { JIRA_EMAIL: "sous-bot@acme.test", JIRA_API_TOKEN: "test-token" };
+const SECRETS = { JIRA_EMAIL: "sam@acme.test", JIRA_API_TOKEN: "test-token" };
 const OLD = JSON.stringify({ at: "2026-12-01T00:00:00.000+00:00", keys: [] });
 
 test(`one poll reads at most ${PAGE_CAP} pages`, async () => {

@@ -22,7 +22,7 @@ function accepted(answer: ReceiveAnswer) {
   return answer.accept ? answer.deliveries : [];
 }
 
-const CASES = ["04-receive-created.json", "05-receive-updated.json", "06-receive-comment.json", "07-receive-ignored.json"];
+const CASES = ["04-receive-created.json", "05-receive-updated.json", "06-receive-comment.json", "07-receive-ignored.json", "09-receive-report-comment.json"];
 
 for (const file of CASES) {
   test(`${file} with the secret in the address is accepted and mapped`, async () => {
@@ -153,4 +153,24 @@ test("a webhook whose issue lacks its creation time takes the time Jira sent it"
   const body = { timestamp: Date.UTC(2026, 11, 11, 10, 0, 30), webhookEvent: "jira:issue_created", user: ana, issue: { id: "10009", key: "ENG-9", fields: { summary: "No time" } } };
   const [opened] = accepted(await receive(body, { secret: SECRET }));
   assert.deepEqual({ id: opened.id, at: opened.at }, { id: "opened:10009", at: "2026-12-11T10:00:30.000Z" });
+});
+
+const owner = { accountId: "712020:aa11bb22-cc33-dd44-ee55-ff6677889900", accountType: "atlassian", displayName: "Sam Diaz" };
+
+test("a webhook from the token's own user that is not a sous comment is not from a bot", async () => {
+  const [labeled] = accepted(await receive(updated([item("labels", null, "", null, "sous")], PROGRESS, owner), { secret: SECRET }));
+  assert.deepEqual(labeled.actor, { name: "Sam Diaz", bot: false });
+  const comment = recording("06-receive-comment.json").body as { comment: { author: unknown } };
+  const [commented] = accepted(await receive({ ...comment, comment: { ...comment.comment, author: owner } }, { secret: SECRET }));
+  assert.deepEqual(commented.actor, { name: "Sam Diaz", bot: false });
+});
+
+test("a webhook comment that carries the report's mark is from a bot", async () => {
+  const [created] = accepted(await receive(recording("09-receive-report-comment.json").body, { secret: SECRET }));
+  assert.deepEqual({ actor: created.actor, body: created.body }, { actor: { name: "Sam Diaz", bot: true }, body: "sous finished the run.\nReported by sous." });
+  const reported = (recording("09-receive-report-comment.json").body as { comment: unknown }).comment;
+  const body = { ...updated([], PROGRESS, owner), issue_event_type_name: "issue_commented", comment: reported };
+  delete (body as { changelog?: unknown }).changelog;
+  const [commented] = accepted(await receive(body, { secret: SECRET }));
+  assert.deepEqual(commented.actor, { name: "Sam Diaz", bot: true });
 });
