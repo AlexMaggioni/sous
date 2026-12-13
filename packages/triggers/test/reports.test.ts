@@ -120,6 +120,8 @@ test("a run that begins at once reports started while it works, before any event
     await tickAt(s, 0);
     await until("the started report", () => sent(files).length === 1);
     assert.deepEqual(sent(files).map((one) => one.status), ["started"]);
+    await settled(s, run, 0);
+    await quiet();
     runIs(s, run, "done", status(1, "done"));
     await tickAt(s, 3000);
     await until("the done report", () => sent(files).length === 2);
@@ -192,11 +194,17 @@ test("a run interrupted for five minutes gives one waiting report, and its resum
     for (const ms of [0, 60_000, 120_000, 299_000]) {
       await tickAt(s, ms);
       await until(`the status checked at ${ms}`, () => followedRun(s, run)?.checked === iso(ms));
+      if (ms === 0) {
+        // The run began at once, so its start answer gave the started report.
+        await until("the started report", () => sent(files).length === 1);
+        await settled(s, run, 0);
+        await quiet();
+      }
     }
     await tickAt(s, 299_000 + 30_000);
     await quiet();
     assert.equal(followedRun(s, run)?.checked, iso(299_000), "the status is checked no more than once a minute");
-    assert.deepEqual(sent(files), [], "no report before five minutes");
+    assert.deepEqual(sent(files).map((one) => one.status), ["started"], "no waiting report before five minutes");
     await tickAt(s, 360_000);
     await until("two reports", () => sent(files).length === 2);
     await until("both sent", () => followedRun(s, run)?.reports.length === 0);
@@ -224,6 +232,9 @@ test("a run interrupted again after its resume gives a second waiting report, th
     runIs(s, run, "interrupted");
     await tickAt(s, 0);
     await until("the first status check", () => followedRun(s, run)?.checked === iso(0));
+    await until("the started report", () => sent(files).length === 1);
+    await settled(s, run, 0);
+    await quiet();
     await tickAt(s, 300_000);
     await until("the first waiting report", () => sent(files).length === 2);
     // It resumes and is interrupted again between two status checks, so only its events say it ran.

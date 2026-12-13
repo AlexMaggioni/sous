@@ -34,6 +34,8 @@ export function scriptedFile(dir: string, triggers: Scripted[]): string {
       `    settings: ${JSON.stringify({ dir, name: trigger.name, ...trigger.settings })}`,
       `    secrets: ${JSON.stringify(trigger.secrets ?? ["SCRIPTED_TOKEN"])}`,
       `    poll: ${trigger.poll ?? "10s"}`,
+      // The scripted connector knows only the poll, so its triggers report nowhere (design 3.1).
+      "    report: none",
       "    workflow: build",
     );
   }
