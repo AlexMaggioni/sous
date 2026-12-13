@@ -187,12 +187,22 @@ export function checkDelivery(value: unknown): string[] {
   return problems;
 }
 
-/** The problems of each delivery of a list, each after the delivery's place, counted from 1. */
+/**
+ * The problems of each delivery of a list, each after the delivery's place, counted from 1. Two
+ * deliveries of one answer never share an id, since an id is unique within a trigger.
+ */
 function checkDeliveries(value: unknown): string[] {
   if (!Array.isArray(value)) return ["The answer's deliveries must be a list."];
-  return value.flatMap((delivery, at) =>
-    checkDelivery(delivery).map((problem) => `Delivery ${at + 1}: ${problem[0].toLowerCase()}${problem.slice(1)}`),
-  );
+  const first = new Map<string, number>();
+  return value.flatMap((delivery, at) => {
+    const problems = checkDelivery(delivery).map((problem) => `Delivery ${at + 1}: ${problem[0].toLowerCase()}${problem.slice(1)}`);
+    const id = isObject(delivery) && isFilledText(delivery.id) ? delivery.id : undefined;
+    if (id === undefined) return problems;
+    const before = first.get(id);
+    if (before === undefined) first.set(id, at + 1);
+    else problems.push(`Delivery ${at + 1}: the id ${JSON.stringify(id)} is the id of delivery ${before} too. Each delivery of an answer has its own id.`);
+    return problems;
+  });
 }
 
 /** The verbs a connector may define, other than describe, which the helper answers. */

@@ -1,0 +1,66 @@
+// The files of the triggers part under the sous home (triggers design 11), the key of a trigger,
+// and the named secrets of ~/.sous/secrets.env (design 8.4, choice 28). The part gets the home
+// folder from its factory, so every path here starts from it. This is the one file of the package
+// that may read process.env or call homedir(), and it needs neither yet. It reads secrets.env and
+// writes nothing.
+
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** The paths of the triggers part's files under the home folder `home`. */
+export function homeFiles(home: string) {
+  const dir = join(home, "triggers");
+  return {
+    dir,
+    /** The triggers turned on, with their project and the time. */
+    on: join(dir, "on.json"),
+    /** The delivery log, one JSON line per delivery. */
+    log: join(dir, "log.jsonl"),
+    /** A trigger's seen ids, its clock's last minute and the problem it last logged. */
+    state: (key: string) => join(dir, "state", `${key}.json`),
+    /** A trigger's last 50 deliveries, whole. */
+    saved: (key: string) => join(dir, "saved", `${key}.jsonl`),
+    /** The named secrets, one NAME=value per line. */
+    secrets: join(home, "secrets.env"),
+  };
+}
+
+/** The first 8 hex characters of the SHA-256 of a project's real path: the project in a webhook's address and a tag. */
+export function projectHash(project: string): string {
+  return createHash("sha256").update(project).digest("hex").slice(0, 8);
+}
+
+/** A trigger's key, the name of its files: the project's hash, a dash and the trigger's name. */
+export function triggerKey(hash: string, name: string): string {
+  return `${hash}-${name}`;
+}
+
+/**
+ * The values of an env file's text by their names, as the engine reads its env files: NAME=value
+ * lines, each may start with `export`, a value may be in quotes, and a line that is empty or starts
+ * with # is skipped. Pure.
+ */
+function parseSecrets(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!match) continue;
+    let value = match[2]!.trim();
+    if ((value.startsWith('"') && value.endsWith('"') && value.length > 1) || (value.startsWith("'") && value.endsWith("'") && value.length > 1)) value = value.slice(1, -1);
+    out[match[1]!] = value;
+  }
+  return out;
+}
+
+/** The named secrets of the home folder `home`, read now, or none when it has no secrets.env. */
+export function readSecrets(home: string): Record<string, string> {
+  try {
+    return parseSecrets(readFileSync(homeFiles(home).secrets, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
+    throw error;
+  }
+}

@@ -89,7 +89,8 @@ export async function runKit(options: KitOptions): Promise<KitReport> {
   const findings = new Findings();
   const run: Runner = (verb, request, secrets) => runProgram({ folder: options.folder, entry: folder.entry, verb, request, secrets }, timeoutMs);
 
-  const listed = await describeVerbs(run, findings);
+  const described = await describeVerbs(run, findings);
+  const listed = described?.verbs;
   const recordings = readRecordings(options.recordings ?? join(options.folder, "recordings"));
   if ("failure" in recordings) findings.add({ checks: [], text: recordings.failure });
   const files = "files" in recordings ? recordings.files : [];
@@ -111,6 +112,11 @@ export async function runKit(options: KitOptions): Promise<KitReport> {
       findings.add({ file: kase.file, checks: [1], text: `The case uses ${kase.verb}, which describe does not list.` });
       continue;
     }
+    for (const secret of Object.keys(kase.secrets)) {
+      if (described && !described.secrets.includes(secret)) {
+        findings.add({ file: kase.file, checks: [1], text: `The case gives the secret ${secret}, which describe does not list.` });
+      }
+    }
     await runCase(kase, { run, findings, answered });
   }
   needCases(verbs, [...valid.values()], findings);
@@ -122,12 +128,12 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 
 /** The rule of each check, design 6.4. */
 const RULES: Record<number, string> = {
-  1: "describe answers, and lists every verb the recordings use.",
+  1: "describe answers, and lists every verb the recordings use and every secret a case gives.",
   2: "Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.",
   3: "Each case run twice gives the same answer.",
   4: "A poll with no cursor answers a cursor, the one expect gives when it gives one.",
   5: "A poll from the cursor of an earlier case gives no delivery id that case gave.",
-  6: "A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and each receive case gets the accept it expects.",
+  6: "A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.",
   7: "A report makes every exchange of its case, with the body the exchange gives, and answers ok.",
 };
 
@@ -166,8 +172,8 @@ class Findings {
 /** One call of the program: a verb, its request and the secrets of its environment. */
 type Runner = (verb: string, request: unknown, secrets: Record<string, string>) => ReturnType<typeof runProgram>;
 
-/** The verbs describe lists, or undefined when describe fails, with its failure in check 1. */
-async function describeVerbs(run: Runner, findings: Findings): Promise<string[] | undefined> {
+/** What describe lists, or undefined when describe fails, with its failure in check 1. */
+async function describeVerbs(run: Runner, findings: Findings): Promise<{ verbs: string[]; secrets: string[] } | undefined> {
   const result = await run("describe", {}, {});
   if ("failure" in result) {
     findings.add({ checks: [1], text: result.failure });
@@ -175,7 +181,7 @@ async function describeVerbs(run: Runner, findings: Findings): Promise<string[] 
   }
   const problems = checkAnswer("describe", result.answer);
   for (const problem of problems) findings.add({ checks: [1], text: `The connector's describe gave a wrong answer: ${problem}` });
-  return problems.length ? undefined : (result.answer as { verbs: string[] }).verbs;
+  return problems.length ? undefined : (result.answer as { verbs: string[]; secrets: string[] });
 }
 
 /** The checks a case serves, which a failure of the whole case fails. */
@@ -198,7 +204,7 @@ interface Context {
 function requestOf(kase: Case, api: string, context: Context): unknown {
   const settings = { ...kase.settings, api };
   if (kase.verb === "report") return { settings, ...kase.request };
-  if (kase.verb === "receive") return { settings, ...withProof(kase, false), body64: Buffer.from(kase.body, "utf8").toString("base64") };
+  if (kase.verb === "receive") return { settings, ...withProof(kase, "good"), body64: Buffer.from(kase.body, "utf8").toString("base64") };
   if (kase.cursor === null || typeof kase.cursor === "string") return { settings, cursor: kase.cursor };
   const from = context.answered.get(kase.cursor.from);
   if (typeof from?.cursor !== "string") {
@@ -285,17 +291,20 @@ async function judgeReceive(kase: ReceiveCase, answer: Record<string, unknown>, 
     add([6], "The case expects accept true and gives no prove, so the kit cannot check that a changed proof is refused.");
     return;
   }
-  const request = { settings: { ...kase.settings, api: replay.url }, ...withProof(kase, true), body64: Buffer.from(kase.body, "utf8").toString("base64") };
-  replay.load([]);
-  const result = await context.run("receive", request, kase.secrets);
-  for (const problem of replay.problems()) add([6], `With one byte of its proof changed: ${problem}`);
-  if ("failure" in result) {
-    add([6], `With one byte of its proof changed: ${result.failure}`);
-    return;
+  for (const [form, words] of [["changed", "with one byte of its proof changed"], ["missing", "with its proof left out"]] as const) {
+    const request = { settings: { ...kase.settings, api: replay.url }, ...withProof(kase, form), body64: Buffer.from(kase.body, "utf8").toString("base64") };
+    replay.load([]);
+    const result = await context.run("receive", request, kase.secrets);
+    const said = `${words[0].toUpperCase()}${words.slice(1)}`;
+    for (const problem of replay.problems()) add([6], `${said}: ${problem}`);
+    if ("failure" in result) {
+      add([6], `${said}: ${result.failure}`);
+      continue;
+    }
+    const problems = checkAnswer("receive", result.answer);
+    for (const problem of problems) add([6], `${said}: ${problem}`);
+    if (!problems.length && (result.answer as { accept: boolean }).accept) add([6], `The connector accepted the case ${words}.`);
   }
-  const problems = checkAnswer("receive", result.answer);
-  for (const problem of problems) add([6], `With one byte of its proof changed: ${problem}`);
-  if (!problems.length && (result.answer as { accept: boolean }).accept) add([6], "The connector accepted the case with one byte of its proof changed.");
 }
 
 /** The rules that a connector's recordings hold a case for each verb it lists that needs one. */
