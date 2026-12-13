@@ -35,23 +35,42 @@ function same(given: string, wanted: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+/** An ISO 8601 date-time with its zone, such as 2027-01-04T09:59:00Z. */
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** The time of text that is an ISO date-time with its zone, of a day that exists, or undefined. */
+function isoTime(text: string): Date | undefined {
+  const match = ISO_TIME.exec(text);
+  if (!match) return undefined;
+  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => Number(part ?? 0)) as [number, number, number, number, number, number];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return undefined;
+  const time = Date.parse(text);
+  return Number.isNaN(time) ? undefined : new Date(time);
+}
+
 /**
  * The problem of the request's proof, in a sentence, or undefined when it proves its sender. The
  * sentence may name a secret, never its value. A secret that `secrets` lacks, or holds empty, fails.
+ * The bearer's scheme and a signature's hex compare without regard to case, and the values in
+ * constant time.
  */
 export function proofProblem(proof: Proof, call: HookCall, secrets: Record<string, string>): string | undefined {
   const [method, name] = proof.bearer !== undefined ? ["bearer", proof.bearer] : proof.token !== undefined ? ["token", proof.token] : ["signature", proof.signature!];
   const value = secrets[name];
   if (!value) return `The webhook's ${method} names the secret ${name}, which ~/.sous/secrets.env does not hold.`;
   if (method === "bearer") {
-    return same(call.headers.authorization ?? "", `Bearer ${value}`) ? undefined : `The authorization header is not the bearer of the secret ${name}.`;
+    const [, scheme = "", given = ""] = /^(\S*) (.*)$/s.exec(call.headers.authorization ?? "") ?? [];
+    return scheme.toLowerCase() === "bearer" && same(given, value) ? undefined : `The authorization header is not the bearer of the secret ${name}.`;
   }
   if (method === "token") return same(call.query.get("token") ?? "", value) ? undefined : `The token in the address is not the secret ${name}.`;
   const header = proof.header ?? "X-Signature-256";
   const given = call.headers[header.toLowerCase()];
   if (given === undefined) return `The request has no ${header} header, which holds its signature.`;
-  const wanted = `${proof.prefix ?? "sha256="}${createHmac("sha256", value).update(call.body).digest("hex")}`;
-  return same(given, wanted) ? undefined : `The ${header} header is not the signature of the body by the secret ${name}.`;
+  const prefix = proof.prefix ?? "sha256=";
+  const wanted = createHmac("sha256", value).update(call.body).digest("hex");
+  const signed = given.startsWith(prefix) && same(given.slice(prefix.length).toLowerCase(), wanted);
+  return signed ? undefined : `The ${header} header is not the signature of the body by the secret ${name}.`;
 }
 
 /** The labels of `map`'s text: a JSON list, or a comma list. Empty labels are dropped. */
@@ -74,7 +93,7 @@ function labelsOf(text: string): string[] {
  * The delivery of a request whose body parsed as `raw`, which came at `at`. Each key of the
  * trigger's `map` is a template over `headers` and `raw`. Empty text falls back (choice 21): `id` to
  * the X-Delivery-Id header, else the SHA-256 of the body; `kind` to `webhook`; `at` to the time the
- * request came, as it does for text that is not a time; and any other key to none. `actor.bot` is
+ * request came, as it does for text that is not an ISO date-time with its zone; and any other key to none. `actor.bot` is
  * true when its text is `true`.
  */
 export function webhookDelivery(trigger: Trigger, call: HookCall, raw: unknown, at: Date): Delivery {
@@ -92,8 +111,8 @@ export function webhookDelivery(trigger: Trigger, call: HookCall, raw: unknown, 
     const value = text(key);
     if (value) delivery[key] = value;
   }
-  const when = Date.parse(text("at"));
-  if (!Number.isNaN(when)) delivery.at = new Date(when).toISOString();
+  const when = isoTime(text("at"));
+  if (when) delivery.at = when.toISOString();
   const labels = labelsOf(text("labels"));
   if (labels.length) delivery.labels = labels;
   const fields: Record<string, string> = {};

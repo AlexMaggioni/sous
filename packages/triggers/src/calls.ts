@@ -36,8 +36,8 @@ export interface Context {
   now: () => Date;
   /** The server's address, which a webhook's address starts with. */
   url: string;
-  /** The named secrets of ~/.sous/secrets.env, read at each call. */
-  secrets: () => Record<string, string>;
+  /** The named secrets of ~/.sous/secrets.env, read at each call, or why the file cannot be read. */
+  secrets: () => { secrets: Record<string, string> } | { problem: string };
 }
 
 /** A call the part refuses, with its status and sentence. */
