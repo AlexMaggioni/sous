@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-prove",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

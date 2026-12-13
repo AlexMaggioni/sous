@@ -1,0 +1,24 @@
+{
+  "verb": "report",
+  "settings": { "project": "app" },
+  "secrets": { "TRACKER_TOKEN": "test-token" },
+  "request": {
+    "item": "tracker:3",
+    "delivery": { "id": "2", "source": "tracker", "kind": "labeled", "item": "tracker:3", "at": "2026-12-13T10:01:00Z", "raw": null },
+    "status": "done",
+    "text": "The run is done.",
+    "run": "run-1",
+    "link": "https://example.com/pull/1",
+    "results": {}
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/projects/app/tickets/3/comments",
+        "body": { "text": "The run is done. https://example.com/pull/1" }
+      },
+      "response": { "status": 201, "body": { "id": 1 } }
+    }
+  ]
+}

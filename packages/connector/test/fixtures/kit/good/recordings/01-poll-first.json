@@ -1,0 +1,25 @@
+{
+  "verb": "poll",
+  "settings": { "api": "http://192.0.2.1:9", "project": "app" },
+  "secrets": { "TRACKER_TOKEN": "test-token" },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/projects/app/events?since=0" },
+      "response": {
+        "status": 200,
+        "body": [
+          { "id": 1, "type": "opened", "ticket": 3, "user": "ana", "at": "2026-12-13T10:00:00Z" },
+          { "id": 2, "type": "labeled", "ticket": 3, "label": "sous", "user": "ana", "at": "2026-12-13T10:01:00Z" }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      { "id": "1", "kind": "opened", "item": "tracker:3" },
+      { "id": "2", "kind": "labeled", "item": "tracker:3", "fields": { "label": "sous" } }
+    ],
+    "cursor": "2"
+  }
+}

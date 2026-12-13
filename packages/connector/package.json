@@ -29,6 +29,11 @@
       "types": "./src/index.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./kit": {
+      "types": "./src/kit.ts",
+      "import": "./dist/kit.js",
+      "default": "./dist/kit.js"
     }
   },
   "files": [
@@ -43,6 +48,11 @@
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js",
         "default": "./dist/index.js"
+      },
+      "./kit": {
+        "types": "./dist/kit.d.ts",
+        "import": "./dist/kit.js",
+        "default": "./dist/kit.js"
       }
     }
   },

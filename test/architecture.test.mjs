@@ -173,12 +173,14 @@ const HOMES = [
   },
   {
     // The rest of the code takes its settings as arguments. A connector program gets its secrets
-    // in its environment, and the connector's helper.ts reads them there.
+    // in its environment, and the connector's helper.ts reads them there. The kit's program.ts
+    // passes PATH, HOME, TMPDIR and LANG on to the program it runs.
     idea: "reading the environment",
     pattern: /\bprocess\.env\b/,
     home: [
       "packages/cli/src/home.ts",
       "packages/connector/src/helper.ts",
+      "packages/connector/src/kit/program.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
       "packages/triggers/src/home.ts",
@@ -212,6 +214,9 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
   "packages/cli/src/skill.ts",
+  "packages/connector/src/kit/folder.ts",
+  "packages/connector/src/kit/program.ts",
+  "packages/connector/src/kit/replay.ts",
   "packages/engine/src/endpoint.ts",
   "packages/engine/src/entries.ts",
   "packages/engine/src/env.ts",
