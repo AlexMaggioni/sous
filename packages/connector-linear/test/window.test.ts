@@ -88,3 +88,28 @@ test("an issue changed while a capped poll reads its pages comes in a later poll
     await standIn.close();
   }
 });
+
+test("a poll reads only the list that moved: a new comment alone reads no issues, and a new label alone reads no comments", async () => {
+  const cursor = "2026-12-13T10:00:00.000Z";
+  const eng1 = makeIssue(1, "2026-12-01T09:00:00.000Z");
+  label(eng1, "entry-old", "2026-12-13T09:00:00.000Z");
+  const standIn = await startStandIn([eng1], [makeComment("comment-old", eng1, "2026-12-13T09:30:00.000Z")]);
+  try {
+    standIn.comments.push(makeComment("comment-new", eng1, "2026-12-13T10:01:00.000Z"));
+    const first = await poll(standIn, cursor);
+    assert.deepEqual(first.deliveries.map((delivery) => delivery.id), ["comment-new:commented"]);
+    assert.deepEqual(standIn.asked.map((asked) => asked.operation), ["SousLatest", "SousComments"]);
+    standIn.asked.length = 0;
+    label(eng1, "entry-new", "2026-12-13T10:02:00.000Z");
+    const second = await poll(standIn, first.cursor);
+    assert.deepEqual(second.deliveries.map((delivery) => delivery.id), ["entry-new:labeled:label-sous"]);
+    assert.deepEqual(standIn.asked.map((asked) => asked.operation), ["SousLatest", "SousIssues"]);
+    standIn.asked.length = 0;
+    const quiet = await poll(standIn, second.cursor);
+    assert.deepEqual(quiet.deliveries, []);
+    assert.equal(quiet.cursor, "2026-12-13T10:02:00.000Z");
+    assert.deepEqual(standIn.asked.map((asked) => asked.operation), ["SousLatest"]);
+  } finally {
+    await standIn.close();
+  }
+});

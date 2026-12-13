@@ -33,13 +33,16 @@ function byKind(deliveries: Delivery[], kind: string, item: string): Delivery {
   return found;
 }
 
-/** A GraphQL answer of the issues query, one page. */
+/**
+ * A GraphQL answer of the issues query, one page, read with `last` and `before`: `next` is the
+ * cursor of the page before it, if any.
+ */
 function issuesPage(nodes: unknown[], next: string | null): Exchange {
-  return graphql({ issues: { nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } } });
+  return graphql({ issues: { nodes, pageInfo: { hasPreviousPage: next !== null, endCursor: next } } });
 }
 
 function commentsPage(nodes: unknown[], next: string | null): Exchange {
-  return graphql({ comments: { nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } } });
+  return graphql({ comments: { nodes, pageInfo: { hasPreviousPage: next !== null, endCursor: next } } });
 }
 
 /** The answer of the first query of a poll: the team's latest issue change and latest comment. */
