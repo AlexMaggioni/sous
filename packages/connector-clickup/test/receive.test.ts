@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
+import { checkAnswer } from "@sous-run/connector";
 import { clickup } from "../src/index.js";
 import { iso, recording, sign } from "./helpers/replay.js";
 
@@ -47,7 +48,9 @@ test("each recorded webhook, signed, gives the deliveries its case expects, twic
   for (const file of receiveCases) {
     const recorded = recording(file);
     for (let round = 0; round < 2; round++) {
-      const deliveries = accepted(await receive(recorded.body, { settings: recorded.settings }));
+      const answer = await receive(recorded.body, { settings: recorded.settings });
+      assert.deepEqual(checkAnswer("receive", answer), [], file);
+      const deliveries = accepted(answer);
       assert.deepEqual(deliveries.map(({ id, kind, item }) => ({ id, kind, item })), recorded.expect!.deliveries, file);
     }
   }

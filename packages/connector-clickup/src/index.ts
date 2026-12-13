@@ -3,3 +3,6 @@
 
 /** The connector's name, as its deliveries give it in `source`. */
 export const name = "clickup";
+
+export { clickup, DEFAULT_API, MAX_PAGES, PAGE_SIZE } from "./connector.js";
+export { deliveriesOfWebhook, deliveryOfTask } from "./map.js";

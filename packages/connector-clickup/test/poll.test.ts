@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { checkAnswer } from "@sous-run/connector";
 import { MAX_PAGES, PAGE_SIZE, clickup } from "../src/index.js";
 import { iso, recording, replay, type Exchange, type Replay } from "./helpers/replay.js";
 
@@ -117,6 +118,7 @@ test("a poll from a cursor maps each task to updated, opened or closed, with its
     },
   ]);
   assert.equal(answer.cursor, "1765620180000");
+  assert.deepEqual(checkAnswer("poll", answer), []);
   assert.deepEqual(server.unmatched, []);
   for (const seen of server.seen) assert.equal(seen.headers.authorization, "pk_test_token");
 });
