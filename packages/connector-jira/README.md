@@ -57,11 +57,13 @@ Ids are the same from a poll and from a webhook: `opened:<issue id>`, `comment:<
 `...:unlabeled:<label>` for labels. The field's name is the one the changelog gives, such as
 `Fix Version`, because a webhook's changelog has no field id.
 
-Jira writes one changelog item for each value added to a field that holds several, and two custom
-fields can have one name. So when a name comes again within one change, its second item gets
-`:2` after the id, its third `:3`, and so on: adding the versions 1.2 and 1.3 in one edit gives
-`history:<changelog id>:Fix Version` and `history:<changelog id>:Fix Version:2`. The connector
-counts the items in the order Jira lists them, and assumes Jira lists them in the same order in
+Jira writes one changelog item for each value added to a field such as Fix Version or Component,
+while Labels comes as one item with the labels separated by spaces. Two custom fields can also
+have one name. So when an id comes again within one change, the second gets `:2` after it, and
+the next free number when that is taken too. Adding the versions 1.2 and 1.3 in one edit gives
+`history:<changelog id>:Fix Version` and `history:<changelog id>:Fix Version:2`. Beside two fields
+named Team, a field named `Team:2` gets `history:<changelog id>:Team:2:2`. The connector counts
+the items in the order Jira lists them, and assumes Jira lists them in the same order in
 the search and in a webhook.
 
 `raw` holds Jira's own JSON. From a poll it is the changelog history or the comment, and for

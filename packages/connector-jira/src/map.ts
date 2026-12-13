@@ -1,7 +1,7 @@
 // Jira's payloads as deliveries of design 4.1. The poll and the webhooks share these functions, so
 // one event gives one id whichever way it comes: `opened:<issue id>`, `comment:<comment id>`, and
-// `history:<changelog id>:<field name>` for a change, with `:2`, `:3` after a name that repeats in
-// one change, and the label after it for a label's change.
+// `history:<changelog id>:<field name>` for a change, and the label after it for a label's change.
+// An id that one change gave already gets `:2`, `:3` after it.
 // This file is pure.
 //
 // A delivery is a bot's, by choice 38, when Jira flags its account as an app, when it is a comment
@@ -210,32 +210,36 @@ function changeDeliveries(issue: Issue, history: History, at: string, raw: unkno
   const shared = { ...base(issue, context), ...withActor(history.author, context), at: jiraTime(at), raw };
   const id = `history:${history.id}`;
   const deliveries: Delivery[] = [];
-  // How many items of this change had each field name so far. Jira gives one item per value of a
-  // multi-value field, and two custom fields can share a name, so the second item of a name gets
-  // `:2` after it, the third `:3`. This assumes Jira lists the items in one order on both paths.
-  const seen = new Map<string, number>();
+  // The ids this change gave so far. Jira gives one item per value of a field such as Fix Version,
+  // and two custom fields can share a name, so an id given already gets `:2` after it, or `:3` when
+  // that one is given too. This assumes Jira lists the items in one order on both paths.
+  const given = new Set<string>();
+  const unique = (wanted: string): string => {
+    let count = 1;
+    let next = wanted;
+    while (given.has(next)) next = `${wanted}:${++count}`;
+    given.add(next);
+    return next;
+  };
   for (const item of items) {
     // A webhook's item has no fieldId, so the id and fields.field use the field's name on both paths.
     const field = item.field ?? "";
-    const count = (seen.get(field) ?? 0) + 1;
-    seen.set(field, count);
-    const own = count === 1 ? `${id}:${field}` : `${id}:${field}:${count}`;
     if (item.field === "labels") {
       const before = words(item.fromString);
       const after = words(item.toString);
       for (const label of before.filter((one) => !after.includes(one))) {
-        deliveries.push({ ...shared, id: `${id}:unlabeled:${label}`, kind: "unlabeled", fields: { label, ...now } });
+        deliveries.push({ ...shared, id: unique(`${id}:unlabeled:${label}`), kind: "unlabeled", fields: { label, ...now } });
       }
       for (const label of after.filter((one) => !before.includes(one))) {
-        deliveries.push({ ...shared, id: `${id}:labeled:${label}`, kind: "labeled", fields: { label, ...now } });
+        deliveries.push({ ...shared, id: unique(`${id}:labeled:${label}`), kind: "labeled", fields: { label, ...now } });
       }
     } else if (item.field === "assignee") {
       const assignee = item.to ? (item.toString ?? item.to) : null;
-      deliveries.push({ ...shared, id: own, kind: assignee ? "assigned" : "unassigned", fields: { assignee, ...now } });
+      deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: assignee ? "assigned" : "unassigned", fields: { assignee, ...now } });
     } else if (item.field === "status") {
-      deliveries.push({ ...shared, id: own, kind: statusKind(item, items, context), fields: { state: item.toString ?? "" } });
+      deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: statusKind(item, items, context), fields: { state: item.toString ?? "" } });
     } else if (!(item.field === "resolution" && status)) {
-      deliveries.push({ ...shared, id: own, kind: "updated", fields: { field, ...now } });
+      deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: "updated", fields: { field, ...now } });
     }
   }
   return deliveries;
