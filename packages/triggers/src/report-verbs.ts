@@ -38,7 +38,7 @@ export interface AskOptions {
   now: () => Date;
   /** Runs a connector call of a trigger, by its key, after the trigger's other calls. */
   lane: <T>(key: string, call: () => Promise<T>) => Promise<T>;
-  /** The environment a connector program's is built from. */
+  /** The server's environment, which each connector program's is built from. */
   base: () => Record<string, string | undefined>;
   describeLimitMs: number;
   /** The waits before each try again of a failed report. */
@@ -58,7 +58,9 @@ export type Asked = "send" | "drop" | "wait" | "skipped";
  *
  * - describe runs through the trigger's lane with no secret and the limit `describeLimitMs`.
  * - A local folder is asked for each run, since its files may change at any time. An npm
- *   connector at its exact version is asked once for the part's life, and again after a failure.
+ *   connector at its exact version is asked until it answers, and its answer is kept for the
+ *   part's life. Runs of one trigger share a describe under way. A run of another trigger asks in
+ *   its own lane, so one trigger's lane never holds back another's (design 6.1).
  * - An answer with a report verb gives `send`, and the first report starts its tries again.
  *   One without gives `drop`, with no line.
  * - A failure, a describe past its limit, or an entry not found, is a failed try of the first
@@ -66,14 +68,19 @@ export type Asked = "send" | "drop" | "wait" | "skipped";
  *   with one error line in the log, then no other line for that connector until it answers.
  */
 export function createAsk({ store, home, now, lane, base, describeLimitMs, retries, stopped }: AskOptions) {
-  /** The verbs of each npm connector, by its setting. */
-  const described = new Map<string, Promise<Verbs | typeof SKIPPED>>();
+  /** The verbs each npm connector answered, by its setting. */
+  const answered = new Map<string, Verbs>();
+  /** The describe under way of each trigger's npm connector, by the trigger's key and the setting. */
+  const pending = new Map<string, Promise<Verbs | typeof SKIPPED>>();
   /** The connectors whose failed describe dropped a run's reports with a line, since they last answered. */
   const silenced = new Set<string>();
 
   function describe(one: AskingRun, entry: string): Promise<Verbs | typeof SKIPPED> {
     return lane(one.key, async () => {
       if (stopped()) return SKIPPED;
+      // An npm connector another trigger's run asked while this one waited is not asked again.
+      const kept = answered.get(one.target.connector);
+      if (kept) return kept;
       const answer = await callConnector({ entry, verb: "describe", request: {}, env: connectorEnv(base(), {}), name: one.target.connector, timeoutMs: describeLimitMs });
       return answer.verbs;
     });
@@ -84,18 +91,22 @@ export function createAsk({ store, home, now, lane, base, describeLimitMs, retri
     const setting = one.target.connector;
     const found = connectorEntry(setting, one.project, home, one.trigger);
     if ("problem" in found) return found.problem;
-    const npm = npmPackage(setting) !== undefined;
-    let asked = npm ? described.get(setting) : undefined;
+    if (npmPackage(setting) === undefined) return describe(one, found.entry).catch((error: Error) => error.message);
+    const kept = answered.get(setting);
+    if (kept) return kept;
+    const key = `${one.key}\n${setting}`;
+    let asked = pending.get(key);
     if (!asked) {
-      const kept = describe(one, found.entry);
-      asked = kept;
-      if (npm) {
-        described.set(setting, kept);
-        const forget = () => {
-          if (described.get(setting) === kept) described.delete(setting);
-        };
-        kept.then((verbs) => verbs === SKIPPED && forget(), forget);
-      }
+      const call = describe(one, found.entry);
+      asked = call;
+      pending.set(key, call);
+      const done = () => {
+        if (pending.get(key) === call) pending.delete(key);
+      };
+      call.then((verbs) => {
+        if (verbs !== SKIPPED) answered.set(setting, verbs);
+        done();
+      }, done);
     }
     try {
       return await asked;

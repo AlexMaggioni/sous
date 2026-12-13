@@ -169,7 +169,7 @@ export interface ReportsOptions {
   lane: <T>(key: string, call: () => Promise<T>) => Promise<T>;
   /** The secrets of ~/.sous/secrets.env, read at each report, or why the file cannot be read. */
   secrets: () => { secrets: Record<string, string> } | { problem: string };
-  /** The environment a connector program's is built from. */
+  /** The server's environment, which each connector program's is built from. */
   base: () => Record<string, string | undefined>;
   /** How long a describe may take, in milliseconds. Left out, DESCRIBE_LIMIT_MS. */
   describeLimitMs?: number;

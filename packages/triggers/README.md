@@ -54,7 +54,7 @@ and its name.
 | `triggers/state/<key>.json` | The ids of the deliveries that passed the bot, duplicate, filter and busy checks in the last 30 days (none for a clock), the clock's last minute, the problem once logged, the connector's cursor with what it belongs to, and the polls that failed in a row since the trigger turned on. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/items.json` | By trigger key, each item a run was made for, with each run's id and when its run request answered. An item whose runs all ended is dropped 30 days after its latest run. |
-| `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. A file that does not read becomes `reports.json.damaged`. |
+| `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, the reports still to send, and `ask` while its connector's `describe` is still to be asked before the first report (a trigger with no `report` key). A file that does not read becomes `reports.json.damaged`. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, one per webhook refused, one per failed report, and one when a connector's `describe` failed at every try of a run's first report. |
 | `secrets.env` | The named secrets a webhook's proof uses, one `NAME=value` per line. The part reads it and never writes it. |
 | `connectors/<name>@<version>/` | An npm connector that `sous trigger on` installed, in its `node_modules`. A scoped name keeps its scope, with a `+` for its slash: `@acme+example@1.2.3`. |
