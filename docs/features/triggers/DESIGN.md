@@ -341,7 +341,7 @@ run twice. A run that was queued and fails when it begins, such as on a remote t
 answer, gets the status `failed` with the reason, and its report says so.
 
 Other lines of the log: `error` for a failed poll, receive or report, with the connector's
-sentence; `baseline` for a trigger's first poll, with how many deliveries it skipped; `problem` for
+sentence, and for a write of `items.json` that failed (section 5); `baseline` for a trigger's first poll, with how many deliveries it skipped; `problem` for
 a trigger file that does not read.
 
 ### 4.5 The run a trigger starts
@@ -358,7 +358,7 @@ The triggers part calls `POST /runs` with:
   login page`, or the trigger's name alone (8.9).
 
 `<hash>` is the webhook address's project hash, the first 8 hex characters of the SHA-256 of the
-project's real path (section 11).
+project's real path (4.2).
 
 ### 4.6 Saved deliveries
 
@@ -368,15 +368,24 @@ its id, or the latest when none is named, or a file the person gives.
 
 ## 5. Work items
 
-`~/.sous/triggers/items.json` keeps each item a trigger saw, with the runs it started. An item
+`~/.sous/triggers/items.json` keeps each item a trigger made a run for, with those runs. An item
 with a run of the same trigger that has not ended gives `busy`. Once that run ends (done, failed or
 stopped), a new matching delivery on the item starts a new run linked to it. A run counts as ended
 by its status in the API, so the triggers part needs no word from the engine. A run the API no
 longer knows has ended. A status the API cannot give leaves the item busy, with a sentence that
 says so, since two runs on one item are worse than a delivery that waits for the next one. Since
 the deliveries of one trigger are taken one at a time, and the item's run is written before the
-next is taken, two deliveries for one item never both start a run. An item whose runs have all
-ended and whose latest run started more than 30 days ago is dropped (choice 42).
+next is taken, two deliveries for one item never both start a run. The run goes into the item's
+runs once the server answers the run request. When items.json cannot be written then, the
+delivery's line stays `started` or `queued`, and an `error` line names the file and the error. An
+item whose runs have all ended and whose latest run started more than 30 days ago is dropped
+(choice 42).
+
+One limit is known. A run request that the server does not answer in time may still start its
+run, and the part adds no run to the item, since it does not know the run's id. The next delivery
+on the item can then start a second run. Its `failed` line says that the run may have started and
+that `sous status` shows it. Finding the run by its `sous.delivery` tag would not close the gap,
+since the server may still be making the run when the part asks.
 
 ## 6. Connectors
 
@@ -940,9 +949,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     mounted, or a file saved half way would otherwise turn a person's triggers off for good.
 42. **An item whose runs all ended is dropped 30 days after its latest run started.** `items.json`
     would otherwise grow by every ticket a trigger ever worked on. An item matters only while it
-    has a run that has not ended, and 30 days matches the seen ids (choice 26). The part reads
-    the old items' runs from the API after each run it starts, so a run that still works after
-    30 days keeps its item.
+    has a run that has not ended, and 30 days matches the seen ids (choice 26). Once a day, the
+    part's tick starts a look that reads the old items' runs from the API, so a run that still
+    works after 30 days keeps its item. The look runs beside the deliveries and holds up none.
 
 ## 13. Build
 
