@@ -182,12 +182,13 @@ test("the connector passes the conformance kit", async () => {
 `runKit({ folder, recordings, timeoutMs })` reads `folder/package.json` for its `sousConnector`
 entry, and the cases in `recordings`, `folder/recordings` by default. It runs the program as sous
 does, with `timeoutMs` per call, 60 seconds by default, and kills the program's process group when
-the time runs out or the program writes more than 8 MB on stdout. A call ends soon after the
-program exits, even while a child it left behind holds its output open. It answers `{ ok, checks, cases, failures }`. Each check and each case is
-`passed` or `failed` with its sentences, and a check about a verb the connector lacks is
-`skipped`. `failures` lists every failure once, and starts each with its case's file and checks,
-such as `01-poll-first.json, check 4: expect gives the cursor "9", and the connector answered
-"2".` A missing folder, entry or recordings folder is a failure too. The kit never throws for the
+the time runs out or the program writes more than 8 MB on stdout. A call ends soon after the program
+exits, even while a child it left behind holds its output open. It answers
+`{ ok, checks, cases, failures }`. Each check and each case is `passed` or `failed` with its
+sentences, and a check about a verb the connector lacks is `skipped`. `failures` lists every
+failure once, and starts each with its case's file and checks, such as
+`01-poll-first.json, check 4: expect gives the cursor "9", and the connector answered "2".` A
+missing folder, entry or recordings folder is a failure too. The kit never throws for the
 connector's fault.
 
 ### Recordings
@@ -245,8 +246,8 @@ is not valid fails with its file and the key that is wrong, and the others still
 5. A poll from an earlier case's cursor gives no delivery id that case gave. A connector that
    polls needs such a case.
 6. A receive case that expects `accept: true` is accepted with its proof and refused with one byte
-   of the proof changed, and again with the proof left out. Each receive case gets the `accept` it expects. A connector that receives
-   needs a case that expects `accept: true`, with `prove`.
+   of the proof changed, and again with the proof left out. Each receive case gets the `accept` it
+   expects. A connector that receives needs a case that expects `accept: true`, with `prove`.
 7. A report makes every exchange of its case with its body, sends no body with a method other than
    POST, PUT or PATCH, and answers `{ "ok": true }`. A connector that reports needs a report case.
 

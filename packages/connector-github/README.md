@@ -126,7 +126,8 @@ id is the `X-GitHub-Delivery` header, which a redelivery from GitHub keeps.
 The keys are those of poll, with the webhook's payload as `raw`, its `sender` as the actor, and the
 issue's `updated_at` as `at`. A comment's delivery has the comment as `body`, its page as `link`
 and its `created_at` as `at`. A delivery from a webhook and one from poll for the same change have
-different ids, since a webhook does not carry the event's id. Use one or the other in a trigger.
+different ids, since a webhook does not carry the event's id. A trigger with `poll` refuses
+webhooks, so one trigger never gets both, and its duplicate check compares ids of one source.
 
 To set up the webhook, on GitHub open the repository's Settings, then Webhooks, then Add webhook:
 
@@ -170,9 +171,19 @@ this connector maps, a ping, and a report. Run the kit on the folder with
 
 The recordings' shapes and the rules above come from these pages:
 
-- [List issue events for a repository](https://docs.github.com/en/rest/issues/events?apiVersion=2022-11-28#list-issue-events-for-a-repository): the event list and its fields.
-- [Issue event types](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types?apiVersion=2022-11-28): each event's own fields (`label`, `assignee`, `rename`), and that `commented` is not in the issue events list.
-- [Create an issue comment](https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28#create-an-issue-comment): the comment's request and its 201 answer.
-- [Using pagination in the REST API](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api): `per_page` and `page`.
-- [Webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads): the `issues` and `issue_comment` payloads, their actions, and the delivery headers.
-- [Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries): `X-Hub-Signature-256`, and the example secret, payload and signature the tests check.
+- [List issue events for a repository][events]: the event list and its fields.
+- [Issue event types][event-types]: each event's own fields (`label`, `assignee`, `rename`), and
+  that `commented` is not in the issue events list.
+- [Create an issue comment][comments]: the comment's request and its 201 answer.
+- [Using pagination in the REST API][pagination]: `per_page` and `page`.
+- [Webhook events and payloads][webhook-events]: the `issues` and `issue_comment` payloads, their
+  actions, and the delivery headers.
+- [Validating webhook deliveries][validating]: `X-Hub-Signature-256`, and the example secret,
+  payload and signature the tests check.
+
+[events]: https://docs.github.com/en/rest/issues/events?apiVersion=2022-11-28#list-issue-events-for-a-repository
+[event-types]: https://docs.github.com/en/rest/using-the-rest-api/issue-event-types?apiVersion=2022-11-28
+[comments]: https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28#create-an-issue-comment
+[pagination]: https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+[webhook-events]: https://docs.github.com/en/webhooks/webhook-events-and-payloads
+[validating]: https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
