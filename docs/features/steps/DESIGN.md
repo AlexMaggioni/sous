@@ -2647,3 +2647,31 @@ What the QA found outside the gates:
 - `sous doctor` says Codex is ready. Codex did not run, since its live proof comes after the
   factory.
 - `VERSION` reads 0.2.0 at 5113a1d3. `pnpm release` sets it.
+
+### The README's pictures
+
+Ticket 17 replaced the README's pictures of the old team page with pictures of a real run of the
+shipped ticket workflow on the built sous. `docs/proof/steps/screenshots/take.sh` makes a project
+in a new empty folder outside the repository, starts its own server on a free port with its own
+home, runs the ticket workflow, approves the plan with `sous approve`, and takes six shots in one
+pass: Home with the approval waiting, the run page while both reviews run, and the implement
+step's panel after the run ends, each in the light and dark themes. It fails when the run does
+not end done or a shot fails, and stops its server and the run when it exits. The committed shots
+come from run 20261212-221945-a74f, which ended done in 67 seconds, every step on haiku at low
+effort and decide on sonnet at low effort. A reviewer that wrote none of it read two rounds and
+found no blockers. It opened each shot and found no name, email address, path under the home
+folder or token.
+
+The second round also changed the view. A cut `when` on an exit label or a button drops the
+punctuation and spaces it ends on before the ellipsis, so it reads "The plan needs changes…" and
+not as four dots. `packages/view/test/clip-when.test.ts` failed on the old code and passes now.
+
+What is left:
+
+- The shots show the project's path under Claude Code's scratchpad folder. A retake in a short
+  folder, such as `/tmp/sous-shots`, reads better.
+- `--set` does not reach a nested workflow, so the wrap-up step ran on the home's defaults.
+- The one-line cut in `packages/view/src/run/transcript.tsx` still ends a cut on a period with
+  the ellipsis after it.
+- take.sh accepts a folder inside the repository typed in another letter case on macOS, calls a
+  file given as the folder "not empty", and stops with no message when it finds no `claude`.
