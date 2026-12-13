@@ -158,10 +158,12 @@ test("an event by the token's own user, by an app user or by an integration is a
 
 test("paging stops at the first event at or before the cursor", async () => {
   const cursor = "2026-12-10T00:00:00.000Z";
+  // Every request is POST /graphql, so the server answers in order: the page poll must not read
+  // comes last.
   const { answer, replay } = await poll([
     issuesPage([labeledIssue(2, "2026-12-11T00:00:00.000Z"), labeledIssue(1, cursor)], "next-issues"),
-    issuesPage([labeledIssue(0, "2026-12-09T00:00:00.000Z")], null),
     commentsPage([], null),
+    issuesPage([labeledIssue(0, "2026-12-09T00:00:00.000Z")], null),
   ], cursor);
   assert.deepEqual(answer.deliveries.map((delivery) => delivery.item), ["linear:ENG-2"]);
   assert.equal(replay.requests.length, 2);
@@ -170,9 +172,11 @@ test("paging stops at the first event at or before the cursor", async () => {
 });
 
 test("paging reads at most five pages of issues and five of comments", async () => {
+  // The server answers in order, so the sixth page of each list, which poll must not read, comes last.
   const pages: Exchange[] = [];
-  for (let n = 1; n <= 6; n++) pages.push(issuesPage([labeledIssue(n, `2026-12-1${n}T00:00:00.000Z`)], `issues-${n}`));
-  for (let n = 1; n <= 6; n++) pages.push(commentsPage([], `comments-${n}`));
+  for (let n = 1; n <= 5; n++) pages.push(issuesPage([labeledIssue(n, `2026-12-1${n}T00:00:00.000Z`)], `issues-${n}`));
+  for (let n = 1; n <= 5; n++) pages.push(commentsPage([], `comments-${n}`));
+  pages.push(issuesPage([labeledIssue(6, "2026-12-16T00:00:00.000Z")], "issues-6"), commentsPage([], "comments-6"));
   const { answer, replay } = await poll(pages, "2026-12-01T00:00:00.000Z");
   const queries = replay.requests.map((request) => (request.body as { query: string }).query);
   assert.equal(queries.filter((query) => /issues\(/.test(query)).length, 5);
@@ -200,7 +204,7 @@ test("the same poll twice gives the same ids", async () => {
 test("a poll without a team, or with an api that is not text, is refused with a sentence", async () => {
   await assert.rejects(poll([], null, {}), /settings\.team/);
   await assert.rejects(poll([], null, { team: 7 }), /settings\.team/);
-  await assert.rejects(connector.poll!({ settings: { team: "ENG", api: 7 }, cursor: null, secrets: SECRETS }), /settings\.api/);
+  await assert.rejects(async () => connector.poll!({ settings: { team: "ENG", api: 7 }, cursor: null, secrets: SECRETS }), /settings\.api/);
 });
 
 test("Linear's refusal of a poll is an error with its sentence", async () => {

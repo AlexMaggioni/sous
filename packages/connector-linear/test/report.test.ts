@@ -44,9 +44,9 @@ test("a report on another service's item, or on no item, is refused with a sente
   const replay = await startReplay(recorded.exchanges);
   try {
     const call = { ...recorded.request, settings: { api: replay.api }, secrets: recorded.secrets };
-    await assert.rejects(connector.report!({ ...call, item: "github:acme/app#3" }), /github:acme\/app#3.*not a Linear issue/);
-    await assert.rejects(connector.report!({ ...call, item: "linear:not an issue" }), /not a Linear issue/);
-    await assert.rejects(connector.report!({ ...call, item: undefined }), /no item/);
+    await assert.rejects(async () => connector.report!({ ...call, item: "github:acme/app#3" }), /github:acme\/app#3.*not a Linear issue/);
+    await assert.rejects(async () => connector.report!({ ...call, item: "linear:not an issue" }), /not a Linear issue/);
+    await assert.rejects(async () => connector.report!({ ...call, item: undefined }), /no item/);
     assert.equal(replay.requests.length, 0);
   } finally {
     await replay.close();
@@ -65,7 +65,7 @@ test("a report to an address that answers nothing says Linear could not be reach
   await replay.close();
   const recorded = loadCase("12-report.json");
   await assert.rejects(
-    connector.report!({ ...recorded.request, settings: { api: replay.api }, secrets: recorded.secrets }),
+    async () => connector.report!({ ...recorded.request, settings: { api: replay.api }, secrets: recorded.secrets }),
     /could not be reached/,
   );
 });
