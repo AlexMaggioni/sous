@@ -144,6 +144,10 @@ type Change = { kind: string; fields?: Delivery["fields"]; body?: string; tag?: 
  * - `tag_removed`: unlabeled for each tag in before, or in after when before has none.
  *   Each tag's change has the tag as `label`.
  * - `assignee_add`: assigned, with the assignee's name as `assignee`.
+ * - `assignee_rem`: unassigned, with the removed assignee's name as `assignee`, from before, or from
+ *   after when before has none. ClickUp's docs show only `assignee_add`; handlers written against
+ *   its webhooks read the removed user from before. A change from one person to another comes as
+ *   one `assignee_add` and one `assignee_rem`, so it gives assigned and unassigned.
  * - `comment`: commented, with the comment's text as `comment` and as the body.
  * - any other field: updated, with the field's name as `field`.
  */
@@ -168,6 +172,10 @@ function changesOf(entry: Json): Change[] {
     return removed.map((tag) => ({ kind: "unlabeled", fields: { label: tag }, tag }));
   }
   if (field === "assignee_add") return [{ kind: "assigned", fields: { assignee: text(after.username) ?? text(after.id) ?? null } }];
+  if (field === "assignee_rem") {
+    const removed = isObject(entry.before) ? before : after;
+    return [{ kind: "unassigned", fields: { assignee: text(removed.username) ?? text(removed.id) ?? null } }];
+  }
   if (field === "comment") {
     const comment = isObject(entry.comment) && typeof entry.comment.text_content === "string" ? entry.comment.text_content.trim() : "";
     return [{ kind: "commented", fields: { comment }, ...(comment ? { body: comment } : {}) }];

@@ -41,7 +41,7 @@ const receiveCases = readdirSync(new URL("../recordings/", import.meta.url)).fil
 
 test("the recordings hold a receive case for each kind the webhook gives", () => {
   const kinds = new Set(receiveCases.flatMap((file) => recording(file).expect!.deliveries.map((delivery) => delivery.kind)));
-  assert.deepEqual([...kinds].sort(), ["assigned", "closed", "commented", "labeled", "opened", "reopened", "updated"]);
+  assert.deepEqual([...kinds].sort(), ["assigned", "closed", "commented", "labeled", "opened", "reopened", "unassigned", "unlabeled", "updated"]);
 });
 
 test("each recorded webhook, signed, gives the deliveries its case expects, twice the same", async () => {

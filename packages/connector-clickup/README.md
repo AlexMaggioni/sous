@@ -86,8 +86,9 @@ id is `<task id>@<date_updated>`, so a later change gives a new delivery and the
 twice gives the same id. ClickUp names no one who updated or closed a task, so those have no
 actor.
 
-Poll gives no `labeled`, `unlabeled`, `commented`, `assigned` or `reopened`. Those need the
-webhook. A deleted task gives nothing.
+Poll gives no `labeled`, `unlabeled`, `commented`, `assigned`, `unassigned` or `reopened`. A tag or
+an assignee added or removed reads as `updated`. Those kinds need the webhook. A deleted task gives
+nothing.
 
 A report's comment changes the task's `date_updated`, so poll sees an `updated` task after each
 report. Poll gives that update as a bot's when the task's newest comment ends with the report's
@@ -121,11 +122,14 @@ It gives deliveries for each entry of the body's `history_items`, by the entry's
 | `tag` | `labeled`, one for each tag added | `label` |
 | `tag` with no tag added, or `tag_removed` | `unlabeled`, one for each tag removed | `label` |
 | `assignee_add` | `assigned` | `assignee`, the user's name |
+| `assignee_rem` | `unassigned` | `assignee`, the removed user's name |
 | `comment` | `commented`, with the comment as `body` | `comment` |
 | any other, such as `due_date` or `priority` | `updated` | `field`, its name |
 
 The first status of a new task, whose `before` has the type `removed`, gives nothing: its
-`task_creation` entry gives `opened`. An event with no task or no history, such as `taskDeleted` or
+`task_creation` entry gives `opened`. ClickUp sends a change from one assignee to another as an
+`assignee_add` entry and an `assignee_rem` entry, so it gives `assigned` and `unassigned`, as the
+GitHub and GitLab connectors do. An event with no task or no history, such as `taskDeleted` or
 `listUpdated`, is accepted with no delivery.
 
 The id is the history entry's id. ClickUp sends one change twice, as `taskUpdated` and as its own
@@ -223,7 +227,12 @@ gives no `labeled`:
 `recordings/` holds the conformance kit's cases: the baseline poll, a poll with each poll kind, a
 poll after a restart, a receive case for each webhook kind, a deleted task, and a report. Their
 response bodies follow ClickUp's documented shapes, cut to the fields the connector reads and the
-ones that name a thing.
+ones that name a thing. ClickUp's [task webhook payloads][payloads] show no removed tag and no
+removed assignee. `21-receive-tag-removed.json` and `22-receive-assignee-removed.json` take the
+shape of that page's added tag and added assignee, with the tag or the user in `before` and `after`
+null, as handlers written against ClickUp's webhooks read an `assignee_rem` entry.
+
+[payloads]: https://developer.clickup.com/docs/webhooktaskpayloads
 
 ## What it follows
 
@@ -255,3 +264,7 @@ Four points the pages leave open, which the live story checks:
 - ClickBot's user. The connector knows it by the name `ClickBot` or the id `-1`.
 - How close a comment's `date` and the task's `date_updated` are. The connector takes them as one
   change within 2 seconds.
+
+The pages show no removed assignee either, and the live story does not check one. The connector
+reads an `assignee_rem` entry and takes the user from `before`, or from `after` when `before` has
+none.
