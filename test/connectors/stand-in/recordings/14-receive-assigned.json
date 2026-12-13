@@ -1,0 +1,41 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-standin-event": "assigned"
+  },
+  "query": {},
+  "bodyText": "{\"id\":5,\"kind\":\"assigned\",\"ticket\":{\"id\":1,\"title\":\"Fix the login\",\"body\":\"The login page fails on Safari.\",\"state\":\"open\",\"labels\":[],\"assignee\":\"carol\"},\"actor\":{\"name\":\"bob\",\"bot\":false},\"at\":\"2026-12-13T19:12:09.325Z\",\"assignee\":\"carol\"}",
+  "prove": {
+    "secret": "STAND_IN_WEBHOOK_SECRET",
+    "header": "x-standin-signature",
+    "hmac": "sha256",
+    "prefix": "sha256="
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "5",
+        "kind": "assigned",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "bob",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.325Z",
+        "labels": [],
+        "fields": {
+          "state": "open",
+          "assignee": "carol"
+        }
+      }
+    ]
+  }
+}

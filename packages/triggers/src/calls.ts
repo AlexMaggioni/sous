@@ -1,9 +1,12 @@
 // The calls of the triggers part under /api/v1/triggers (triggers design 10): list, on, off,
-// test, fire and log. Their types live in the sdk's triggers.ts.
+// test, fire, log and check-connector. Their types live in the sdk's triggers.ts.
 
+import { isAbsolute } from "node:path";
 import { checkDelivery, type Delivery } from "@sous-run/connector";
+import { runKit } from "@sous-run/connector/kit";
 import {
   type Client,
+  type ConnectorReport,
   type DeliveryJson,
   SousError,
   type TriggerLogLine,
@@ -246,6 +249,22 @@ async function log(context: Context, query: URLSearchParams): Promise<TriggerLog
   return shown;
 }
 
+/**
+ * POST /triggers/check-connector: runs the conformance kit on the folder of `path` and answers its
+ * report as it is. A body other than { path } with an absolute path is a 400. A folder the kit
+ * cannot read is no 400: the report says why, with ok false. The kit keeps its own time limit per
+ * call of the connector, so a slow connector makes a long call, and nothing here cuts it short.
+ */
+async function checkConnector(body: unknown): Promise<ConnectorReport> {
+  if (!isMap(body)) throw new Refusal(400, "The call needs a JSON object.");
+  const other = Object.keys(body).find((key) => key !== "path");
+  if (other !== undefined) throw new Refusal(400, `The call takes path only, and it has ${other}.`);
+  const needs = "The call needs path, the connector folder as an absolute path";
+  if (typeof body.path !== "string" || !body.path) throw new Refusal(400, `${needs}.`);
+  if (!isAbsolute(body.path)) throw new Refusal(400, `${needs}, and ${JSON.stringify(body.path)} is not absolute.`);
+  return runKit({ folder: body.path });
+}
+
 /** Answers a call of the part: `parts` is the path after /triggers. */
 export async function answer(context: Context, call: { method: string; parts: string[]; query: URLSearchParams; body: unknown }): Promise<{ status: number; json: unknown }> {
   const route = `${call.method} ${call.parts.join("/")}`;
@@ -257,6 +276,7 @@ export async function answer(context: Context, call: { method: string; parts: st
     if (route === "POST test") return { status: 200, json: await test(context, body) };
     if (route === "POST fire") return { status: 200, json: await fire(context, body) };
     if (route === "GET log") return { status: 200, json: await log(context, call.query) };
+    if (route === "POST check-connector") return { status: 200, json: await checkConnector(call.body) };
     return { status: 404, json: { error: `The triggers part has no call ${call.method} /triggers/${call.parts.join("/")}.` } };
   } catch (error) {
     if (error instanceof Refusal) return { status: error.status, json: { error: error.message } };

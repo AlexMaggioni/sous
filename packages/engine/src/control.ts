@@ -40,8 +40,8 @@ const STOP_MS = 10_000;
 const NO_PID_MS = 5_000;
 /**
  * How long a hold call waits for the worker to give the hold before it answers { given: false }.
- * Node's fetch gives up on an answer after 300 s, and a turn may take longer to cut. Tests set a
- * shorter time with SOUS_HOLD_MS.
+ * httpFetch, the fetch of the cli and `sous mcp`, gives up on an answer after 300 s by default, and
+ * a turn may take longer to cut. Tests set a shorter time with SOUS_HOLD_MS.
  */
 const HOLD_MS = 60_000;
 

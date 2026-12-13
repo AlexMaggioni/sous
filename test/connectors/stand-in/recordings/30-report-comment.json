@@ -1,0 +1,67 @@
+{
+  "verb": "report",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_TOKEN": "test-token"
+  },
+  "request": {
+    "item": "stand-in:1",
+    "delivery": {
+      "id": "2",
+      "source": "stand-in",
+      "kind": "labeled",
+      "item": "stand-in:1",
+      "at": "2026-12-13T19:12:09.295Z",
+      "raw": null
+    },
+    "status": "done",
+    "text": "The run finished.",
+    "run": "r-20270104-0001",
+    "link": "http://127.0.0.1:4318/runs/r-20270104-0001",
+    "results": {}
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/tickets/1/comments",
+        "body": {
+          "text": "The run finished.\n\nhttp://127.0.0.1:4318/runs/r-20270104-0001",
+          "actor": "sous[bot]"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": 1,
+          "title": "Fix the login",
+          "body": "The login page fails on Safari.",
+          "state": "open",
+          "labels": [],
+          "assignee": "carol",
+          "comments": [
+            {
+              "text": "Please look at this one.",
+              "actor": {
+                "name": "bob",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.312Z"
+            },
+            {
+              "text": "The run finished.\n\nhttp://127.0.0.1:4318/runs/r-20270104-0001",
+              "actor": {
+                "name": "sous[bot]",
+                "bot": true
+              },
+              "at": "2026-12-13T19:12:09.355Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
