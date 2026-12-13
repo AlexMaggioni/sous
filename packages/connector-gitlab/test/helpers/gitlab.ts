@@ -46,6 +46,8 @@ export interface Model {
   labels: Map<number, ModelLabelEvent[]>;
   /** Called after each answer, with the request's path, so a test can change the project mid-poll. */
   after?: (path: string) => void;
+  /** The server's clock, sent in each answer's Date header. With none, the answers carry no Date. */
+  now?: string;
 }
 
 const dana = { id: 7, name: "Dana Ruiz", username: "dana" };
@@ -139,7 +141,9 @@ export async function serve(model: Model): Promise<{ api: string; seen: string[]
     const path = request.url ?? "/";
     seen.push(path);
     const { status, body, headers } = answer(model, path);
-    response.writeHead(status, { "content-type": "application/json", ...headers });
+    response.sendDate = false;
+    const date = model.now ? { date: new Date(model.now).toUTCString() } : {};
+    response.writeHead(status, { "content-type": "application/json", ...date, ...headers });
     response.end(JSON.stringify(body));
     model.after?.(path);
   });

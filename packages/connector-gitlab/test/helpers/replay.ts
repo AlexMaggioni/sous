@@ -1,5 +1,5 @@
 // A local stand-in for GitLab that answers from a recording's exchanges, as the kit's server of
-// design 6.4 does, and keeps each request it gets.
+// design 6.4 does, with no Date header, and keeps each request it gets.
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -57,6 +57,7 @@ export async function replay(exchanges: Exchange[]): Promise<{ api: string; seen
       const exchange = at === -1 ? undefined : unused.splice(at, 1)[0];
       const status = exchange?.response.status ?? 404;
       const body = exchange ? exchange.response.body : { message: `404 ${method} ${path} is not in the recording` };
+      response.sendDate = false;
       response.writeHead(status, { "content-type": "application/json", ...exchange?.response.headers });
       response.end(JSON.stringify(body));
     });
