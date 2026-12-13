@@ -29,8 +29,8 @@ function secondsOf(timeoutMs: number): string {
  *   exit and its answer.
  * - A failure is one sentence that starts with "The connector's <verb>", and quotes at most the
  *   last STDERR_TAIL characters of stderr. A program that exits with 0 and writes no JSON value
- *   gets a sentence that says so, never one about its exit code. An error answer with an exit code other than 0 is a
- *   failure that quotes its error, and so is an error answer with exit code 0.
+ *   gets a sentence that says so, never one about its exit code. An error answer is a failure
+ *   that quotes its error, whatever the exit code.
  * - A good answer goes back as it is, and a wrong one as checkAnswer's problems.
  */
 export async function runProgram(
