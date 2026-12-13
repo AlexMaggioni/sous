@@ -237,6 +237,10 @@ test("a run interrupted again after its resume gives a second waiting report, th
     await quiet();
     await tickAt(s, 300_000);
     await until("the first waiting report", () => sent(files).length === 2);
+    // The recorder writes the report down before it answers, and a tick skips a run whose work is
+    // under way, so the next tick waits for reports.json to show the report sent: that save is the
+    // last thing the tick's work does.
+    await settled(s, run, 0);
     // It resumes and is interrupted again between two status checks, so only its events say it ran.
     runIs(s, run, "interrupted", status(1, "running"));
     await tickAt(s, 303_000);
