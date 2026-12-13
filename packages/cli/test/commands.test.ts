@@ -12,7 +12,7 @@ import { COMMANDS } from "../src/main.js";
 import { world } from "./helpers/world.js";
 
 const NAMES = ["run", "status", "log", "wait", "tell", "approve", "artifacts", "join", "stop", "resume", "discard", "check", "catalog", "init", "doctor", "serve", "mcp", "skill", "help"];
-const FLAGS = ["--wait", "--json", "--hands-off", "--overseer", "--set", "--place", "--env-file", "--timeout", "--agent", "--tree", "-f", "--entry", "--exit", "--note", "--port", "--no-open", "--stop"];
+const FLAGS = ["--wait", "--json", "--hands-off", "--overseer", "--set", "--place", "--env-file", "--from", "--timeout", "--agent", "--tree", "-f", "--entry", "--exit", "--note", "--port", "--no-open", "--stop"];
 const LIST = "run, status, log, wait, tell, approve, artifacts, join, stop, resume, discard, check, catalog, init, doctor, serve, mcp, skill and help";
 
 test("help names every command and every flag, and --help after a command prints the same", async (t) => {
