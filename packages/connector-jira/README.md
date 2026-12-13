@@ -44,13 +44,17 @@ the issue's status name as `fields.state`. `at` is Jira's time of the change.
 | `labeled` | A label was added. One delivery per label. | `fields.label` |
 | `unlabeled` | A label was removed. One delivery per label. | `fields.label` |
 | `assigned` | The assignee changed to someone. | `fields.assignee` is their display name. |
-| `unassigned` | The assignee was cleared. | `fields.assignee` is null. |
+| `unassigned` | The assignee was cleared, or changed to someone else. | `fields.assignee` is the display name of the person taken off. |
 | `closed` | The status moved into the done category. | `fields.state` is the new status. |
 | `reopened` | The status moved out of the done category. | `fields.state` is the new status. |
 | `updated` | Any other field changed, or a status moved between two categories that are not done. | `fields.field` is the field's name, such as `Fix Version` or `Sprint`. |
 | `commented` | A comment was added. | `body` and `fields.comment` are its text. |
 
-A resolution change in the same change as a status change gives no delivery of its own.
+A resolution change in the same change as a status change gives no delivery of its own. A change
+of assignee from one person to another gives `assigned` for the new person, then `unassigned` for
+the old one. The other four connectors give both too. That `unassigned` has the id
+`history:<changelog id>:assignee:unassigned`. A person with no display name in the changelog is
+named by account id.
 
 Ids are the same from a poll and from a webhook: `opened:<issue id>`, `comment:<comment id>`,
 `history:<changelog id>:<field name>`, and `history:<changelog id>:labeled:<label>` or
@@ -181,7 +185,13 @@ For webhooks, leave out `poll` and list
 
 `recordings/` holds the cases the conformance kit replays: a baseline, a poll from it with each
 kind over two pages, a restart from that poll's cursor, a webhook of each kind, one it ignores,
-and a report.
+a reassignment, and a report.
+
+Atlassian's pages show no assignee change, so `10-receive-reassigned.json` follows two other
+shapes. In the REST v3 API's `ChangeDetails`, `from` and `fromString` hold the old value, and `to`
+and `toString` the new one. The `jira:issue_updated` example on the webhooks page has an
+`issuetype` item with an id in `from` and `to` and a name in `fromString` and `toString`. For an
+assignee, the id is the account id.
 
 ## Jira's documentation
 
