@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { checkAnswer, type Delivery, type PollAnswer } from "@sous-run/connector";
 import { connector } from "../src/index.js";
 import { idsOf, loadCase, startReplay, type Exchange, type Replay } from "./helpers/replay.js";
+import { label, makeComment, makeIssue, startStandIn, type StandIn } from "./helpers/standin.js";
 
 const SECRETS = { LINEAR_API_KEY: "lin_api_test" };
 
@@ -39,6 +40,11 @@ function issuesPage(nodes: unknown[], next: string | null): Exchange {
 
 function commentsPage(nodes: unknown[], next: string | null): Exchange {
   return graphql({ comments: { nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } } });
+}
+
+/** The answer of the first query of a poll: the team's latest issue change and latest comment. */
+function latest(updatedAt: string, createdAt: string | null = null): Exchange {
+  return graphql({ issues: { nodes: [{ updatedAt }] }, comments: { nodes: createdAt ? [{ createdAt }] : [] } });
 }
 
 function graphql(data: unknown): Exchange {
@@ -82,17 +88,18 @@ test("a poll from a cursor answers each kind once, oldest first, and moves the c
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
 });
 
-test("a poll pages the issues, then reads the comments, all after the cursor time", async () => {
+test("a poll asks for the latest time first, then reads the issues and the comments after the cursor", async () => {
   const { replay } = await pollCase("02-poll.json");
   const variables = replay.requests.map((request) => (request.body as { variables: Record<string, unknown> }).variables);
   assert.deepEqual(variables, [
-    { team: "ENG", after: "2026-12-10T09:00:00.000Z", page: null },
-    { team: "ENG", after: "2026-12-10T09:00:00.000Z", page: "eyJpZCI6ImUwOWMwZGUwIn0" },
-    { team: "ENG", after: "2026-12-10T09:00:00.000Z", page: null },
+    { team: "ENG" },
+    { team: "ENG", since: "2026-12-10T09:00:00.000Z", page: null },
+    { team: "ENG", since: "2026-12-10T09:00:00.000Z", upper: "2026-12-11T15:00:00.000Z", page: null },
   ]);
   const queries = replay.requests.map((request) => (request.body as { query: string }).query);
-  assert.match(queries[0]!, /issues\(/);
-  assert.match(queries[0]!, /history\(/);
+  assert.match(queries[0]!, /SousLatest/);
+  assert.match(queries[1]!, /issues\(/);
+  assert.match(queries[1]!, /history\(/);
   assert.match(queries[2]!, /comments\(/);
 });
 
@@ -100,7 +107,7 @@ test("each kind of a poll gives its fields, the issue's state and labels, and th
   const { answer } = await pollCase("02-poll.json");
   const deliveries = answer.deliveries;
   const raw = loadCase("02-poll.json").exchanges;
-  const eng12 = raw[0].response.body.data.issues.nodes[0];
+  const eng12 = raw[1].response.body.data.issues.nodes[2];
 
   const labeled = byKind(deliveries, "labeled", "linear:ENG-12");
   assert.deepEqual({ ...labeled, raw: undefined }, {
@@ -150,37 +157,61 @@ test("an event by an app user or by an integration is a bot's", async () => {
   const unnamed = labeledIssue(2, "2026-12-11T00:00:01.000Z") as { history: { nodes: { actor: unknown; botActor: unknown }[] } };
   unnamed.history.nodes[0]!.actor = null;
   unnamed.history.nodes[0]!.botActor = { name: null, type: "workflow" };
-  const { answer: apps } = await poll([issuesPage([unnamed, issue], null), commentsPage([], null)], "2026-12-10T00:00:00.000Z");
+  const { answer: apps } = await poll([latest("2026-12-11T00:00:01.000Z"), issuesPage([issue, unnamed], null), commentsPage([], null)], "2026-12-10T00:00:00.000Z");
   assert.deepEqual(apps.deliveries.map((delivery) => delivery.actor), [{ name: "Zapier", bot: true }, { name: "workflow", bot: true }]);
 });
 
-test("paging stops at the first event at or before the cursor", async () => {
-  const cursor = "2026-12-10T00:00:00.000Z";
-  // Every request is POST /graphql, so the server answers in order: the page poll must not read
-  // comes last.
-  const { answer, replay } = await poll([
-    issuesPage([labeledIssue(2, "2026-12-11T00:00:00.000Z"), labeledIssue(1, cursor)], "next-issues"),
-    commentsPage([], null),
-    issuesPage([labeledIssue(0, "2026-12-09T00:00:00.000Z")], null),
-  ], cursor);
-  assert.deepEqual(answer.deliveries.map((delivery) => delivery.item), ["linear:ENG-2"]);
-  assert.equal(replay.requests.length, 2);
-  assert.match((replay.requests[1]!.body as { query: string }).query, /comments\(/);
-  assert.equal(answer.cursor, "2026-12-11T00:00:00.000Z");
+/** Polls from the cursor until a poll gives nothing, at most `most` times, and answers each poll. */
+async function pollAll(standIn: StandIn, cursor: string, most: number): Promise<PollAnswer[]> {
+  const answers: PollAnswer[] = [];
+  for (let n = 0; n < most; n++) {
+    const answer = await connector.poll!({ settings: { team: "ENG", api: standIn.api }, cursor, secrets: SECRETS });
+    assert.deepEqual(checkAnswer("poll", answer), []);
+    answers.push(answer);
+    if (answer.deliveries.length === 0) break;
+    cursor = answer.cursor;
+  }
+  return answers;
+}
+
+const at = (start: string, seconds: number) => new Date(Date.parse(start) + seconds * 1000).toISOString();
+
+test("a poll reads the oldest changes first, at most five pages of each list, and the next poll goes on from there", async () => {
+  const cursor = "2026-12-13T10:00:00.000Z";
+  const issues = Array.from({ length: 60 }, (_, n) => makeIssue(n + 1, "2026-12-01T09:00:00.000Z"));
+  issues.forEach((issue, n) => label(issue, `entry-${String(n + 1).padStart(3, "0")}`, at(cursor, n + 1)));
+  const comments = Array.from({ length: 260 }, (_, n) => makeComment(`comment-${String(n + 1).padStart(3, "0")}`, issues[0]!, at(cursor, n + 0.5)));
+  const standIn = await startStandIn(issues, comments);
+  try {
+    const answers = await pollAll(standIn, cursor, 5);
+    const first = answers[0]!.deliveries.map((delivery) => delivery.id);
+    const firstRequests = standIn.asked.slice(0, standIn.asked.findIndex((asked, n) => n > 0 && asked.operation === "SousLatest"));
+    assert.ok(firstRequests.filter((asked) => asked.operation === "SousIssues").length <= 5, "the first poll read more than five pages of issues");
+    assert.ok(firstRequests.filter((asked) => asked.operation === "SousComments").length <= 5, "the first poll read more than five pages of comments");
+    // The first poll stops at its cap: it gives the oldest changes, not the newest.
+    assert.ok(first.includes("entry-001:labeled:label-sous") && first.includes("comment-001:commented"), "the first poll skipped the oldest changes");
+    assert.ok(!first.includes("entry-060:labeled:label-sous"), "the first poll read past its cap");
+    const all = answers.flatMap((answer) => answer.deliveries.map((delivery) => delivery.id));
+    const expected = [...issues.map((_, n) => `entry-${String(n + 1).padStart(3, "0")}:labeled:label-sous`), ...comments.map((comment) => `${comment.id}:commented`)];
+    assert.deepEqual([...new Set(all)].sort(), expected.sort());
+    const newest = [...issues.map((issue) => issue.updatedAt), ...comments.map((comment) => comment.createdAt)].sort().at(-1);
+    assert.equal(answers.at(-1)!.cursor, newest);
+  } finally {
+    await standIn.close();
+  }
 });
 
-test("paging reads at most five pages of issues and five of comments", async () => {
-  // The server answers in order, so the sixth page of each list, which poll must not read, comes last.
-  const pages: Exchange[] = [];
-  for (let n = 1; n <= 5; n++) pages.push(issuesPage([labeledIssue(n, `2026-12-1${n}T00:00:00.000Z`)], `issues-${n}`));
-  for (let n = 1; n <= 5; n++) pages.push(commentsPage([], `comments-${n}`));
-  pages.push(issuesPage([labeledIssue(6, "2026-12-16T00:00:00.000Z")], "issues-6"), commentsPage([], "comments-6"));
-  const { answer, replay } = await poll(pages, "2026-12-01T00:00:00.000Z");
-  const queries = replay.requests.map((request) => (request.body as { query: string }).query);
-  assert.equal(queries.filter((query) => /issues\(/.test(query)).length, 5);
-  assert.equal(queries.filter((query) => /comments\(/.test(query)).length, 5);
-  assert.equal(answer.deliveries.length, 5);
-  assert.equal(answer.cursor, "2026-12-15T00:00:00.000Z");
+test("a poll reads an issue's history past its first page, so many changes to one issue all come", async () => {
+  const cursor = "2026-12-13T10:00:00.000Z";
+  const issue = makeIssue(1, "2026-12-01T09:00:00.000Z");
+  for (let n = 1; n <= 60; n++) label(issue, `entry-${String(n).padStart(3, "0")}`, at(cursor, n));
+  const standIn = await startStandIn([issue], []);
+  try {
+    const answer = await connector.poll!({ settings: { team: "ENG", api: standIn.api }, cursor, secrets: SECRETS });
+    assert.deepEqual(answer.deliveries.map((delivery) => delivery.id), issue.history.map((entry) => `${entry.id}:labeled:label-sous`));
+  } finally {
+    await standIn.close();
+  }
 });
 
 test("a poll from the cursor of the poll before it gives only the later events", async () => {

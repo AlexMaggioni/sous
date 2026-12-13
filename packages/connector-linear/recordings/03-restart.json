@@ -22,6 +22,33 @@
             "issues": {
               "nodes": [
                 {
+                  "updatedAt": "2026-12-12T08:00:00.000Z"
+                }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                {
+                  "createdAt": "2026-12-12T08:05:00.000Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
                   "botActor": null,
                   "id": "e12c0de0-0000-4000-8000-000000000012",
                   "identifier": "ENG-12",
@@ -54,11 +81,15 @@
                         },
                         "botActor": null,
                         "addedLabels": null,
+                        "addedLabelIds": null,
                         "removedLabels": [
                           {
                             "id": "1abe1500-0000-4000-8000-000000000001",
                             "name": "sous"
                           }
+                        ],
+                        "removedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
                         ],
                         "fromState": null,
                         "toState": null,
@@ -77,7 +108,9 @@
                         },
                         "botActor": null,
                         "addedLabels": null,
+                        "addedLabelIds": null,
                         "removedLabels": null,
+                        "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
                         "toAssignee": null,
@@ -95,7 +128,9 @@
                         },
                         "botActor": null,
                         "addedLabels": null,
+                        "addedLabelIds": null,
                         "removedLabels": null,
+                        "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
                         "toAssignee": {
@@ -121,7 +156,11 @@
                             "name": "sous"
                           }
                         ],
+                        "addedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
+                        ],
                         "removedLabels": null,
+                        "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
                         "toAssignee": null,
@@ -129,13 +168,19 @@
                         "toTitle": null,
                         "updatedDescription": null
                       }
-                    ]
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a12a-0000-4000-8000-000000000001"
+                    }
                   }
                 }
               ],
               "pageInfo": {
+                "hasPreviousPage": false,
                 "hasNextPage": false,
-                "endCursor": null
+                "endCursor": "e12c0de0-0000-4000-8000-000000000012"
               }
             }
           }
@@ -180,8 +225,9 @@
                 }
               ],
               "pageInfo": {
+                "hasPreviousPage": false,
                 "hasNextPage": false,
-                "endCursor": null
+                "endCursor": "c0111e00-0000-4000-8000-000000000003"
               }
             }
           }

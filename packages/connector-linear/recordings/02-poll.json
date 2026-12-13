@@ -20,198 +20,16 @@
             "issues": {
               "nodes": [
                 {
-                  "botActor": null,
-                  "id": "e12c0de0-0000-4000-8000-000000000012",
-                  "identifier": "ENG-12",
-                  "title": "Add dark mode",
-                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
-                  "description": "The settings page needs a dark theme.",
-                  "createdAt": "2026-12-11T10:00:00.000Z",
-                  "updatedAt": "2026-12-11T15:00:00.000Z",
-                  "state": {
-                    "name": "Todo",
-                    "type": "unstarted"
-                  },
-                  "labels": {
-                    "nodes": [
-                      {
-                        "id": "1abe1500-0000-4000-8000-000000000001",
-                        "name": "sous"
-                      }
-                    ]
-                  },
-                  "creator": {
-                    "id": "ada0c0de-0000-4000-8000-000000000002",
-                    "name": "Ada Lovelace",
-                    "app": false
-                  },
-                  "history": {
-                    "nodes": [
-                      {
-                        "id": "4157a12c-0000-4000-8000-000000000003",
-                        "createdAt": "2026-12-11T15:00:00.000Z",
-                        "actor": {
-                          "id": "ada0c0de-0000-4000-8000-000000000002",
-                          "name": "Ada Lovelace",
-                          "app": false
-                        },
-                        "botActor": null,
-                        "addedLabels": null,
-                        "removedLabels": null,
-                        "fromState": null,
-                        "toState": null,
-                        "toAssignee": null,
-                        "fromTitle": "Dark mode",
-                        "toTitle": "Add dark mode",
-                        "updatedDescription": null
-                      },
-                      {
-                        "id": "4157a12b-0000-4000-8000-000000000002",
-                        "createdAt": "2026-12-11T12:00:00.000Z",
-                        "actor": {
-                          "id": "ada0c0de-0000-4000-8000-000000000002",
-                          "name": "Ada Lovelace",
-                          "app": false
-                        },
-                        "botActor": null,
-                        "addedLabels": null,
-                        "removedLabels": null,
-                        "fromState": null,
-                        "toState": null,
-                        "toAssignee": {
-                          "id": "9ace0c0d-0000-4000-8000-000000000003",
-                          "name": "Grace Hopper"
-                        },
-                        "fromTitle": null,
-                        "toTitle": null,
-                        "updatedDescription": null
-                      },
-                      {
-                        "id": "4157a12a-0000-4000-8000-000000000001",
-                        "createdAt": "2026-12-11T11:00:00.000Z",
-                        "actor": {
-                          "id": "ada0c0de-0000-4000-8000-000000000002",
-                          "name": "Ada Lovelace",
-                          "app": false
-                        },
-                        "botActor": null,
-                        "addedLabels": [
-                          {
-                            "id": "1abe1500-0000-4000-8000-000000000001",
-                            "name": "sous"
-                          }
-                        ],
-                        "removedLabels": null,
-                        "fromState": null,
-                        "toState": null,
-                        "toAssignee": null,
-                        "fromTitle": null,
-                        "toTitle": null,
-                        "updatedDescription": null
-                      }
-                    ]
-                  }
-                },
-                {
-                  "botActor": null,
-                  "id": "e09c0de0-0000-4000-8000-000000000009",
-                  "identifier": "ENG-9",
-                  "title": "Crash on empty export",
-                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
-                  "description": "Exporting an empty list crashes the app.",
-                  "createdAt": "2026-11-20T16:00:00.000Z",
-                  "updatedAt": "2026-12-11T09:30:00.000Z",
-                  "state": {
-                    "name": "Done",
-                    "type": "completed"
-                  },
-                  "labels": {
-                    "nodes": []
-                  },
-                  "creator": {
-                    "id": "ada0c0de-0000-4000-8000-000000000002",
-                    "name": "Ada Lovelace",
-                    "app": false
-                  },
-                  "history": {
-                    "nodes": [
-                      {
-                        "id": "4157a09b-0000-4000-8000-000000000007",
-                        "createdAt": "2026-12-11T09:30:00.000Z",
-                        "actor": {
-                          "id": "5005c0de-0000-4000-8000-000000000001",
-                          "name": "sous",
-                          "app": false
-                        },
-                        "botActor": null,
-                        "addedLabels": null,
-                        "removedLabels": null,
-                        "fromState": {
-                          "name": "In Progress",
-                          "type": "started"
-                        },
-                        "toState": {
-                          "name": "Done",
-                          "type": "completed"
-                        },
-                        "toAssignee": null,
-                        "fromTitle": null,
-                        "toTitle": null,
-                        "updatedDescription": null
-                      },
-                      {
-                        "id": "4157a09a-0000-4000-8000-000000000006",
-                        "createdAt": "2026-12-10T13:00:00.000Z",
-                        "actor": null,
-                        "botActor": {
-                          "name": "GitHub",
-                          "type": "integration"
-                        },
-                        "addedLabels": null,
-                        "removedLabels": [
-                          {
-                            "id": "1abe1b09-0000-4000-8000-000000000002",
-                            "name": "bug"
-                          }
-                        ],
-                        "fromState": null,
-                        "toState": null,
-                        "toAssignee": null,
-                        "fromTitle": null,
-                        "toTitle": null,
-                        "updatedDescription": null
-                      },
-                      {
-                        "id": "4157a090-0000-4000-8000-000000000005",
-                        "createdAt": "2026-12-01T08:00:00.000Z",
-                        "actor": {
-                          "id": "ada0c0de-0000-4000-8000-000000000002",
-                          "name": "Ada Lovelace",
-                          "app": false
-                        },
-                        "botActor": null,
-                        "addedLabels": [
-                          {
-                            "id": "1abe1b09-0000-4000-8000-000000000002",
-                            "name": "bug"
-                          }
-                        ],
-                        "removedLabels": null,
-                        "fromState": null,
-                        "toState": null,
-                        "toAssignee": null,
-                        "fromTitle": null,
-                        "toTitle": null,
-                        "updatedDescription": null
-                      }
-                    ]
-                  }
+                  "updatedAt": "2026-12-11T15:00:00.000Z"
                 }
-              ],
-              "pageInfo": {
-                "hasNextPage": true,
-                "endCursor": "eyJpZCI6ImUwOWMwZGUwIn0"
-              }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                {
+                  "createdAt": "2026-12-11T14:00:00.000Z"
+                }
+              ]
             }
           }
         }
@@ -261,7 +79,9 @@
                         },
                         "botActor": null,
                         "addedLabels": null,
+                        "addedLabelIds": null,
                         "removedLabels": null,
+                        "removedLabelIds": null,
                         "fromState": {
                           "name": "Done",
                           "type": "completed"
@@ -275,13 +95,235 @@
                         "toTitle": null,
                         "updatedDescription": null
                       }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a04a-0000-4000-8000-000000000008"
+                    }
+                  }
+                },
+                {
+                  "botActor": null,
+                  "id": "e09c0de0-0000-4000-8000-000000000009",
+                  "identifier": "ENG-9",
+                  "title": "Crash on empty export",
+                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
+                  "description": "Exporting an empty list crashes the app.",
+                  "createdAt": "2026-11-20T16:00:00.000Z",
+                  "updatedAt": "2026-12-11T09:30:00.000Z",
+                  "state": {
+                    "name": "Done",
+                    "type": "completed"
+                  },
+                  "labels": {
+                    "nodes": []
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a09b-0000-4000-8000-000000000007",
+                        "createdAt": "2026-12-11T09:30:00.000Z",
+                        "actor": {
+                          "id": "5005c0de-0000-4000-8000-000000000001",
+                          "name": "sous",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "addedLabelIds": null,
+                        "removedLabels": null,
+                        "removedLabelIds": null,
+                        "fromState": {
+                          "name": "In Progress",
+                          "type": "started"
+                        },
+                        "toState": {
+                          "name": "Done",
+                          "type": "completed"
+                        },
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a09a-0000-4000-8000-000000000006",
+                        "createdAt": "2026-12-10T13:00:00.000Z",
+                        "actor": null,
+                        "botActor": {
+                          "name": "GitHub",
+                          "type": "integration"
+                        },
+                        "addedLabels": null,
+                        "addedLabelIds": null,
+                        "removedLabels": [
+                          {
+                            "id": "1abe1b09-0000-4000-8000-000000000002",
+                            "name": "bug"
+                          }
+                        ],
+                        "removedLabelIds": [
+                          "1abe1b09-0000-4000-8000-000000000002"
+                        ],
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a090-0000-4000-8000-000000000005",
+                        "createdAt": "2026-12-01T08:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": [
+                          {
+                            "id": "1abe1b09-0000-4000-8000-000000000002",
+                            "name": "bug"
+                          }
+                        ],
+                        "addedLabelIds": [
+                          "1abe1b09-0000-4000-8000-000000000002"
+                        ],
+                        "removedLabels": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a090-0000-4000-8000-000000000005"
+                    }
+                  }
+                },
+                {
+                  "botActor": null,
+                  "id": "e12c0de0-0000-4000-8000-000000000012",
+                  "identifier": "ENG-12",
+                  "title": "Add dark mode",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                  "description": "The settings page needs a dark theme.",
+                  "createdAt": "2026-12-11T10:00:00.000Z",
+                  "updatedAt": "2026-12-11T15:00:00.000Z",
+                  "state": {
+                    "name": "Todo",
+                    "type": "unstarted"
+                  },
+                  "labels": {
+                    "nodes": [
+                      {
+                        "id": "1abe1500-0000-4000-8000-000000000001",
+                        "name": "sous"
+                      }
                     ]
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a12c-0000-4000-8000-000000000003",
+                        "createdAt": "2026-12-11T15:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "addedLabelIds": null,
+                        "removedLabels": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": "Dark mode",
+                        "toTitle": "Add dark mode",
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12b-0000-4000-8000-000000000002",
+                        "createdAt": "2026-12-11T12:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "addedLabelIds": null,
+                        "removedLabels": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": {
+                          "id": "9ace0c0d-0000-4000-8000-000000000003",
+                          "name": "Grace Hopper"
+                        },
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12a-0000-4000-8000-000000000001",
+                        "createdAt": "2026-12-11T11:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": [
+                          {
+                            "id": "1abe1500-0000-4000-8000-000000000001",
+                            "name": "sous"
+                          }
+                        ],
+                        "addedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
+                        ],
+                        "removedLabels": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a12a-0000-4000-8000-000000000001"
+                    }
                   }
                 }
               ],
               "pageInfo": {
+                "hasPreviousPage": false,
                 "hasNextPage": false,
-                "endCursor": null
+                "endCursor": "e12c0de0-0000-4000-8000-000000000012"
               }
             }
           }
@@ -299,6 +341,31 @@
           "data": {
             "comments": {
               "nodes": [
+                {
+                  "id": "c0111e00-0000-4000-8000-000000000002",
+                  "body": "The run finished.\n\nReported by sous.",
+                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export#comment-c0111e00",
+                  "createdAt": "2026-12-11T09:45:00.000Z",
+                  "user": {
+                    "id": "5005c0de-0000-4000-8000-000000000001",
+                    "name": "sous",
+                    "app": false
+                  },
+                  "botActor": null,
+                  "issue": {
+                    "id": "e09c0de0-0000-4000-8000-000000000009",
+                    "identifier": "ENG-9",
+                    "title": "Crash on empty export",
+                    "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
+                    "state": {
+                      "name": "Done",
+                      "type": "completed"
+                    },
+                    "labels": {
+                      "nodes": []
+                    }
+                  }
+                },
                 {
                   "id": "c0111e00-0000-4000-8000-000000000001",
                   "body": "I can take this.",
@@ -328,36 +395,12 @@
                       ]
                     }
                   }
-                },
-                {
-                  "id": "c0111e00-0000-4000-8000-000000000002",
-                  "body": "The run finished.\n\nReported by sous.",
-                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export#comment-c0111e00",
-                  "createdAt": "2026-12-11T09:45:00.000Z",
-                  "user": {
-                    "id": "5005c0de-0000-4000-8000-000000000001",
-                    "name": "sous",
-                    "app": false
-                  },
-                  "botActor": null,
-                  "issue": {
-                    "id": "e09c0de0-0000-4000-8000-000000000009",
-                    "identifier": "ENG-9",
-                    "title": "Crash on empty export",
-                    "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
-                    "state": {
-                      "name": "Done",
-                      "type": "completed"
-                    },
-                    "labels": {
-                      "nodes": []
-                    }
-                  }
                 }
               ],
               "pageInfo": {
+                "hasPreviousPage": false,
                 "hasNextPage": false,
-                "endCursor": null
+                "endCursor": "c0111e00-0000-4000-8000-000000000001"
               }
             }
           }
