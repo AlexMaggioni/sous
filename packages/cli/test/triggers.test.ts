@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import type { TriggerLogView, TriggerRow, TriggerTest } from "@sous-run/sdk";
+import { COMMANDS, commandOf } from "../src/main.js";
 import { git, world, type World } from "./helpers/world.js";
 
 const TRIGGERS = `triggers:
@@ -135,8 +136,8 @@ test("trigger test shows what a saved delivery or a delivery from --file would d
   const asked = await w.client().triggers.test({ project: w.projectDir, name: "deploy-hook", delivery: "d-2" });
   assert.deepEqual(JSON.parse(await ok(w, "trigger", "test", "deploy-hook", "--delivery", "d-2", "--json")) as TriggerTest, asked);
 
-  // --file sends the delivery whole, with fields the shape does not name.
-  const staging = deploy("s-1", "api", { raw: { environment: "staging", service: "api", owner: { name: "Ada" } }, note: "kept" });
+  // --file sends the delivery whole, with every field it has.
+  const staging = deploy("s-1", "api", { raw: { environment: "staging", service: "api", owner: { name: "Ada" } }, body: "Deploy api to staging.", link: "https://example.com/deploys/1" });
   writeFileSync(join(w.dir, "staging.json"), JSON.stringify(staging));
   const file = join(w.dir, "staging.json");
   assert.equal(
@@ -228,6 +229,7 @@ test("sous connector check exits 2 and says the kit is not built yet, and the he
     const ran = await w.sous(...args);
     assert.deepEqual([ran.code, ran.out, ran.err], [2, "", "sous: The conformance kit of sous connector check is not built yet.\n"], args.join(" "));
   }
+  assert.ok(commandOf("connector") !== undefined && !COMMANDS.includes("connector"), "connector is a command the list of commands leaves out");
   const help = await ok(w, "help");
   assert.ok(!help.includes("connector"), help);
   for (const line of ["sous trigger list [--json]", "sous trigger on <name> | --all", "sous trigger off <name> | --all", "sous trigger test <name>", "sous trigger fire <name>", "sous trigger log [<name>]"]) {
