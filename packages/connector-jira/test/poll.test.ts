@@ -189,6 +189,22 @@ test(`one poll reads at most ${PAGE_CAP} pages`, async () => {
   });
 });
 
+test("a poll the page cap stops says so on stderr", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  endlessJira(PAGE_CAP + 2);
+  await jira.poll({ settings: settingsOf("02-events.json"), cursor: OLD, secrets: SECRETS });
+  assert.equal(error.mock.callCount(), 1);
+  assert.match(String(error.mock.calls[0].arguments[0]), new RegExp(`${PAGE_CAP} pages`));
+});
+
+test("a poll whose last page is within the cap writes nothing to stderr", async (t) => {
+  const error = t.mock.method(console, "error", () => {});
+  endlessJira(PAGE_CAP);
+  const answer = await jira.poll({ settings: settingsOf("02-events.json"), cursor: OLD, secrets: SECRETS });
+  assert.equal(answer.deliveries.length, PAGE_CAP);
+  assert.equal(error.mock.callCount(), 0);
+});
+
 test("a jql setting takes the place of the project", async () => {
   const fake = endlessJira(1);
   const settings = { site: "https://acme.atlassian.net", api: "http://jira.test", jql: 'project = ENG AND labels = "sous"' };

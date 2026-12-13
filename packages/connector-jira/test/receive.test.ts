@@ -174,3 +174,22 @@ test("a webhook comment that carries the report's mark is from a bot", async () 
   const [commented] = accepted(await receive(body, { secret: SECRET }));
   assert.deepEqual(commented.actor, { name: "Sam Diaz", bot: true });
 });
+
+test("a webhook whose issue has no status takes the state from its changelog, and a status change that sets the resolution is closed", async () => {
+  const withoutStatus = (items: unknown[]) => {
+    const body = updated(items, DONE);
+    const { status: _status, ...fields } = body.issue.fields;
+    return { ...body, issue: { ...body.issue, fields } };
+  };
+  const closing = [item("resolution", null, null, "10000", "Done"), item("status", "1", "To Do", "10001", "Done"), item("labels", null, "", null, "shipped")];
+  const closed = accepted(await receive(withoutStatus(closing), { secret: SECRET }));
+  assert.deepEqual(
+    closed.map(({ id, kind, fields }) => ({ id, kind, fields })),
+    [
+      { id: "history:10032:status", kind: "closed", fields: { state: "Done" } },
+      { id: "history:10032:labeled:shipped", kind: "labeled", fields: { label: "shipped", state: "Done" } },
+    ],
+  );
+  const reopened = accepted(await receive(withoutStatus([item("status", "10001", "Done", "3", "In Progress"), item("resolution", "10000", "Done", null, null)]), { secret: SECRET }));
+  assert.deepEqual(reopened.map(({ kind, fields }) => ({ kind, fields })), [{ kind: "reopened", fields: { state: "In Progress" } }]);
+});

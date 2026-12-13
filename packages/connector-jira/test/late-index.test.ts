@@ -17,8 +17,8 @@ const NEWEST = Date.UTC(2026, 11, 12, 10, 0, 5);
 /** Jira's form of a time, such as 2026-12-12T10:00:05.000+0000. */
 const jiraTime = (ms: number) => new Date(ms).toISOString().replace("Z", "+0000");
 
-/** An issue whose one change, at a time, adds a label. */
-function labeled(number: number, at: number, label: string) {
+/** An issue whose one change, at a time, adds a label. The change's id is 20000 and the issue's number, or the one given. */
+function labeled(number: number, at: number, label: string, change = 20000 + number) {
   return {
     id: String(10000 + number),
     key: `ENG-${number}`,
@@ -34,7 +34,7 @@ function labeled(number: number, at: number, label: string) {
     changelog: {
       histories: [
         {
-          id: String(20000 + number),
+          id: String(change),
           author: ANA,
           created: jiraTime(at),
           items: [{ field: "labels", fieldtype: "jira", fieldId: "labels", from: null, fromString: "", to: null, toString: label }],
@@ -103,4 +103,27 @@ test("the first poll after the baseline gives no change the baseline already saw
   const baseline = await poll(null);
   const first = await poll(baseline.cursor);
   assert.deepEqual(first.ids, []);
+});
+
+test("the cursor keeps an event it gave while its issue is out of the search, so it is not given again", async () => {
+  const index = [labeled(0, Date.UTC(2026, 11, 1), "old")];
+  jiraWith(index);
+  const baseline = await poll(null);
+  const first = labeled(1, NEWEST, "sous");
+  index.push(first);
+  const gave = await poll(baseline.cursor);
+  assert.deepEqual(gave.ids, ["history:20001:labeled:sous"]);
+
+  // ENG-1 leaves the search a while, as when the setting's JQL stops matching it, and ENG-3 changes.
+  index.splice(index.indexOf(first), 1);
+  index.push(labeled(3, NEWEST + 40_000, "other"));
+  const second = await poll(gave.cursor);
+  assert.deepEqual(second.ids, ["history:20003:labeled:other"]);
+
+  // ENG-1 comes back with a later change, and its change of the first poll is still in its changelog.
+  const back = labeled(1, NEWEST + 60_000, "again", 20011);
+  back.changelog.histories.push(...first.changelog.histories);
+  index.push(back);
+  const third = await poll(second.cursor);
+  assert.deepEqual(third.ids, ["history:20011:labeled:again"]);
 });
