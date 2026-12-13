@@ -32,7 +32,8 @@ test("a trigger's describe of an npm connector waits only in its own lane, not b
     release();
     await held;
     await until("a's two reports once its lane is free", () => sent(files).filter((one) => one.run === runA).length === 2);
-    assert.ok(count(folder, "describe") <= 2, `describe was asked ${count(folder, "describe")} times`);
+    // a's run waited in its lane while b's asked, so it reads b's kept answer and asks nothing.
+    assert.equal(count(folder, "describe"), 1, "describe is asked once for both triggers");
     assert.deepEqual(await errors(s), []);
   } finally {
     release();
