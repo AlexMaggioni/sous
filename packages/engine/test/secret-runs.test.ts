@@ -14,19 +14,31 @@ import { test } from "node:test";
 import { SousError } from "@sous-run/sdk";
 import { startRun } from "../src/runs.js";
 import { write } from "./helpers/files.js";
-import { plan, script } from "./helpers/plan.js";
+import { seatOf } from "../src/machine.js";
+import { readState } from "../src/store.js";
+import { agent, plan, script } from "./helpers/plan.js";
 import { probeServer } from "./helpers/probe.js";
 import { server } from "./helpers/server.js";
 import { handoff, world, type World } from "./helpers/world.js";
 
 /** The distinctive value of each named secret, which no file sous writes may hold. */
 const VALUES = {
-  SOUS_T_USER: "sv-user-3b91e07c",
-  SOUS_T_PROJECT: "sv-project-5a2d81f4",
-  SOUS_T_FLOW: "sv-flow-c6e4093a",
-  SOUS_T_AGENT: "sv-agent-7f15b2d8",
-  SOUS_T_STEP: "sv-step-0e9c4a61",
+  SECRET_T_USER: "sv-user-3b91e07c",
+  SECRET_T_PROJECT: "sv-project-5a2d81f4",
+  SECRET_T_FLOW: "sv-flow-c6e4093a",
+  SECRET_T_AGENT: "sv-agent-7f15b2d8",
+  SECRET_T_STEP: "sv-step-0e9c4a61",
 };
+
+/** True while the process `pid` runs. */
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Every file under `dir`, as absolute paths. */
 function filesUnder(dir: string): string[] {
@@ -71,59 +83,63 @@ test("each layer's secrets reach the step as variables and as ${NAME} in MCP hea
   w.rules([{ match: "Call the probe\\.$", calls: [{ tool: "whoami", server: "probe", args: {} }, handoff("Called.")], run: `env > '${agentEnv}'` }]);
 
   writeFileSync(w.home.secrets, `${Object.entries(VALUES).map(([name, value]) => `${name}=${value}`).join("\n")}\n`);
-  userDefaults(w, { secrets: ["SOUS_T_USER"] });
+  userDefaults(w, { secrets: ["SECRET_T_USER"] });
   write(w.projectDir, {
-    ".sous/config.json": JSON.stringify({ defaults: { secrets: ["SOUS_T_PROJECT"] } }),
-    ".sous/secrets.env": "SOUS_T_PROJFILE=from-the-project-file\n",
-    ".sous/agents/x.md": `---\n${JSON.stringify({ secrets: ["SOUS_T_AGENT"] })}\n---\nYou are x.\n`,
+    ".sous/config.json": JSON.stringify({ defaults: { secrets: ["SECRET_T_PROJECT"] } }),
+    ".sous/secrets.env": "SECRET_T_PROJFILE=from-the-project-file\n",
+    ".sous/agents/x.md": `---\n${JSON.stringify({ secrets: ["SECRET_T_AGENT"] })}\n---\nYou are x.\n`,
   });
-  const names = ["SOUS_T_USER", "SOUS_T_PROJECT", "SOUS_T_FLOW", "SOUS_T_AGENT", "SOUS_T_STEP", "SOUS_T_PROJFILE"];
+  const names = ["SECRET_T_USER", "SECRET_T_PROJECT", "SECRET_T_FLOW", "SECRET_T_AGENT", "SECRET_T_STEP", "SECRET_T_PROJFILE"];
   const printed = names.map((name) => `${name}=\${${name}-unset}`).join(" ");
   const workflow = {
-    defaults: { secrets: ["SOUS_T_FLOW"] },
+    defaults: { secrets: ["SECRET_T_FLOW"] },
     steps: [
-      { id: "s", run: `printf '%s\\n' ${printed} > '${scriptSaw}'`, secrets: ["SOUS_T_STEP"] },
-      { id: "a", prompt: "Call the probe.", agent: "x", mcp_servers: { probe: { url, headers: { "X-Secret": "${SOUS_T_FLOW}" } } } },
+      { id: "s", run: `printf '%s\\n' ${printed} > '${scriptSaw}'`, secrets: ["SECRET_T_STEP"] },
+      { id: "a", prompt: "Call the probe.", agent: "x", mcp_servers: { probe: { url, headers: { "X-Secret": "${SECRET_T_FLOW}" } } } },
     ],
   };
   write(w.projectDir, { ".sous/workflows/w.yaml": JSON.stringify(workflow, null, 2) });
   const envFile = join(w.dir, "run.env");
-  writeFileSync(envFile, "SOUS_T_FLOW=from-the-env-file\n");
-  personVariable(t, "SOUS_T_FLOW", "from-the-person");
+  writeFileSync(envFile, "SECRET_T_FLOW=from-the-env-file\n");
+  personVariable(t, "SECRET_T_FLOW", "from-the-person");
 
   const { client } = await server(t, w);
   const { id } = await client.runs.start({ project: w.projectDir, workflow: "w", place: "folder", envFile });
   assert.equal(await w.settled(id), "done");
+  // The worker writes its last files and closes its kept programs after the status changes, so the search waits until it is gone.
+  const worker = w.record(id).pid;
+  assert.ok(worker !== undefined, "the record names its worker");
+  await w.until("the worker to exit", () => !alive(worker));
 
   // The script step got its own, the workflow's, the project's and the person's, and not the agent file's.
   assert.deepEqual(parsedEnv(readFileSync(scriptSaw, "utf8")), {
-    SOUS_T_USER: VALUES.SOUS_T_USER,
-    SOUS_T_PROJECT: VALUES.SOUS_T_PROJECT,
-    SOUS_T_FLOW: VALUES.SOUS_T_FLOW,
-    SOUS_T_AGENT: "unset",
-    SOUS_T_STEP: VALUES.SOUS_T_STEP,
-    SOUS_T_PROJFILE: "from-the-project-file",
+    SECRET_T_USER: VALUES.SECRET_T_USER,
+    SECRET_T_PROJECT: VALUES.SECRET_T_PROJECT,
+    SECRET_T_FLOW: VALUES.SECRET_T_FLOW,
+    SECRET_T_AGENT: "unset",
+    SECRET_T_STEP: VALUES.SECRET_T_STEP,
+    SECRET_T_PROJFILE: "from-the-project-file",
   });
   // The session got its agent file's and the defaults', not the script step's own, and the project's file stays the scripts' alone.
   const env = parsedEnv(readFileSync(agentEnv, "utf8"));
   assert.deepEqual(
     names.map((name) => [name, env[name]]),
     [
-      ["SOUS_T_USER", VALUES.SOUS_T_USER],
-      ["SOUS_T_PROJECT", VALUES.SOUS_T_PROJECT],
-      ["SOUS_T_FLOW", VALUES.SOUS_T_FLOW],
-      ["SOUS_T_AGENT", VALUES.SOUS_T_AGENT],
-      ["SOUS_T_STEP", undefined],
-      ["SOUS_T_PROJFILE", undefined],
+      ["SECRET_T_USER", VALUES.SECRET_T_USER],
+      ["SECRET_T_PROJECT", VALUES.SECRET_T_PROJECT],
+      ["SECRET_T_FLOW", VALUES.SECRET_T_FLOW],
+      ["SECRET_T_AGENT", VALUES.SECRET_T_AGENT],
+      ["SECRET_T_STEP", undefined],
+      ["SECRET_T_PROJFILE", undefined],
     ],
   );
-  // ${SOUS_T_FLOW} read the secret over the person's variable and the env file.
-  assert.deepEqual(seen, [{ "x-secret": VALUES.SOUS_T_FLOW }]);
+  // ${SECRET_T_FLOW} read the secret over the person's variable and the env file.
+  assert.deepEqual(seen, [{ "x-secret": VALUES.SECRET_T_FLOW }]);
 
   // The plan keeps the names.
   const steps = w.record(id).plan.steps;
-  assert.deepEqual(steps[0]!.kind === "script" ? steps[0]!.secrets : undefined, ["SOUS_T_STEP", "SOUS_T_FLOW", "SOUS_T_PROJECT", "SOUS_T_USER"]);
-  assert.deepEqual(steps[1]!.kind === "agent" ? steps[1]!.settings.secrets : undefined, ["SOUS_T_AGENT", "SOUS_T_FLOW", "SOUS_T_PROJECT", "SOUS_T_USER"]);
+  assert.deepEqual(steps[0]!.kind === "script" ? steps[0]!.secrets : undefined, ["SECRET_T_STEP", "SECRET_T_FLOW", "SECRET_T_PROJECT", "SECRET_T_USER"]);
+  assert.deepEqual(steps[1]!.kind === "agent" ? steps[1]!.settings.secrets : undefined, ["SECRET_T_AGENT", "SECRET_T_FLOW", "SECRET_T_PROJECT", "SECRET_T_USER"]);
 
   // No file sous wrote holds a value: every file of the home but secrets.env itself, and every file of the project folder.
   const run = w.run(id);
@@ -142,7 +158,7 @@ test("each layer's secrets reach the step as variables and as ${NAME} in MCP hea
 
 test("a start that names a secret the file lacks is refused with a 400 naming it and its place, and makes no run", async (t) => {
   const w = world(t);
-  writeFileSync(w.home.secrets, `HERE=${VALUES.SOUS_T_STEP}\n`);
+  writeFileSync(w.home.secrets, `HERE=${VALUES.SECRET_T_STEP}\n`);
   write(w.projectDir, { ".sous/workflows/w.yaml": "defaults: { secrets: [HERE, GONE] }\nsteps:\n  - { id: a, prompt: Do a. }\n" });
   const { client } = await server(t, w);
   await assert.rejects(client.runs.start({ project: w.projectDir, workflow: "w" }), (thrown: unknown) => {
@@ -156,13 +172,13 @@ test("a start that names a secret the file lacks is refused with a 400 naming it
 
 test("a secret gone from the file when a script starts fails the run with a sentence that names it, and no value", async (t) => {
   const w = world(t);
-  writeFileSync(w.home.secrets, `KEPT=${VALUES.SOUS_T_USER}\n`);
+  writeFileSync(w.home.secrets, `KEPT=${VALUES.SECRET_T_USER}\n`);
   const step = { ...script("s", { run: "true" }), secrets: ["KEPT", "GONE"] };
   const { id } = startRun(w.home, plan("p", [step]), { project: w.projectDir, place: "folder" });
   assert.equal(await w.settled(id), "failed");
   const reason = w.record(id).reason ?? "";
   assert.match(reason, /GONE/);
-  assert.ok(!reason.includes(VALUES.SOUS_T_USER));
+  assert.ok(!reason.includes(VALUES.SECRET_T_USER));
 });
 
 test("sous doctor warns when others than the person can read secrets.env, and does not fail for it", async (t) => {
@@ -170,7 +186,7 @@ test("sous doctor warns when others than the person can read secrets.env, and do
   const { client } = await server(t, w);
   const secretsCheck = async () => (await client.doctor()).checks.find((check) => check.name === "Secrets");
   assert.equal(await secretsCheck(), undefined, "no file, no check");
-  writeFileSync(w.home.secrets, `HERE=${VALUES.SOUS_T_USER}\n`);
+  writeFileSync(w.home.secrets, `HERE=${VALUES.SECRET_T_USER}\n`);
   chmodSync(w.home.secrets, 0o600);
   assert.deepEqual(await secretsCheck(), { name: "Secrets", state: "ok", text: "ok" });
   chmodSync(w.home.secrets, 0o644);
@@ -180,5 +196,40 @@ test("sous doctor warns when others than the person can read secrets.env, and do
     warned.checks.find((check) => check.name === "Secrets"),
     { name: "Secrets", state: "ok", text: `ok, but others than you can read ${w.home.secrets}. Run chmod 600 ${w.home.secrets}.` },
   );
-  assert.ok(!JSON.stringify(warned).includes(VALUES.SOUS_T_USER));
+  assert.ok(!JSON.stringify(warned).includes(VALUES.SECRET_T_USER));
+});
+
+test("a secret gone from the file when a turn starts fails the run with a sentence that names it, and leaves no turn running", async (t) => {
+  const w = world(t);
+  w.rules([{ calls: [handoff("Done.")] }]);
+  writeFileSync(w.home.secrets, `KEPT=${VALUES.SECRET_T_USER}\n`);
+  const step = agent("a", "Do a.", { settings: { secrets: ["KEPT", "GONE"] } });
+  const { id } = startRun(w.home, plan("p", [step]), { project: w.projectDir, place: "folder" });
+  assert.equal(await w.settled(id), "failed");
+  const reason = w.record(id).reason ?? "";
+  assert.match(reason, /The secret GONE is not in /);
+  assert.ok(!reason.includes(VALUES.SECRET_T_USER));
+  const seat = seatOf(readState(w.run(id)), "a.1");
+  assert.equal(seat?.running, undefined, "no turn is left running");
+  assert.equal(seat?.turn, 0, "no turn started");
+});
+
+test("sous's own variables win over a secret of the same name, in a script and in a session", async (t) => {
+  const w = world(t);
+  const scriptSaw = join(w.dir, "script-saw.txt");
+  const agentSaw = join(w.dir, "agent-saw.txt");
+  w.rules([{ calls: [handoff("Done.")], run: `printf '%s|%s' "$SOUS_RUN_ID" "$SOUS_ENTRY" > '${agentSaw}'` }]);
+  writeFileSync(w.home.secrets, "SOUS_RUN_ID=from-the-secret\nSOUS_ENTRY=from-the-secret\nSOUS_OUT=from-the-secret\n");
+  const names = ["SOUS_RUN_ID", "SOUS_ENTRY", "SOUS_OUT"];
+  // A plan built by hand, since a workflow that lists such a name is refused when it is read.
+  const steps = [
+    { ...script("s", { run: `printf '%s|%s|%s' "$SOUS_RUN_ID" "$SOUS_ENTRY" "$SOUS_OUT" > '${scriptSaw}'` }, { exits: [{ name: "next", to: "a" }] }), secrets: names },
+    agent("a", "Do a.", { settings: { secrets: names } }),
+  ];
+  const { id } = startRun(w.home, plan("p", steps), { project: w.projectDir, place: "folder" });
+  assert.equal(await w.settled(id), "done");
+  const [runId, entry, out] = readFileSync(scriptSaw, "utf8").split("|");
+  assert.deepEqual([runId, entry], [id, "s.1"]);
+  assert.ok(out!.endsWith(join(".sous", "out", id, "s.1")), `SOUS_OUT is the entry's output folder, not ${out}`);
+  assert.equal(readFileSync(agentSaw, "utf8"), `${id}|a.1`);
 });

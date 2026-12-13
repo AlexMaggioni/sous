@@ -180,3 +180,18 @@ test("a run with no results shows none", async () => {
   const plain = await headOf("r-8c1d");
   expect(plain.querySelector(".meta")).not.toHaveTextContent("Results");
 });
+
+test("a result that is not a web address shows as text, never as a link, whatever its scheme", async () => {
+  const values = ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd", "https://two words.example"];
+  const resulted: RunView = {
+    ...runViews["r-8c1d"]!,
+    id: "r-r3s2",
+    title: "Open the pull request",
+    results: values.map((value, n) => ({ name: `r${n}`, value })),
+  };
+  const head = await headOf("r-r3s2", { ...runViews, "r-r3s2": resulted });
+  const results = within(head.querySelector<HTMLElement>(".meta")!).getByText("Results", { exact: false }).closest("span")!;
+  expect(within(results).queryAllByRole("link")).toHaveLength(0);
+  expect(results.querySelectorAll("a")).toHaveLength(0);
+  for (const value of values) expect(results).toHaveTextContent(value, { normalizeWhitespace: false });
+});

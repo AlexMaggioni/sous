@@ -86,3 +86,17 @@ test("a run of a workflow with no results has no results in its view", async (t)
   assert.equal(await w.settled(id), "done");
   assert.equal("results" in (await client.runs.get(id)), false);
 });
+
+test("a result reads only the first 64 KB of its file, so text after them stays out of the view", async (t) => {
+  const w = world(t);
+  // 70,000 spaces, then a word: the first 65,536 bytes hold only spaces, which trim to nothing.
+  const workflow = {
+    results: { big: "write-big/big.txt" },
+    steps: [{ id: "write-big", run: `head -c 70000 /dev/zero | tr '\\0' ' ' > "$SOUS_OUT/big.txt" && printf late >> "$SOUS_OUT/big.txt"`, outputs: { "big.txt": "A big text." } }],
+  };
+  write(w.projectDir, { ".sous/workflows/w.yaml": JSON.stringify(workflow, null, 2) });
+  const { client } = await server(t, w);
+  const { id } = await client.runs.start({ project: w.projectDir, workflow: "w", place: "folder" });
+  assert.equal(await w.settled(id), "done");
+  assert.deepEqual((await client.runs.get(id)).results, [{ name: "big", value: "" }]);
+});

@@ -5,7 +5,7 @@
 // naming the secret and the layer that lists it.
 
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { homePaths, type HomePaths } from "../src/home.js";
@@ -147,4 +147,29 @@ test("no refusal or warning holds a secret's value", async (t) => {
   const { problems, warnings } = await started(t, { workflow: "steps:\n  - { id: a, prompt: Do a., secrets: [HERE, GONE] }\n", secrets: `HERE=${value}\n` });
   assert.equal(problems.length, 1);
   assert.ok(![...problems, ...warnings].some((text) => text.includes(value)));
+});
+
+test("a secret's name that starts with SOUS_ is a problem in each layer, since sous keeps those names for its own variables", async (t) => {
+  const sentence = "names SOUS_TOKEN. A secret's name may not start with SOUS_, which sous keeps for its own variables.";
+  const step = await started(t, { workflow: "steps:\n  - { id: a, prompt: Do a., secrets: [SOUS_TOKEN] }\n", secrets: "SOUS_TOKEN=x\n" });
+  assert.deepEqual(step.problems, [`steps.a.secrets in ${join(step.project, ".sous/workflows/w.yaml")} ${sentence}`]);
+  const script = await started(t, { workflow: 'steps:\n  - { id: s, run: "true", secrets: [SOUS_TOKEN] }\n', secrets: "SOUS_TOKEN=x\n" });
+  assert.deepEqual(script.problems, [`steps.s.secrets in ${join(script.project, ".sous/workflows/w.yaml")} ${sentence}`]);
+  const user = await started(t, { workflow: "steps:\n  - { id: a, prompt: Do a. }\n", user: { secrets: ["SOUS_TOKEN"] }, secrets: "SOUS_TOKEN=x\n" });
+  assert.deepEqual(user.problems, [`defaults.secrets in ${user.home.config} ${sentence}`]);
+  const file = await started(t, { workflow: "steps:\n  - { id: a, prompt: Do a., agent: x }\n", file: { secrets: ["SOUS_TOKEN"] }, secrets: "SOUS_TOKEN=x\n" });
+  assert.deepEqual(file.problems, [`secrets in ${join(file.project, ".sous/agents/x.md")} ${sentence}`]);
+});
+
+test("a secrets file sous cannot read is one sentence that names it, a problem at the start and a warning in sous check", async (t) => {
+  const workflow = 'steps:\n  - { id: s, run: "true", secrets: [HERE] }\n  - { id: a, prompt: Do a., secrets: [HERE] }\n';
+  const setup = made(t, { workflow, secrets: "HERE=sv-unreadable-41d7\n" });
+  chmodSync(setup.home.secrets, 0o000);
+  t.after(() => chmodSync(setup.home.secrets, 0o600));
+  const sentence = `sous cannot read ${setup.home.secrets}: permission denied. Run chmod 600 ${setup.home.secrets}.`;
+  const resolved = await resolvePlan({ workflow: "w", inputs: {}, project: setup.project, home: setup.home, offers: noModels });
+  assert.equal(resolved.plan, undefined);
+  assert.deepEqual(resolved.problems, [sentence]);
+  const result = await check({ project: setup.project, name: "w" }, { home: setup.home, offers: noModels });
+  assert.deepEqual(result, { problems: [], warnings: [sentence] });
 });
