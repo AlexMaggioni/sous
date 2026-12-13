@@ -230,7 +230,8 @@ response bodies follow ClickUp's documented shapes, cut to the fields the connec
 ones that name a thing. ClickUp's [task webhook payloads][payloads] show no removed tag and no
 removed assignee. `21-receive-tag-removed.json` and `22-receive-assignee-removed.json` take the
 shape of that page's added tag and added assignee, with the tag or the user in `before` and `after`
-null, as handlers written against ClickUp's webhooks read an `assignee_rem` entry.
+null. Handlers written against ClickUp's webhooks disagree on where an `assignee_rem` entry holds
+the user, so the connector reads `before`, then `after`.
 
 [payloads]: https://developer.clickup.com/docs/webhooktaskpayloads
 

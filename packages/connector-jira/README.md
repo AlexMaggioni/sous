@@ -52,7 +52,7 @@ the issue's status name as `fields.state`. `at` is Jira's time of the change.
 
 A resolution change in the same change as a status change gives no delivery of its own. A change
 of assignee from one person to another gives `assigned` for the new person, then `unassigned` for
-the old one. The other four connectors give both too. That `unassigned` has the id
+the old one. The other four connectors' webhooks give both too. That `unassigned` has the id
 `history:<changelog id>:assignee:unassigned`. A person with no display name in the changelog is
 named by account id.
 

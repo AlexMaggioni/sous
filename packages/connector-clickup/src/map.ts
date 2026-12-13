@@ -145,9 +145,10 @@ type Change = { kind: string; fields?: Delivery["fields"]; body?: string; tag?: 
  *   Each tag's change has the tag as `label`.
  * - `assignee_add`: assigned, with the assignee's name as `assignee`.
  * - `assignee_rem`: unassigned, with the removed assignee's name as `assignee`, from before, or from
- *   after when before has none. ClickUp's docs show only `assignee_add`; handlers written against
- *   its webhooks read the removed user from before. A change from one person to another comes as
- *   one `assignee_add` and one `assignee_rem`, so it gives assigned and unassigned.
+ *   after when before has none. ClickUp's docs show only `assignee_add`, and handlers written
+ *   against its webhooks disagree on where the removed user is. A change from one person to
+ *   another comes as one `assignee_add` and one `assignee_rem`, so it gives assigned and
+ *   unassigned.
  * - `comment`: commented, with the comment's text as `comment` and as the body.
  * - any other field: updated, with the field's name as `field`.
  */

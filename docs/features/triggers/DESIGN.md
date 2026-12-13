@@ -587,7 +587,7 @@ service's own word for the item's state. A change of assignee from one person to
 `assigned` for the new person and `unassigned` for the old one, each with its own id and with that
 person as `assignee`. GitHub and GitLab pass an action the list does not name through with the
 service's own word as its kind, such as GitHub's `milestoned`. Jira, Linear and ClickUp give any
-change the list does not name as `updated`.
+other change to a field as `updated`.
 
 | Connector | Poll | Webhook | Report | Item |
 |---|---|---|---|---|
