@@ -79,7 +79,6 @@ function inputsOf(parsed: Parsed, workflow: boolean): Record<string, string> {
   return inputs;
 }
 
-/** What `run` asks the API to start: a workflow with its inputs, or a prompt with its agent. */
 /**
  * The `from` of --from <remote>[/<branch>]. The part before the first / is the remote when it is a
  * plain remote name, such as origin, and the rest is the branch. A path or a URL, such as
@@ -92,6 +91,7 @@ function fromOf(word: string): { remote: string; branch?: string } {
   return { remote, branch: word.slice(at + 1) };
 }
 
+/** What `run` asks the API to start: a workflow with its inputs, or a prompt with its agent. */
 async function startRequest(sous: Client, parsed: Parsed, project: string): Promise<StartRequest> {
   const [first, ...more] = parsed.positionals as [string, ...string[]];
   const workflow = await namesWorkflow(sous, first, project);
