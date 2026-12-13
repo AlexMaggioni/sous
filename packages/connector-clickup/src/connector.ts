@@ -162,11 +162,13 @@ function latest(tasks: Json[], cursor: string): string {
  * a bot's.
  *
  * For each updated task it reads the task's comments, at most MAX_COMMENT_READS, and the update
- * is a bot's when its newest comment is sous's report, made at the update. When the page cap or
- * that budget stops the poll, the next cursor is the latest update before the time it stopped at,
- * so the tasks of that time come again: the ones it gave keep their ids, and sous drops them as
- * duplicates. When no update is before that time, the cursor is that time, and the tasks of that
- * time it did not read are lost.
+ * is a bot's when its newest comment is sous's report, made at the update. When the reads run out
+ * inside a millisecond, it gives the rest of that millisecond's tasks without the check, and
+ * stops at the next later task. When the page cap or the reads stop the poll, the next cursor is
+ * the latest update before the time it stopped at, so the tasks of that time come again: the
+ * ones it gave keep their ids, and sous drops them as duplicates. When the page cap stops a poll
+ * whose tasks all share one time, the cursor is that time, and the tasks of that time past the
+ * cap are lost.
  */
 async function poll(request: PollCall) {
   const { settings, cursor, secrets } = request;
@@ -194,15 +196,21 @@ async function poll(request: PollCall) {
   fresh.sort((a, b) => Number(updatedOf(a)) - Number(updatedOf(b)));
   const byId = new Map<string, Delivery>();
   let reads = 0;
+  let lastRead: string | undefined;
   for (const task of fresh) {
     let delivery = deliveryOfTask(task, cursor, self);
     if (!delivery || byId.has(delivery.id)) continue;
     if (delivery.kind === "updated" && !delivery.actor?.bot) {
       if (reads === MAX_COMMENT_READS) {
+        if (updatedOf(task) === lastRead) {
+          byId.set(delivery.id, delivery);
+          continue;
+        }
         open = updatedOf(task);
         break;
       }
       reads++;
+      lastRead = updatedOf(task);
       const id = String(task.id);
       const answer = await call(`${api}/v2/task/${encodeURIComponent(id)}/comment`, token, `the comments of task ${id}`);
       const actor = reportActorOf(answer, updatedOf(task)!);
