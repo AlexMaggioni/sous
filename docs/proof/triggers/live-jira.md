@@ -9,7 +9,8 @@ and once more by webhook if a public address is at hand.
 ## What to create
 
 1. A Jira Cloud site you can use for tests, such as `https://<you>-sous-test.atlassian.net`, and
-   in it a project with the key `SOUS`. Any project type works.
+   in it a project with the key `SOUS`. Any project type works. In the project's releases, add
+   the versions `1.2` and `1.3`.
 2. An API token for your own Atlassian account at
    https://id.atlassian.com/manage-profile/security/api-tokens.
 3. A test repository on GitHub that you can push to and open pull requests on, cloned to a folder
@@ -91,6 +92,7 @@ Commit both files and push them, since a run starts from the remote's default br
 | 7 | `sous trigger log jira-label` | The `labeled` delivery from step 5 was yours, not a bot's, and started the run. The two comments came back as `commented` deliveries from a bot, by their last line, and started nothing. |
 | 8 | Remove the label `sous`, then add it again. | One `unlabeled` and one `labeled` delivery. The second run starts only after the first has ended. |
 | 9 | `sous serve --stop`, add a comment in Jira, then `sous serve --no-open`. | The next poll gives the comment once. `sous trigger log` shows one `commented` line for it. |
+| 10 | In one edit, set the issue's Fix versions to `1.2` and `1.3`. | Within a minute the log shows two `updated` deliveries, `history:<id>:Fix Version` and `history:<id>:Fix Version:2`, once each. |
 
 ## The webhook part
 
@@ -127,6 +129,13 @@ This needs a public address in front of sous, such as a tunnel.
    webhooks start nothing.
 6. Change one character of the secret in the webhook's URL in Jira and add a label again. The log
    shows the request `refused`, and no run starts.
+7. Put the secret back. Run `sous trigger on jira-label` again, so both triggers are on. In one
+   edit, set the Fix versions of a new issue to `1.2` and `1.3`. The `jira-hook` log and, within
+   a minute, the `jira-label` log each show `history:<id>:Fix Version` and
+   `history:<id>:Fix Version:2`, once each, with the same `<id>`. Then check the order the
+   connector assumes: open the webhook's request in the tunnel's request inspector (ngrok's is at
+   http://localhost:4040), and `https://<you>-sous-test.atlassian.net/rest/api/3/issue/<key>/changelog`
+   in a browser. The items of that change list `1.2` and `1.3` in the same order in both.
 
 ## Result
 
