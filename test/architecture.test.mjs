@@ -31,9 +31,10 @@ const SCOPE = "@sous-run";
 /** The only packages. cli is the sous command, which calls the server through the sdk and runs
  *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
- *  its client. triggers turns outside events into runs, through the server's API only. view is
- *  the page the server sends, which reads the runs through the sdk. */
-const PACKAGES = ["cli", "engine", "harnesses", "sdk", "triggers", "view"];
+ *  its client. triggers turns outside events into runs, through the server's API only. dispatcher
+ *  decides which run begins when, under caps, and knows runs only as ids with groups. view is the
+ *  page the server sends, which reads the runs through the sdk. */
+const PACKAGES = ["cli", "dispatcher", "engine", "harnesses", "sdk", "triggers", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -53,8 +54,10 @@ const MAY_IMPORT = {
     outside: [],
     names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
-  // engine takes the types of its API from sdk.
-  engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  // engine takes the types of its API from sdk, and its queue and caps from dispatcher.
+  engine: { ours: ["dispatcher", "harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  // dispatcher imports nothing at all, so it cannot know what a run, a project or a trigger is.
+  dispatcher: { ours: [], outside: [] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
   // triggers reaches the engine only through the server's API, with the sdk's client. It never
@@ -115,6 +118,18 @@ const HOMES = [
     idea: "importing the Claude Agent SDK",
     pattern: /from\s+["'`]@anthropic-ai\/claude-agent-sdk|import\(\s*["'`]@anthropic-ai\/claude-agent-sdk/,
     home: ["packages/harnesses/src/claude/"],
+  },
+  {
+    // Only dispatch.ts creates the dispatcher, so every start of a worker passes its caps.
+    idea: "importing the dispatcher",
+    pattern: /@sous-run\/dispatcher/,
+    home: ["packages/engine/src/dispatch.ts"],
+  },
+  {
+    // worker-entry.ts is the worker itself, and names its own file.
+    idea: "starting a run's worker",
+    pattern: /startWorker\(|worker-entry/,
+    home: ["packages/engine/src/dispatch.ts", "packages/engine/src/worker-entry.ts"],
   },
   {
     idea: "finding the user's home folder",
@@ -220,7 +235,11 @@ const BREAKS = {
   packages: [],
   imports: [],
   cycles: [],
-  homes: [],
+  // Ticket 9 of the triggers build moves each start of a worker into dispatch.ts.
+  homes: [
+    "starting a run's worker, in packages/engine/src/control.ts",
+    "starting a run's worker, in packages/engine/src/runs.ts",
+  ],
   reach: [],
   // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The
   // engine names three, createHarness, Harness and McpServer, and uses the rest without naming them.
