@@ -171,7 +171,7 @@ triggers:
       service: "{{ raw.service }}"
 
   issues-labeled:
-    connector: "@sous-run/connector-github@0.5.0"
+    connector: "@sous-run/connector-github@0.4.0"
     settings:
       repo: AlexMaggioni/sous
     secrets: [GITHUB_TOKEN]
@@ -179,7 +179,7 @@ triggers:
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-issue
     inputs:
       ticket: "{{ item }}"
       title: "{{ title }}"
@@ -194,21 +194,25 @@ triggers:
 | Key | What it takes | Left out |
 |---|---|---|
 | `clock` | A cron line of five fields, read in local time. | |
-| `webhook` | How the sender proves itself: `bearer: NAME`, `token: NAME` or `signature: NAME`, with `header` and `prefix` for a signature. | |
+| `webhook` | How the sender proves itself: one of `bearer: NAME`, `token: NAME` or `signature: NAME`, where `NAME` is a secret of `~/.sous/secrets.env`, with `header` and `prefix` only for a signature. | |
 | `connector` | An npm package with an exact version (`name@1.2.3`), or a path that starts with `./` or `/`. A `./` path is relative to the project folder. | |
-| `settings` | A map the connector receives as it is. | `{}` |
-| `secrets` | Names in `~/.sous/secrets.env` the connector receives as variables. | none |
-| `poll` | How often to poll: `30s`, `5m`, `1h`. At least `10s`. A connector without `poll` receives webhooks. | no poll |
-| `map` | For a webhook, the fields of the delivery as templates over `headers` and `raw` (4.2). | see 4.2 |
+| `settings` | For a connector trigger only, a map the connector receives as it is. | `{}` |
+| `secrets` | For a connector trigger only, names in `~/.sous/secrets.env` the connector receives as variables. | none |
+| `poll` | For a connector trigger only, how often to poll: `30s`, `5m`, `1h`. At least `10s`. A connector without `poll` receives webhooks. | no poll |
+| `map` | For a webhook trigger only, the fields of the delivery as templates over `headers` and `raw` (4.2). | see 4.2 |
 | `when` | The filter (4.3). | every delivery matches |
 | `workflow` | The workflow's name or path, as `sous run` takes it. | required |
 | `inputs` | The workflow's inputs, each a template over the delivery. | none |
 | `remote` | The git remote to start from. | `origin` |
 | `branch` | The branch of the remote to start from, or a template. Empty text means the default branch. | the remote's default branch |
-| `report` | `source`, `none`, or a map (3.2). | `source` when the source's connector reports, else `none` |
+| `report` | `source`, `none`, or a map (3.2). `source` is for a connector trigger only. | `source` when the source's connector reports, else `none` |
 | `concurrency` | How many runs of this trigger work at once. | no cap of its own |
 
-A webhook's secret names come from the same `~/.sous/secrets.env` as a connector's.
+The reader refuses `settings`, `secrets` or `poll` on a clock or webhook trigger, `map` on a clock
+or connector trigger, and `report: source` on a clock or webhook trigger, which has no service to
+tell. Each is a problem of the file (3.4). A webhook trigger has no `secrets` key, since its proof
+key names its one secret. sous reads that secret from the same `~/.sous/secrets.env` as a
+connector's.
 
 ### 3.2 The report key
 
@@ -237,18 +241,31 @@ apply. A start whose inputs fail those checks gets the outcome `failed`.
 A committed trigger does nothing until someone turns it on, on one machine:
 
 ```
-sous trigger on issues-labeled      # in the project folder
+sous trigger on issues-labeled deploy-hook      # in the project folder
 sous trigger on --all
 sous trigger off issues-labeled
+sous trigger off --all
 ```
 
-`~/.sous/triggers/on.json` lists the project and the name of each trigger turned on. Two laptops
-with one repository then do not both answer one ticket.
+`on` and `off` take one or more names, or `--all`. `on` first installs each npm connector the named
+triggers run, for their source and their report, and turns no trigger on when an install fails.
+`off` also turns off a trigger the file no longer names, and the triggers of a project folder that
+is gone.
+
+`~/.sous/triggers/on.json` lists the project, the name and the time of each trigger turned on. Two
+laptops with one repository then do not both answer one ticket.
 
 The triggers part reads each project's `triggers.yaml` again when the file changes. A trigger
 removed from the file stops, and starts again if the file names it again, since only `sous trigger
-off` turns it off (choice 41). A trigger whose file has a problem stops, the delivery log records
-the problem once, and `sous doctor` shows it.
+off` turns it off (choice 41).
+
+Any problem in the file stops every trigger in it, not only the trigger the problem names. The
+part fires no clock of the project, starts none of its polls and takes none of its webhooks (4.2).
+It still sends the reports of the runs its triggers started before. The delivery log gets one
+`problem` line for each trigger of the project that is on, and another when the problem changes.
+`sous doctor` fails a check for each of those triggers. `sous trigger on`, `test` and `fire`
+refuse the file with its problems, and `sous trigger list` shows them. `sous trigger off` still
+works.
 
 ## 4. Deliveries
 
@@ -294,15 +311,19 @@ answers:
 
 | Request | Answer | Log |
 |---|---|---|
-| no project or trigger of that address | 404 | none, since no trigger matched |
-| a project with no trigger on | 404 | none, since the part knows a project only by its triggers that are on |
+| no project or trigger of that address, such as a trigger of a file that does not read as YAML | 404 | none, since no trigger matched |
+| a project with no trigger on, even when its file has a problem | 404 | none, since the part knows a project only by its triggers that are on |
+| a trigger whose file has a problem (3.4) | 404 | `refused`, with the problem |
 | a trigger that is off while another of its project is on, a clock, or a connector with `poll` | 404 | `refused`, with why |
-| a failed proof | 401 | `refused` |
-| a `secrets.env` that cannot be read | 503 | `error`, naming the file |
-| a body that is not JSON | 400 | `refused` |
+| a method other than POST | 405 | `refused` |
 | a body over 1 MB, to a trigger that takes webhooks | 413 | `refused` |
-| a connector's `receive` that fails | 503, so the sender sends again | `error` |
-| any delivery taken | 202, with the outcome | the outcome |
+| a `secrets.env` that cannot be read | 503 | `error`, naming the file |
+| a failed proof | 401 | `refused` |
+| a body that is not JSON | 400 | `refused` |
+| a connector's `receive` that fails, a connector folder with a problem, or a secret of the trigger that `secrets.env` lacks | 503, so the sender sends again | `error` |
+| a connector's `receive` that refuses the request | 401 | `refused`, with the connector's why |
+| a connector trigger turned off while its `receive` ran | 404 | `refused` |
+| any delivery taken | 202, with the outcome, or for a connector each delivery's id and outcome | the outcome of each |
 
 A refused hook tells the sender only its status, and the log line carries the reason. Every 404
 sends the server's sentence, `{"error":"No part takes this hook."}`, whether no trigger matched or
@@ -361,7 +382,8 @@ answer, gets the status `failed` with the reason, and its report says so.
 
 Other lines of the log: `error` for a failed poll, receive or report, with the connector's
 sentence, and for a write of `items.json` that failed (section 5); `baseline` for a trigger's
-first poll, with how many deliveries it skipped; `problem` for a trigger file that does not read.
+first poll, with how many deliveries it skipped; `problem` for a trigger file with a problem (3.4),
+and for a connector folder with a problem.
 
 ### 4.5 The run a trigger starts
 
@@ -383,7 +405,8 @@ project's real path (4.2).
 
 The triggers part keeps the last 50 deliveries of each trigger, whole, in
 `~/.sous/triggers/saved/<key>.jsonl`. `sous trigger test` and `sous trigger fire` replay one by
-its id, or the latest when none is named, or a file the person gives.
+its id, or a file the person gives. With neither, a clock trigger takes a tick of the minute now,
+and any other trigger its latest saved delivery. Both work on a trigger that is off.
 
 ## 5. Work items
 
@@ -849,16 +872,23 @@ ids and the engine on each machine begins them.
 | Command | Call | What it does |
 |---|---|---|
 | `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. The call refuses a file that has problems and names no trigger, such as one that does not read as YAML, and gives its problems. A missing file lists none. |
-| `sous trigger on <name> \| --all` | `POST /triggers/on` | Turns triggers on for this machine. Installs an npm connector. |
-| `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
-| `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |
-| `sous trigger fire <name> [--delivery <id> \| --file <path>]` | `POST /triggers/fire` | Takes a delivery now through every check. A clock trigger takes a tick. |
-| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. It gives 50 lines, or `limit`, and 500 at most: a larger `limit` gives 500. |
-| `sous connector check <path>` | `POST /triggers/check-connector` | Runs the conformance kit on a connector folder. |
+| `sous trigger on <name>... \| --all` | `POST /triggers/on` | Turns the named triggers, or every trigger of the file, on for this machine. It first installs each npm connector they run, for their source and their report, that is not installed, and turns none on when an install fails. It refuses a file with a problem and a name the file lacks. A trigger that is on already keeps the time it was turned on. |
+| `sous trigger off <name>... \| --all` | `POST /triggers/off` | Turns the named triggers off, or every trigger of the project that is on. It also turns off a trigger the file no longer names, and the triggers of a project folder that is gone. It works on a file with a problem. |
+| `sous trigger test <name> [--delivery <id> \| --file <path>] [--json]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. It skips the duplicate check and asks the server whether the item is busy. It starts nothing and writes nothing. It works on a trigger that is off. |
+| `sous trigger fire <name> [--delivery <id> \| --file <path>]` | `POST /triggers/fire` | Takes a delivery now through every check, under a fresh id (choice 32). With no delivery named, a clock trigger takes a tick of the minute now (4.6). It works on a trigger that is off. The part does not save the delivery. |
+| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. It gives the last 50 lines, or the last `limit` lines up to 500. |
+| `sous connector check <path> [--json]` | `POST /triggers/check-connector` | Runs the conformance kit on a connector folder and the cases in its `recordings/`. The command sends the folder as an absolute path, and a relative path starts from the folder sous runs in. |
 | `sous run ... --from <remote>[/<branch>]` | `POST /runs` with `from` | Starts from the remote. |
 
+Every `sous trigger` command takes `--project <path>`, the project folder. Left out, it is the
+folder sous runs in. `--json` prints the call's answer as JSON. A command exits 2 on a wrong call,
+which covers a call the server refuses with 400, such as a file with a problem, a name the file
+lacks or a failed install. `sous trigger fire` exits 1 when the outcome is `failed`, and
+`sous connector check` exits 1 when a check or a case fails. Any other failure exits 1.
+
 The SDK's client gets these calls, with their types in `sdk/src/triggers.ts`. `sous mcp` gives
-the trigger calls as tools.
+them as the tools `list_triggers`, `turn_on_triggers`, `turn_off_triggers`, `test_trigger`,
+`fire_trigger`, `read_trigger_log` and `check_connector`.
 
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
 trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
