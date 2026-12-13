@@ -325,7 +325,7 @@ test("the help names each trigger command and its flags, and sous connector chec
   assert.ok(commandOf("connector") !== undefined && COMMANDS.includes("connector"), "connector is a command of the list of commands");
   const help = await ok(w, "help");
   assert.ok(help.includes("sous connector check <path> [--json]"), help);
-  for (const line of ["sous trigger list [--json]", "sous trigger on <name> | --all", "sous trigger off <name> | --all", "sous trigger test <name>", "sous trigger fire <name>", "sous trigger log [<name>]"]) {
+  for (const line of ["sous trigger list [--json]", "sous trigger on <name>... | --all", "sous trigger off <name>... | --all", "sous trigger test <name>", "sous trigger fire <name>", "sous trigger log [<name>]"]) {
     assert.ok(help.includes(line), line);
   }
   for (const flag of ["--project", "--all", "--delivery", "--file", "--limit"]) assert.match(help, new RegExp(`^ {2}${flag} .*trigger`, "m"), `Options has a line for ${flag}`);
