@@ -1,0 +1,3 @@
+exit 3
+{"id":"20261210-025134-d08b","status":"waiting","question":"No helper of mine still works. Two helpers sent a result. helper-a said lines-a.txt has 15 lines, \"line 1\" through \"line 15\". It was stopped earlier and later finished. helper-b said lines-b.txt has 10 lines. Should I finish now?"}
+

@@ -1,0 +1,6 @@
+7946505 test: add decide-requested check that '/a~' is invalid
+f15affa Add is_valid() to check JSON pointer syntax
+ jsonpointer-stubs/__init__.pyi |  1 +
+ jsonpointer.py                 | 31 +++++++++++++++++++++++++++++++
+ tests.py                       | 27 ++++++++++++++++++++++++++-
+ 3 files changed, 58 insertions(+), 1 deletion(-)

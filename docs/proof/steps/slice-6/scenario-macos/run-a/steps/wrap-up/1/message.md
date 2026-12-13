@@ -1,0 +1,1 @@
+Summary written to .sous/out/20261212-215048-eaec/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with IsValidTests in tests.py (includes test_decide_asked_for_this). All 108 tests pass under unittest. Note: .sous/scripts/tests.sh still only runs git diff --check.

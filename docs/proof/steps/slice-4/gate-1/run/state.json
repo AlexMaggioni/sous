@@ -1,0 +1,52 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "wrap": 1,
+        "after": 1
+      },
+      "extra": {},
+      "sessions": {
+        "after": {
+          "id": "72a7a82d-2ac7-4030-abf7-e3c20413af0a",
+          "cost": 0.00379232
+        }
+      },
+      "ended": {
+        "message": "AFTER saw CODE-151374976",
+        "entry": "after.1"
+      }
+    },
+    "wrap.1": {
+      "counts": {
+        "first": 1,
+        "second": 1
+      },
+      "extra": {},
+      "sessions": {
+        "first": {
+          "id": "bfb0683c-ad4f-470d-8e33-e7db5c91c3db",
+          "cost": 0.0039407
+        },
+        "second": {
+          "id": "6f8844a2-8366-4fc3-bb0f-437bada1bc0d",
+          "cost": 0.00444051
+        }
+      },
+      "ended": {
+        "message": "SECOND-DONE: the code is saved in result.txt.",
+        "entry": "wrap.1/second.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 10,
+      "at": "2026-12-12T21:24:42.977Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

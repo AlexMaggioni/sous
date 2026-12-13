@@ -1,9 +1,8 @@
-import type { Project, RunRow } from "../api/contract.ts";
+import type { Project, RunRow } from "@sous-run/sdk";
 import type { GroupBy } from "./prefs.ts";
 
-// E's sideRuns: the sidebar's runs, by project or by status. A run that needs the person is E's
-// waiting run. It comes first, then a running run, then the rest, and runs of one rank go by age,
-// youngest first.
+// E's sideRuns: the sidebar's runs, by project or by status. A run that waits for the person
+// comes first, then a running run, then the rest, and runs of one rank go by age, youngest first.
 
 /** A group of the sidebar's runs: a project, or Needs you, Running or Finished. */
 export interface RunGroup {
@@ -14,6 +13,15 @@ export interface RunGroup {
   folded: boolean; // whether its fold key is in the folded list. A folded group shows none of its runs.
 }
 
+/** The statuses of a run that is not at rest. */
+const LIVE = new Set<string>(["running", "waiting"]);
+
+/**
+ * True when the run waits for the person: it runs or waits, and a question or an approval is open.
+ * A run at rest needs no one, even with a question left open (view decision 67).
+ */
+export const needsYou = (run: RunRow): boolean => LIVE.has(run.status) && run.waits.length > 0;
+
 /** The key that folds a group in the folded list: a project's dir, or status:<key> for a status group. */
 export function foldKey(by: GroupBy, key: string): string {
   return by === "project" ? key : `status:${key}`;
@@ -21,19 +29,23 @@ export function foldKey(by: GroupBy, key: string): string {
 
 const MIN = 60_000;
 
-/** E's rank: 0 for a run that needs the person, 1 for a running run, 2 for the rest. */
+/** E's rank: 0 for a run that needs the person, 1 for a run at work, 2 for the rest. */
 function rank(run: RunRow): number {
-  return run.needsYou ? 0 : run.status === "running" ? 1 : 2;
+  return needsYou(run) ? 0 : LIVE.has(run.status) ? 1 : 2;
 }
 
+/** The time of the run's oldest wait, or NaN when no wait says when it began. */
+const oldestWait = (run: RunRow): number => Math.min(...run.waits.map((wait) => Date.parse(wait.since)).filter(Number.isFinite));
+
 /**
- * E's ageOf: the whole minutes before `now` of the run's oldest need, of its start while it runs,
- * else of its end, else of its start. A run that needs the person through a helper has no need of
- * its own, so its age is its start's.
+ * The whole minutes before `now` of the run's oldest wait while it needs the person, else of its
+ * start while it has not ended, else of its end.
  */
 export function ageOf(run: RunRow, now: number): number {
-  const at = run.needsYou ? (run.needs[0]?.at ?? run.createdAt) : run.status === "running" ? run.createdAt : (run.endedAt ?? run.createdAt);
-  return Math.max(0, Math.floor((now - Date.parse(at)) / MIN));
+  const rest = rank(run) === 2;
+  const waited = rank(run) === 0 ? oldestWait(run) : NaN;
+  const at = Number.isFinite(waited) ? waited : Date.parse(run.endedAt !== undefined && rest ? run.endedAt : run.createdAt);
+  return Math.max(0, Math.floor((now - at) / MIN));
 }
 
 /** E's shortAge of minutes: now, 12m, 3h. */
@@ -46,11 +58,14 @@ function sorted(runs: RunRow[], now: number): RunRow[] {
   return runs.map((run) => ({ run, rank: rank(run), age: ageOf(run, now) })).sort((a, b) => a.rank - b.rank || a.age - b.age).map(({ run }) => run);
 }
 
+/** The name of a project folder: its last part. */
+export const folderName = (dir: string): string => dir.replace(/\/+$/, "").split("/").pop() || dir;
+
 /**
  * The sidebar's groups of `runs`, with no empty group. By project, each project is a group keyed
- * by its dir and titled by its name, in the order of `projects` (the home's known projects), then
- * any other project of a run in the order its first run comes. By status, the groups are Needs you,
- * Running and Finished. A group whose foldKey is in `folded` is folded.
+ * by its dir and titled by its name, in the order of `projects` (GET /projects), then any other
+ * project of a run in the order its first run comes. By status, the groups are Needs you, Running
+ * and Finished. A group whose foldKey is in `folded` is folded.
  */
 export function groupRuns(runs: RunRow[], projects: Project[], by: GroupBy, folded: string[], now: number): RunGroup[] {
   const group = (key: string, title: string, list: RunRow[]): RunGroup => {
@@ -60,13 +75,13 @@ export function groupRuns(runs: RunRow[], projects: Project[], by: GroupBy, fold
   };
   let groups: RunGroup[];
   if (by === "project") {
-    const known = new Map<string, Project>(projects.map((project) => [project.dir, project]));
-    for (const run of runs) if (!known.has(run.project.dir)) known.set(run.project.dir, run.project);
-    groups = [...known.values()].map((project) =>
+    const known = new Map<string, string>(projects.map((project) => [project.dir, project.name]));
+    for (const run of runs) if (!known.has(run.project)) known.set(run.project, folderName(run.project));
+    groups = [...known].map(([dir, name]) =>
       group(
-        project.dir,
-        project.name,
-        runs.filter((run) => run.project.dir === project.dir),
+        dir,
+        name,
+        runs.filter((run) => run.project === dir),
       ),
     );
   } else {

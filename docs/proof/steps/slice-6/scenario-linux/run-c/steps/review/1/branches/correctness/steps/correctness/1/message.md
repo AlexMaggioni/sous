@@ -1,0 +1,3 @@
+Correctness review of commit 041d5da (is_valid) against plan/plan.md: No blockers. findings.md saved at .sous/out/20261213-025538-0993/review.1_correctness_correctness.1/findings.md.
+
+Checked: is_valid returns False for non-str, True for '', and otherwise requires a leading '/' and no bad '~' escape, reusing JsonPointer._RE_INVALID_ESCAPE (jsonpointer.py:163, 476). Edge cases probed ('/~', '/~~', '/a~01', '/a~1~0', '~', '/~1x~', '\n/a', '/a\n', 'a~0') all give the expected result. python3 -I -m unittest: 108 tests OK. Stub and tests match the plan. No files changed.

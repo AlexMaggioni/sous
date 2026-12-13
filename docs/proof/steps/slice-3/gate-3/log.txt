@@ -1,0 +1,10 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js log 20261212-071047-d5ca
+#1  2026-12-12T12:10:47.181Z  entered write.1
+#2  2026-12-12T12:10:53.028Z  handoff from write.1 to gate, exit gate
+    Saved.
+    artifacts: note.md
+#3  2026-12-12T12:10:54.084Z  entered gate.1 from write.1, exit gate
+#4  2026-12-12T12:10:54.084Z  approval at gate.1, exits ship, redo
+    Read the note. Ship it, or send it back with a note.
+#5  2026-12-12T12:10:55.654Z  status waiting
+(exit 0)

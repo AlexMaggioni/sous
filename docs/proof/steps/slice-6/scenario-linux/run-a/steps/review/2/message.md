@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-025538-65c6-review-2-correctness in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-2-correctness. It said:
+
+Correctness review of f15affa and 7946505: No blockers. is_valid matches the ticket: '' and '/'-prefixed strings with every '~' followed by 0 or 1 are True; '/a~', '/a~~0', '~0', 'a/b' and non-strings are False; nothing raises; long inputs are fast. Tests pass (109 OK, 33 doctests). The decide-requested test is present and correct. Findings saved in .sous/out/20261213-025538-65c6/review.2_correctness_correctness.1/findings.md. No project files changed.
+
+The branch tests worked on the git branch sous/20261213-025538-65c6-review-2-tests in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-2-tests. It said:
+
+Tests review of commits f15affa and 7946505 is done. No blockers. Every behavior in the plan has a test in IsValidTests: empty string, valid ~0/~1 escapes, invalid lone or bad ~, strings not starting with "/", non-strings returning False, and no exception on long input. Doctests run via load_tests. Nits only: no test for non-ASCII input, and the stub file is untested (the plan asked only for a syntax check). Findings are in .sous/out/20261213-025538-65c6/review.2_tests_tests.1/findings.md. No project files were changed.

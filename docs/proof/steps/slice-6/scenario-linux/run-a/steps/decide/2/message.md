@@ -1,0 +1,1 @@
+Entry 2: both reviews found no blockers. verdict.json has ship true and no blockers.

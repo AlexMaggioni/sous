@@ -1,0 +1,1 @@
+Tests review done. findings.md is saved. One behavior of the plan has no test: step 3's `is_valid` declaration in jsonpointer-stubs/__init__.pyi. The plan's only check for it is an ast.parse one-off, which is outside the suite. Every other plan behavior is covered in tests.py, including the escape-followed-by-digits case added in bd704b5. No file was changed.

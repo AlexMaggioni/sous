@@ -1,0 +1,7 @@
+git: ok
+Node.js: ok
+Claude Code: Nobody is logged in to Claude Code. Run claude and log in.
+Codex: Codex is not installed: no codex program on PATH or in /home/node/.local/bin, /opt/homebrew/bin, /usr/local/bin. Install it with `npm install -g @openai/codex`, or give its path.
+Home: ok
+Server: ok
+Skill: ok

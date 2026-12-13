@@ -1,0 +1,1 @@
+Plan saved to .sous/out/20261212-194052-3bdf/plan.1/plan.md. Three steps: (1) add is_valid to jsonpointer.py after resolve_pointer, reusing the existing _RE_INVALID_ESCAPE and returning False for non-strings; (2) add IsValidTests to tests.py and import is_valid; (3) run python3 -munittest for the full suite. Each step names its files and its test command.

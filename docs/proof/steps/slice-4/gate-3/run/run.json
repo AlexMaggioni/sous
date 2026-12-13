@@ -1,0 +1,133 @@
+{
+  "format": "steps-1",
+  "id": "20261212-162320-dacf",
+  "status": "done",
+  "createdAt": "2026-12-12T21:23:20.677Z",
+  "title": "team",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-3.unIQf1/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-3.unIQf1/home/worktrees/20261212-162320-dacf",
+  "place": "worktree",
+  "branch": "sous/20261212-162320-dacf",
+  "workflow": {
+    "name": "team",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-3.unIQf1/project/.sous/workflows/team.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "team",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "work",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "You lead two helpers. Do not read alpha.txt or beta.txt yourself.\n1. Call the tool start with name \"alpha\", why \"reads alpha.txt\", and prompt: Run the shell command \"bash nap.sh\" in the foreground and wait until it ends, about 30 seconds. Then read the file alpha.txt and call the tool handoff with its content, exactly, as your message.\n2. Call the tool start with name \"beta\", why \"reads beta.txt\", and prompt: Run the shell command \"bash nap.sh\" in the foreground and wait until it ends, about 30 seconds. Then read the file beta.txt and call the tool handoff with its content, exactly, as your message.\n3. End your turn now, without a handoff. The helpers' results come to you as messages.\n4. Each time a helper's result comes, check whether a helper of yours still works. While one still works, end your turn without a handoff and wait for it.\n5. Once both results have come, call the tool handoff with the message \"alpha said <alpha's message>, beta said <beta's message>\".\n",
+        "session": "work",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "slate"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ],
+    "helpers": {
+      "work.1/~alpha": {
+        "name": "alpha",
+        "steps": [
+          {
+            "kind": "agent",
+            "id": "main",
+            "exits": [
+              {
+                "name": "done",
+                "to": "done"
+              }
+            ],
+            "inputs": [],
+            "prompt": "Run the shell command \"bash nap.sh\" in the foreground and wait until it ends, about 30 seconds. Then read the file alpha.txt and call the tool handoff with its content, exactly, as your message.",
+            "session": "main",
+            "fresh": false,
+            "settings": {
+              "harness": "claude",
+              "model": "haiku",
+              "effort": "low",
+              "avatar": {
+                "shape": "blob",
+                "color": "rose"
+              }
+            },
+            "outputs": [],
+            "handoff": [],
+            "helpers": {
+              "mode": "on",
+              "max": 8,
+              "depth": 2
+            }
+          }
+        ]
+      },
+      "work.1/~beta": {
+        "name": "beta",
+        "steps": [
+          {
+            "kind": "agent",
+            "id": "main",
+            "exits": [
+              {
+                "name": "done",
+                "to": "done"
+              }
+            ],
+            "inputs": [],
+            "prompt": "Run the shell command \"bash nap.sh\" in the foreground and wait until it ends, about 30 seconds. Then read the file beta.txt and call the tool handoff with its content, exactly, as your message.",
+            "session": "main",
+            "fresh": false,
+            "settings": {
+              "harness": "claude",
+              "model": "haiku",
+              "effort": "low",
+              "avatar": {
+                "shape": "blob",
+                "color": "rose"
+              }
+            },
+            "outputs": [],
+            "handoff": [],
+            "helpers": {
+              "mode": "on",
+              "max": 8,
+              "depth": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  "startCommit": "701241fe55033beb505cdd50271ab3c4f69a271b",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-3.unIQf1/home/worktrees/20261212-162320-dacf",
+      "branch": "sous/20261212-162320-dacf"
+    }
+  ],
+  "pid": 15838,
+  "endedAt": "2026-12-12T21:24:08.095Z",
+  "result": "alpha said ALPHA-138691652, beta said BETA-279621883"
+}

@@ -1,0 +1,28 @@
+# story 3, gate 3, commit cd673c99, 2026-12-10T18:21:45Z
+# the lead runs on codex; 3 attempt(s)
+== attempt 1: a codex lead starts a Haiku helper and sends it sous tell from its shell while it works
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.eyf0oz
+   $ sous run --json --hands-off --set harness=codex --set model=gpt-6-luna --set effort=low You lead a small job with one helper. Do these steps in order.
+1. Start one helper with your sous tool start: name "counter", set ["harness=claude", "model=haiku", "effort=low"], a why of one line, and this prompt, word for word: Write 12 numbered lines to the file lines.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 12, run sleep 3; echo "line N" >> lines.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. A message may reach you while you work: do what it says. After the last line, hand to done with how many lines lines.txt has.
+2. Run ./wait-lines.sh lines.txt 2 in your shell. It returns once the helper has written two lines.
+3. Then, while the helper still works, send it this instruction from your shell, with the run id that start's reply gave: sous tell <the helper's run id> "After line 12, also write the line EXTRA-TOLD as the last line of lines.txt."
+4. End your turn without a handoff, to wait for the helper's result. Call no handoff before step 5, since a handoff to done ends the run and stops the helper.
+5. When the helper's result comes, hand to done with one line that says what sous tell printed.
+     exit 0
+     stdout: {"id":"20261210-132146-76c7"}
+     run 20261210-132146-76c7
+     the lead started its helper, hit a usage limit, or ended, after 4 seconds
+     BLOCKED: the lead's run 20261210-132146-76c7 waits for the usage limit: {"member":"agent","until":"2026-12-28T18:16:34.000Z"}
+   $ sous status 20261210-132146-76c7
+     exit 0
+     stdout: 20261210-132146-76c7  running
+     stdout: folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.eyf0oz/sous/worktrees/20261210-132146-76c7 (branch sous/20261210-132146-76c7)
+     stdout: working: agent
+     stdout: agent: waiting for the usage limit until 2026-12-28T18:16:34.000Z
+     stdout: 
+     stdout: #1 person -> agent: You lead a small job with one helper. Do these steps in order. 1. Start one helper with...
+   $ sous stop 20261210-132146-76c7
+     exit 0
+     stdout: Run 20261210-132146-76c7 is stopped.
+   FAILED (exit 2)
+story 3, gate 3: BLOCKED by the Codex account's usage limit, see docs/proof/dynamic-workflows/story-3-3/codex-lead/run.log

@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js discard 20261212-071055-9254
+sous2: There is no run 20261212-071055-9254. sous2 status lists the runs.
+(exit 2)

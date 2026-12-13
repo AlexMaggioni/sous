@@ -1,0 +1,1 @@
+Correctness review of commits 0e11415 and 049f721: no blockers. is_valid matches the plan on every case I probed, including non-str input, trailing "~", "~~0", and non-ASCII. The test test_decide_asked_for_this passes. Findings are in .sous/out/20261212-191529-f8a4/review.2_correctness_correctness.1/findings.md. No project files were changed.

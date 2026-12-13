@@ -1,0 +1,18 @@
+20261212-162320-3050  waiting  asking
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/home/worktrees/20261212-162320-3050 (branch sous/20261212-162320-3050)
+
+  lead  waiting  (lead.1 waiting)
+    helper scout: finds the code
+      main  idle
+
+lead.1/~scout needs approval: lead.1 asks to start the helper scout: a plain session on Claude Code, haiku, low, since no workflow or agent is named scout. Why: finds the code
+
+Its task:
+
+Call the tool handoff with the message "SCOUT-147773001". Exits: approve, refuse.
+  sous2 approve 20261212-162320-3050 lead.1/~scout [--exit approve|refuse] [--note "<text>"]
+
+last events:
+  #1  entered lead.1
+  #2  approval at lead.1 to start the helper scout, exits approve, refuse
+  #3  status waiting

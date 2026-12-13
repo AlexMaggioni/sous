@@ -1,0 +1,42 @@
+{
+  "id": "20261208-164642-e61c",
+  "status": "done",
+  "createdAt": "2026-12-08T21:46:42.651Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.uZY792/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.uZY792/sous/worktrees/20261208-164642-e61c",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Make a small team for this task and run it as your helper. The task: a member named writer first runs ./wait.sh 60 in its shell, which stands for a long job, then writes notes.txt with three short lines about caching and hands to a member named checker, which counts the lines of notes.txt and hands to done with the count. Write the team as a sous workflow file (YAML frontmatter with a team of members and each member's to list, then the brief) in a new folder you make with mktemp -d, not in .sous/workflows. Put each member on Claude Code with model haiku and effort low in the file. Run sous check with the file's path in your shell, and fix the file until sous check says it is fine. Then start it with your start tool, with the file's path as the name and a why. End your turn without a handoff to wait for its result, then hand to done with the result.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-164642-e61c",
+  "handsOff": true,
+  "helpers": [
+    {
+      "id": "20261208-164658-a989",
+      "name": "cache",
+      "member": "agent",
+      "delivered": "2026-12-08T21:48:20.669Z"
+    }
+  ],
+  "pid": 57608,
+  "endedAt": "2026-12-08T21:48:28.102Z",
+  "result": "The team ran as run 20261208-164658-a989. The writer ran ./wait.sh 60 and wrote notes.txt. The checker counted its lines: notes.txt has 3 lines. I did not open notes.txt myself. The workflow file passed sous check and is at /var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.mZYM37pNJG/cache.md. Check it needed two fixes: harness is `claude`, not `claude-code`, and the file needs a `start: writer` line."
+}

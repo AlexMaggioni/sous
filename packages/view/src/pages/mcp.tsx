@@ -1,58 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import type { McpConfig } from "../api/contract.ts";
-import { mcpServerQuery } from "../api/queries.ts";
+import { mcpServerQuery, useShortPath } from "../api/queries.ts";
+import { programName } from "../format.ts";
 import { isMissing, NoSuch, ReadFailed } from "./not-found.tsx";
-import { UsedByChips } from "./skill.tsx";
+import { UsedByChips, useUsedBy } from "./skill.tsx";
 
-// E's pageMcp (app.js:784-789): one MCP server with every config of that name, without E's Tools
-// row (decision 12). Each config has its own dl, in the order sous serve sends them, and the
-// agents that list the server are the last row of the last config's dl, once, as E's Used by sits
-// in the dl with Secrets.
+// E's pageMcp (app.js:784-789): one MCP server of GET /mcp/<name>, read as the user's or, with
+// ?project, as a run in that project finds it, without E's Tools row (decision 12). It shows its
+// kind, its address with known credentials hidden, the file that names it, the program that reads
+// that file, and the agents that list it.
 
-/** Where a config is read from: "user", "project web" or "local to web" (G14). */
-function scopeOf(config: McpConfig): string {
-  if (config.scope === "user" || !config.project) return config.scope;
-  return config.scope === "project" ? `project ${config.project.name}` : `local to ${config.project.name}`;
-}
-
-/** A config's secrets as served, masked: its env lines K=v, then its header lines, or "none". */
-function Secrets({ config }: { config: McpConfig }) {
-  const lines = [...Object.entries(config.env), ...Object.entries(config.headers)];
-  if (lines.length === 0) return <span className="muted">none</span>;
-  return (
-    <>
-      {lines.map(([key, value], at) => (
-        <div key={`${at}\n${key}`} className="mono">{`${key}=${value}`}</div>
-      ))}
-    </>
-  );
-}
-
-/** One config's block: Kind, Address, Scope and Secrets, then `children`, such as Used by. */
-function ConfigBlock({ config, children }: { config: McpConfig; children?: ReactNode }) {
-  return (
-    <div className="sec">
-      <dl className="kv wide">
-        <dt>Kind</dt>
-        <dd>{config.kind}</dd>
-        <dt>Address</dt>
-        <dd className="mono">{config.address}</dd>
-        <dt>Scope</dt>
-        <dd>{scopeOf(config)}</dd>
-        <dt>Secrets</dt>
-        <dd>
-          <Secrets config={config} />
-        </dd>
-        {children}
-      </dl>
-    </div>
-  );
-}
-
-/** The page at /mcp/$name. */
-export function McpPage({ name }: { name: string }) {
-  const read = useQuery(mcpServerQuery(name));
+/** The page at /mcp/$name[?project=<dir or ~>]. */
+export function McpPage({ name, project }: { name: string; project?: string }) {
+  const place = project ?? "~";
+  const read = useQuery(mcpServerQuery(name, project));
+  const short = useShortPath();
+  const usedBy = useUsedBy(place, (agent) => agent.mcpServers.includes(name));
   if (read.error) return isMissing(read.error) ? <NoSuch what="server" /> : <ReadFailed error={read.error} />;
   const server = read.data;
   if (!server) return null;
@@ -62,19 +24,22 @@ export function McpPage({ name }: { name: string }) {
         <div className="head">
           <h1>{server.name}</h1>
         </div>
-        {server.configs.map((config, at) => (
-          // The configs are a fixed list in the order served, so a config's place is its key.
-          <ConfigBlock key={at} config={config}>
-            {at === server.configs.length - 1 ? (
-              <>
-                <dt>Used by</dt>
-                <dd>
-                  <UsedByChips chips={server.usedBy} none="No agent lists it." />
-                </dd>
-              </>
-            ) : null}
-          </ConfigBlock>
-        ))}
+        <div className="sec">
+          <dl className="kv wide">
+            <dt>Kind</dt>
+            <dd>{server.kind}</dd>
+            <dt>Address</dt>
+            <dd className="mono">{server.address}</dd>
+            <dt>File</dt>
+            <dd className="mono">{short(server.file)}</dd>
+            <dt>Harness</dt>
+            <dd>{programName(server.harness)}</dd>
+            <dt>Used by</dt>
+            <dd>
+              <UsedByChips agents={usedBy} place={place} none="No agent lists it." />
+            </dd>
+          </dl>
+        </div>
       </div>
     </div>
   );

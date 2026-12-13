@@ -1,0 +1,2 @@
+{"phase":"handoff","command":".sous/scripts/gate.sh","code":1,"output":"GATE-ORIGINAL: this check always fails","ms":93,"at":"2026-12-12T11:44:40.496Z"}
+{"phase":"handoff","command":".sous/scripts/gate.sh","code":1,"output":"GATE-ORIGINAL: this check always fails","ms":9,"at":"2026-12-12T11:44:43.665Z","changed":true}

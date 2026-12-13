@@ -1,0 +1,20 @@
+name: capped
+steps:
+  - id: work
+    harness: claude
+    model: haiku
+    effort: low
+    max_entries: 1
+    prompt: |
+      Append the line "work, entry N" to the file work.txt in your folder (create it if it is missing), where N is the entry number of this step from the line "This is entry N" of this message. Then call the tool handoff with the message "Done: work, entry N." Do nothing else.
+  - id: review
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      This is a test of a loop with a cap, so follow these rules exactly and do not judge the work. Look at the line "This is entry N" of this message. If N is 1, call the tool handoff with to "work" and the message "Do one more pass." If N is 2 or more, call the tool handoff with to "done" and the message "SHIPPED after entry N." Do nothing else.
+    to:
+      - step: work
+        when: The work needs another pass.
+      - step: done
+        when: The work is good.

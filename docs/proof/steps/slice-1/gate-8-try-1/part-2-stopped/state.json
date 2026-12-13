@@ -1,0 +1,34 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "nap": 1
+      },
+      "extra": {},
+      "sessions": {
+        "nap": {
+          "id": "3f6c5307-be9b-4fd5-a4f0-25bfd943a0b5"
+        }
+      },
+      "current": {
+        "path": "nap.1",
+        "step": "nap",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "goOn": true
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 2,
+      "at": "2026-12-12T00:15:09.518Z",
+      "kind": "status",
+      "frame": "",
+      "status": "stopped",
+      "reason": "The worker got SIGTERM, from sous stop or by hand."
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "save-1": 1,
+        "use-1": 1,
+        "save-2": 1,
+        "use-2": 1
+      },
+      "extra": {},
+      "sessions": {
+        "save-1": {
+          "id": "4c0b92de-7ab7-435c-b2d7-5e4341589e33",
+          "cost": 0.004084430000000001
+        },
+        "use-1": {
+          "id": "d8c07394-9dd1-49d0-a6d5-c27eb95b72b1",
+          "cost": 0.0032609300000000004
+        },
+        "save-2": {
+          "id": "39a380d6-9b4d-4ac9-926c-b1ca2ff25eb1",
+          "cost": 0.00339225
+        },
+        "use-2": {
+          "id": "b2c06c40-32d6-4d17-bd37-764a0ddbfe53",
+          "cost": 0.00341278
+        }
+      },
+      "ended": {
+        "message": "CODE-1241111035\nCODE-2008812952",
+        "entry": "use-2.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 9,
+      "at": "2026-12-12T11:45:11.182Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

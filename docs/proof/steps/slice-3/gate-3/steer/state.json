@@ -1,0 +1,30 @@
+{
+  "seen": 2,
+  "frames": {
+    "": {
+      "counts": {
+        "work": 1
+      },
+      "extra": {},
+      "sessions": {
+        "work": {
+          "id": "378649b3-4d76-49f7-9bb6-f535504be5d0",
+          "cost": 0.0038260600000000005
+        }
+      },
+      "ended": {
+        "message": "KIWI-23396",
+        "entry": "work.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 4,
+      "at": "2026-12-12T12:11:51.515Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

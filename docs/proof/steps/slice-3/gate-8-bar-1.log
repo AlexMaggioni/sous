@@ -1,0 +1,90 @@
+gate-8-bar-1, 2026-12-12 06:56:47 EST
+SOUS=sous2
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-8-bar-1.sACrtn
+port: 60449
+--   the bar: 1 seconds
+ok   no sous2 on the PATH before the install
+     total 712
+     -rw-r--r--@ 1 alexmaggioni  staff   34305 Dec 12 06:56 sous-run-cli2-0.2.0.tgz
+     -rw-r--r--@ 1 alexmaggioni  staff  160071 Dec 12 06:56 sous-run-engine-0.2.0.tgz
+     -rw-r--r--@ 1 alexmaggioni  staff  135845 Dec 12 06:56 sous-run-harnesses-0.2.0.tgz
+     -rw-r--r--@ 1 alexmaggioni  staff   22537 Dec 12 06:56 sous-run-sdk-0.2.0.tgz
+ok   four tarballs: 4
+ok   the packed cli2 depends on the packed engine and sdk by version: {"@sous-run/engine":"0.2.0","@sous-run/sdk":"0.2.0"}
+ok   the project holds only .git: .git 
+ok   the project has no commit: none
+--   a sous2 skill in the real skills folders before: no
+
+The clock starts: npm install --global of the packed sous
+--   npm install --global                  10.5 s   (  10.5 s from the start)
+     npm notice Changelog: https://github.com/npm/cli/releases/tag/v11.21.3
+     npm notice To update run: npm install -g npm@11.21.3
+     npm notice
+ok   npm install exits 0: 0
+ok   sous2 is the installed one: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-8-bar-1.sACrtn/global/bin/sous2
+ok   the installed packages are folders, none a link: 0
+ok   the install holds no link into the checkout: 0
+ok   sous2 runs from the install, not the checkout: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-8-bar-1.sACrtn/global/lib/node_modules/@sous-run/cli2/dist/cli.js
+
+sous2 skill install, as the README's Get started says:
+--   sous2 skill install                    0.3 s   (  10.9 s from the start)
+     The sous2 skill of sous 0.2.0 is installed:
+       Claude Code: /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2
+       Codex: /Users/alexmaggioni/.agents/skills/sous2
+     A session that starts from now on loads it.
+ok   sous2 skill install exits 0: 0
+
+sous2 doctor:
+--   sous2 doctor                           0.7 s   (  11.6 s from the start)
+     git: ok
+     Node.js: ok
+     Claude Code: ok
+     Codex: ok
+     Home: ok
+     Server: ok
+     Skill: ok
+ok   sous2 doctor exits 0: 0
+
+sous2 init:
+--   sous2 init                             0.1 s   (  11.8 s from the start)
+     sous2 init wrote these files:
+       .sous/workflows/ticket.yaml
+       .sous/workflows/wrap-up.yaml
+       .sous/agents/planner.md
+       .sous/agents/implementer.md
+       .sous/agents/reviewer.md
+       .sous/scripts/tests.sh
+     Type these next:
+       sous2 check ticket
+       sous2 run ticket --ticket "<text>"
+ok   sous2 init exits 0: 0
+ok   it wrote .sous/workflows/ticket.yaml
+
+sous2 run ticket:
+--   sous2 run ticket                       0.2 s   (  12.0 s from the start)
+ok   sous2 run ticket exits 0: 0
+--   the run: 20261212-065700-687c
+ok   the run is running: running
+--   plan.1's first line of work            3.9 s   (  15.9 s from the start)
+ok   plan.1 is at work: {"turn":1,"role":"assistant","kind":"toolCall","text":"{\"command\":\"git status --short && git ls-files | head -100 && ls -la && cat .sous/notes.md 2>/dev/null; for f in package.json pyproject.toml C
+
+The times:
+     npm install --global                  10.5 s   (  10.5 s from the start)
+     sous2 skill install                    0.3 s   (  10.9 s from the start)
+     sous2 doctor                           0.7 s   (  11.6 s from the start)
+     sous2 init                             0.1 s   (  11.8 s from the start)
+     sous2 run ticket                       0.2 s   (  12.0 s from the start)
+     plan.1's first line of work            3.9 s   (  15.9 s from the start)
+FAIL from the install to the first step at work: 15.9 s, not under 1 s
+
+The run goes on to the approval, on haiku:
+--   wait 20261212-065700-687c exited 3, status waiting
+ok   the run waits for the plan's approval (wait exits 3): 3
+ok   what waits: approve-plan.1 approval
+ok   plan.1 ran on haiku: 1
+ok   plan.1 saved plan.md
+--   kept the files of 20261212-065700-687c in gate-8-bar-1/run
+--   GET / on the installed server answers 503; the packed cli2 holds 0 files under view/
+
+gate-8-bar-1 FAILED: 1 of 22 checks failed
+     The sous2 skill is removed from /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2 and /Users/alexmaggioni/.agents/skills/sous2.

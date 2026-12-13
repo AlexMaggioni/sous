@@ -1,5 +1,219 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+A breaking release. A workflow is now a YAML file of steps, and each step says where the work can
+go next. Teams of members, `.md` workflows, schedules and the service are gone. Finish your 0.2.0
+runs and stop its `sous serve` before you upgrade, as the last part says.
+
+### What a run is
+
+- A workflow is a YAML file, `.sous/workflows/<name>.yaml` or `.yml` in the project, then in
+  `~/.sous/workflows`. It takes `name`, `description`, `inputs`, `context`, `defaults`, `place`,
+  `copy` and `steps`. Its JSON Schema ships in `@sous-run/engine` as
+  `schema/workflow.schema.json`, so an editor can check the file as you type.
+- A step is one of five kinds. An agent step has a `prompt` and runs a Claude Code or Codex
+  session. An `approval` step waits for you. A `script` step runs a file of the project, and `run`
+  runs a bash line in its place. A `workflow` step runs another workflow with the inputs in
+  `with`. A `parallel` step runs its branches at once, each in a worktree of its own.
+- A step's `to` lists its exits: a step id, `done`, or a list of `{ step, name, when }`. An agent
+  picks an exit by its name when it calls the tool `handoff`. With no `to`, the exit is the next
+  step, and after the last step the run is done.
+- A step's `handoff` scripts run each time its agent hands off. The first that fails refuses the
+  handoff, and the agent reads its output in the same turn. A script step takes `to` when its
+  command exits 0 and `on_fail` on any other code. With no `on_fail`, the run is blocked until
+  `sous resume`. The project's `.sous/secrets.env` reaches these scripts, and never a session.
+- `max_entries` caps how many times a run enters a step. A run that reaches the cap is blocked,
+  and `sous resume` allows one more entry.
+- `fresh: true` starts a new session at each entry of a step, and steps with the same `session`
+  name share one session.
+- `context` is the text every agent step gets once per session. `{{name}}` puts an input's value
+  in `context`, a prompt, an approval, a `run` line, `args` and `with`. An input can't be named
+  `place` or `set`, since `sous run` takes those as flags.
+- An agent asks you with the tool `ask`, where a 0.2.0 member handed to `person`. With
+  `--hands-off`, a question gets the reply that nobody is available. With `--overseer <agent>`, a
+  session of that agent answers it.
+- An agent starts a helper with the tool `start`. It names a saved workflow, an agent, the path of
+  a `.yaml` workflow file the agent wrote, or a plain session, and takes `prompt`, `inputs`,
+  `set`, `place` and `why`. sous checks the start at the call, so a wrong input or setting starts
+  nothing and the reply names the problem. The helper's result comes back as a message. Its
+  questions go to the agent that started it, which answers with the tool `tell`, and you can
+  answer one first with `sous tell`. To wait for its helpers, an agent ends its turn without a
+  handoff, and a handoff stops the helpers that still work. A step's `helpers` is `on` (the
+  default), `off`, `ask`, or `{ mode, max, depth }`. `max` caps the helpers of one entry, 8 by
+  default, and `depth` caps how deep helpers of helpers go, 2 by default.
+- A step's settings come from the step, then its agent file, the workflow's `defaults`, the
+  project's `.sous/config.json` and `~/.sous/config.json`, and the first that sets a value wins.
+  `--set [<step>.]<key>=<value>` on `sous run` sets `model`, `effort` or `harness` for one run, and
+  on `sous resume` it sets `model` or `effort` for the rest of the run. sous checks a model
+  against the list its program gives.
+- The project's `.sous/config.json` takes `setup` and `teardown`, scripts that sous runs in each
+  new worktree, and in a worktree before `sous discard` removes it. They replace the `setup`
+  member.
+- A turn gets `SOUS_RUN_ID` and `SOUS_ENTRY`, in place of `SOUS_MEMBER`.
+- Every session sous starts runs with no permission prompt. Claude Code runs it in
+  `bypassPermissions`, and Codex in `agent-full-access`, with no approvals and no sandbox. On
+  Codex, a built-in tool in a step's `tools` lists stops nothing. `sous join` opens a session with
+  your own settings.
+
+Here is the ticket team of 0.2.0's example:
+
+```md
+---
+inputs:
+  ticket: { type: string, required: true }
+start: implementer
+team:
+  implementer:
+    to:
+      reviewer: { run: scripts/tests.sh }
+  reviewer:
+    fresh: true
+    to: [implementer, verifier]
+  verifier:
+    to:
+      implementer: {}
+      done: { run: scripts/commit.sh }
+---
+Implement this ticket: {{ticket}}
+```
+
+And here it is as steps, with an agent file for each of the three agents:
+
+```yaml
+inputs:
+  ticket: { type: string, required: true }
+context: |
+  Implement this ticket: {{ticket}}
+steps:
+  - id: implement
+    agent: implementer
+    prompt: Implement the ticket with its tests.
+    handoff: [scripts/tests.sh]
+
+  - id: review
+    agent: reviewer
+    fresh: true
+    prompt: Review the change.
+    to:
+      - step: implement
+        when: The change needs work. Your message says what.
+      - step: verify
+
+  - id: verify
+    agent: verifier
+    prompt: Check the change against the ticket.
+    to:
+      - step: implement
+        when: Something the ticket asks for is missing.
+      - step: commit
+
+  - id: commit
+    script: scripts/commit.sh
+```
+
+### The agent file
+
+- An agent is `.sous/agents/<name>.md` in the project or in `~/.sous/agents`, and the same file
+  runs on Claude Code and on Codex. Its frontmatter takes `description`, `harness`, `model`,
+  `effort`, `skills`, `mcp_servers`, `tools` with `allow` and `deny`, and `avatar`. Its body is the
+  role. Its schema ships as `schema/agent.schema.json`.
+- An agent file's MCP servers now reach its session, and so do its skills on Claude Code. 0.2.0
+  dropped both. `${NAME}` in a server's value is read from the run's environment.
+- A name resolves in `.sous/agents`, `~/.sous/agents`, the `.claude/agents` folders, then the
+  `.codex/agents` folders, so your Claude Code and Codex agent files still work by name.
+- A name with no file is a problem that `sous check` names. 0.2.0 ran it as a plain session. A
+  step with no `agent` is a plain session.
+
+### Artifacts
+
+- A step's `outputs` names the files it must save, each with a description, or with a JSON Schema
+  for a JSON file. sous refuses the handoff until each file is there and each JSON file matches
+  its schema.
+- A later step names the files it reads in `inputs`, such as `[plan/plan.md]`, and its message
+  says where they are. A script step finds them in `SOUS_FILES`.
+- `sous artifacts <run>` lists a run's files, and `sous artifacts <run> <entry> <file>` prints one.
+- A run's folder, `~/.sous/runs/<run>`, holds `run.json`, `state.json`, `events.jsonl`, and a
+  folder for each entry of each step with the message it got, its transcript, its scripts'
+  output, its handoff message and its artifacts.
+
+### The server and its clients
+
+- One server per home answers an API on `127.0.0.1:4318`, serves the page, runs the workers and
+  resumes a run whose worker died. The first command that needs it starts it in the background.
+  `sous serve` runs it in the terminal and opens the page, and `sous serve --stop` stops it. No run
+  stops with it.
+- The server writes `~/.sous/server.json` with its address and a token, readable by you alone. A
+  client of another version stops the server and starts its own.
+- The server sends a desktop notification when a run waits for you, is blocked, is done or
+  failed. `"notifications": false` in `~/.sous/config.json` turns them off, and `port` sets the
+  port.
+- `@sous-run/sdk` is new, with the API's types and a client. `connect()` from
+  `@sous-run/sdk/node` finds the server, or starts one.
+- `sous mcp` is an MCP server over stdio, for an agent without the skill. Claude Code adds it with
+  `claude mcp add sous -- sous mcp`. Its tools are `list_workflows`, `check_workflow`,
+  `start_run`, `list_runs`, `get_run`, `wait_run`, `tell_run`, `approve_run`, `stop_run`,
+  `resume_run`, `list_artifacts` and `read_artifact`.
+- The page draws a run's steps and exits as a graph, with the events beside it. A step's panel
+  shows each entry: the message it got, its handoff message, its scripts' output and its files.
+  A transcript view and an artifact view are new. An approval has one button per exit, and a box
+  for a note. Start begins a workflow with its inputs, or a session from a prompt with an optional
+  agent, in a new worktree or in the project's folder.
+
+### Commands
+
+- `sous run "<prompt>" --agent <name>` runs one step of that agent.
+- `sous run --place worktree|folder` wins over the workflow's `place`.
+- `sous status --tree` shows the frames of workflow steps, parallel steps and helpers.
+- `sous log <run> --entry <path>` prints the transcript of one entry, such as `implement.2`.
+- `sous tell`, `sous approve` and `sous join` take an entry, such as `review.1`, where they took a
+  member. `sous approve --exit <name>` picks the approval's exit.
+- `sous wait` and `sous run --wait` exit 6 when the run is blocked.
+- `--json` prints the API's answer, so the JSON of `run`, `status` and `wait` changed.
+- `sous artifacts`, `sous catalog`, `sous init`, `sous doctor` and `sous mcp` are new.
+  `sous catalog` lists the programs with their models, and the workflows, agents, skills and MCP
+  servers a run here can use.
+  `sous init` writes a working `ticket` workflow with the agents and the test script it uses.
+  `sous doctor` says whether git, Node.js, Claude Code, Codex, the home, the server and the skill
+  are ready.
+
+### Removed
+
+- `sous run --team a,b`. Write a workflow of two steps.
+- The `sous:` line, which limited the `sous` commands a member could call.
+- `.md` workflows. `sous check` and `sous run` on one say "This is a workflow of sous 0.2.0. sous
+  now reads YAML workflows made of steps. `sous init` writes an example."
+- Schedules: a workflow's `on:` block and `sous schedule`, with the scout examples.
+- The service, `sous service`. The server starts when a command needs it.
+- Members, routes, handoffs to `person`, and `sous tell <run> a,b`.
+- `sous version` and `sous --version`.
+
+### Upgrading from 0.2.0
+
+Do these with 0.2.0, before you upgrade:
+
+1. Finish, stop or discard your 0.2.0 runs. This sous doesn't list them.
+2. If you ran `sous service install`, run `sous service uninstall`.
+3. Stop each `sous serve` that still runs, with Ctrl-C in its terminal.
+
+While a 0.2.0 `sous serve` runs, the new server won't start, and `sous doctor` fails its server
+check. Both print the process to stop. If you upgraded first,
+`npx @sous-run/cli@0.2.0 service uninstall` still removes the service.
+
+Then:
+
+1. Run `npm install --global @sous-run/cli`, then `sous skill install`, which replaces the skill
+   of 0.2.0, and `sous doctor`.
+2. Rewrite each `.md` workflow as YAML. A member becomes an agent step, a route becomes an exit, a
+   route's `run` becomes a handoff script or a script step, a route with `approval: true` becomes
+   an approval step, and the body becomes `context`. `sous check` names what's left.
+3. Check that each agent a step names has a file, in `.sous/agents`, `~/.sous/agents`, or your
+   `.claude/agents` or `.codex/agents` folders.
+
+This sous shares the home, `~/.sous`, with 0.2.0, and reads `claudePath` and `codexPath` from its
+`config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches
+and `serve.json` as they are. Delete them by hand when you no longer want them.
+
 ## 0.2.0 (2026-12-07)
 
 A breaking release. sous is a new engine. It runs a team of agent sessions that hand work to each

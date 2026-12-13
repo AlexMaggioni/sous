@@ -1,0 +1,28 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "build": 1
+      },
+      "extra": {},
+      "sessions": {
+        "build": {
+          "id": "72423ccb-ee44-44ca-8e6d-6ccc7a2f3386"
+        }
+      },
+      "current": {
+        "path": "build.1",
+        "step": "build",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "asked": {
+          "seq": 6,
+          "text": "GATE-STILL-FAILS",
+          "to": "person"
+        }
+      }
+    }
+  }
+}

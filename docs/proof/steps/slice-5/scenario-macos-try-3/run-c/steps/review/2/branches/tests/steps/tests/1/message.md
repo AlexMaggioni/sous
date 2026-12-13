@@ -1,0 +1,1 @@
+Tests review done. findings.md is saved in the out folder. It names one missing test: an invalid "~" right before a valid escape, such as "/~~0", must return False. No test covers it (tests.py:1071-1090). Every other behavior in the plan has a test. No files were changed.

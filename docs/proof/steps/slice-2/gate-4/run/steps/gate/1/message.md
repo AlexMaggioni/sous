@@ -1,0 +1,2 @@
+draft/draft.md	/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-4.dT5zSQ/home/runs/20261211-231638-13bb/steps/draft/1/out/draft.md
+sha: 8815576bf88a9d3d10f1b20eabc3185b5cfdd8317b4b400c649dcbf0b4e290e3

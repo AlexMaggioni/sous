@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff with the message \"RELAY-806729697\". Do nothing else.","at":1797030809840}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"RELAY-806729697\"}","toolName":"mcp__sous__handoff","at":1797030814255}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step middle. End your turn now: nothing you write after this reaches anyone.","at":1797030814357}
+{"turn":1,"role":"assistant","kind":"text","text":"RELAY-806729697","at":1797030815552}

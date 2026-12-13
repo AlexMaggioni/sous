@@ -1,0 +1,3 @@
+Added is_valid(pointer) to jsonpointer.py and IsValidTests (4 test methods) to tests.py, committed as 8f9cac8 on sous/20261212-194055-d176. The full suite passes (108 tests, 0 failures) and .sous/scripts/tests.sh exits 0.
+
+Deviation from the plan: I did not use the nested regex `(/([^~]|~[01])*)*`. Nested quantifiers can backtrack exponentially on long invalid input. The function instead checks: non-str returns False, "" returns True, anything not starting with "/" returns False, and otherwise it returns True only when `re.search(r'~(?![01])', pointer)` finds no bad "~". The whole body sits in try/except Exception, so it never raises.

@@ -1,0 +1,50 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "wrap": 1
+      },
+      "extra": {},
+      "sessions": {},
+      "current": {
+        "path": "wrap.1",
+        "step": "wrap",
+        "n": 1,
+        "inbox": [],
+        "turn": 0
+      }
+    },
+    "wrap.1": {
+      "counts": {
+        "first": 1,
+        "second": 1
+      },
+      "extra": {},
+      "sessions": {
+        "first": {
+          "id": "89279ebd-cdc0-4c73-9722-f0c452fea306",
+          "cost": 0.00394046
+        },
+        "second": {
+          "id": "25c009da-5b59-4185-bb2c-ae8ed1f51a12"
+        }
+      },
+      "current": {
+        "path": "wrap.1/second.1",
+        "step": "second",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "from": "wrap.1/first.1",
+        "exit": "second",
+        "received": {
+          "kind": "handoff",
+          "step": "first",
+          "message": "FIRST-DONE"
+        },
+        "running": true
+      }
+    }
+  }
+}

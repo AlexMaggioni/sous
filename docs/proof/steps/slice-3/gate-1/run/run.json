@@ -1,0 +1,46 @@
+{
+  "format": "steps-1",
+  "id": "20261212-064528-1ca8",
+  "status": "done",
+  "createdAt": "2026-12-12T11:45:28.967Z",
+  "title": "hello",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-1.F7sTTr/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-1.F7sTTr/home/worktrees/20261212-064528-1ca8",
+  "place": "worktree",
+  "branch": "sous/20261212-064528-1ca8",
+  "workflow": {
+    "name": "hello",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-1.F7sTTr/project/.sous/workflows/hello.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "hello",
+    "steps": [
+      {
+        "kind": "script",
+        "id": "say",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "echo hello from gate 1"
+        },
+        "outputs": []
+      }
+    ]
+  },
+  "startCommit": "f5be1bc339c029f62763d2340f0c75a06201aea8",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-1.F7sTTr/home/worktrees/20261212-064528-1ca8",
+      "branch": "sous/20261212-064528-1ca8"
+    }
+  ],
+  "pid": 25132,
+  "endedAt": "2026-12-12T11:45:29.070Z",
+  "result": "hello from gate 1"
+}

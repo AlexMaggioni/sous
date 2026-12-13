@@ -1,0 +1,44 @@
+[
+  {
+    "id": "20261210-013354-97a2",
+    "depth": 0,
+    "status": "running",
+    "kind": "session",
+    "members": [
+      {
+        "name": "agent",
+        "harness": "claude",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    ],
+    "place": "worktree",
+    "branch": "sous/20261210-013354-97a2",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.U7vApc/sous/worktrees/20261210-013354-97a2",
+    "says": "The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."
+  },
+  {
+    "id": "20261210-013359-117b",
+    "name": "colorwriter",
+    "starter": {
+      "run": "20261210-013354-97a2",
+      "member": "agent"
+    },
+    "depth": 1,
+    "status": "waiting",
+    "kind": "session",
+    "members": [
+      {
+        "name": "colorwriter",
+        "harness": "codex",
+        "model": "gpt-6-luna",
+        "effort": "low"
+      }
+    ],
+    "place": "folder",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.U7vApc/sous/worktrees/20261210-013354-97a2",
+    "why": "Small helper to write color.txt; the color must come from the person, so it asks first.",
+    "asks": "Which color should color.txt hold?",
+    "says": "Which color should color.txt hold?"
+  }
+]

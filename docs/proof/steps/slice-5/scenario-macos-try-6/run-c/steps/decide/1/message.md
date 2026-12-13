@@ -1,0 +1,1 @@
+Both review findings files say "No blockers." (correctness: review/correctness/findings.md; tests: review/tests/findings.md). No blocker, so ship is true. Verdict saved at .sous/out/20261212-194052-3bdf/decide.1/verdict.json with ship true and an empty blockers list. Going to wrap-up.

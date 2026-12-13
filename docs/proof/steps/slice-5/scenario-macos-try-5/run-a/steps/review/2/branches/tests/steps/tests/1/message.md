@@ -1,0 +1,3 @@
+Review of the tests branch is done. findings.md is saved at .sous/out/20261212-193621-296a/review.2_tests_tests.1/findings.md.
+
+No blockers. Every behavior in the plan has a test. The last commit (96cc806) adds only .sous files, so the is_valid tests are uncommitted in the implement worktree (tests.py lines 1160-1192). Minor gaps, none blocking: '/a/~' (a bad tilde in a later segment) is untested; '/~01' (valid escape followed by a literal 1) is untested; "never raises" is checked only for non-string types; test_decide_asked_for_this repeats the '/a~' case. No files changed.

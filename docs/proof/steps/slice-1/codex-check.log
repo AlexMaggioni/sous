@@ -1,0 +1,22 @@
+codex-check, 2026-12-11 18:05:28 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-codex-check.4cyBHg
+--   run 20261211-180528-8b80: probe
+--   wait 20261211-180528-8b80 exited 4, status stopped
+{
+  "id": "20261211-180528-8b80",
+  "status": "stopped",
+  "reason": "The worker got SIGTERM, from sous stop or by hand.",
+  "waits": [],
+  "artifacts": [],
+  "scripts": []
+}
+FAIL the Codex run ended: got 'stopped', want 'done'
+FAIL the result is the word: /dev/fd/63 lacks 'CODEX-OK'
+
+codex-check FAILED: 2 of 2 checks failed
+
+-- Note added by the QA agent after this run. The transcript of hello.1 (codex-check/transcript.jsonl)
+-- has Codex's refusal: "You've hit your usage limit. ... try again at Dec 28th, 2026 1:16 PM."
+-- The engine then waits for the reset, as design 6.3 says, so the QA agent stopped the run with
+-- `sous stop` after it kept that line. The run ended stopped for that reason. The limit holds.

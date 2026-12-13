@@ -1,0 +1,111 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "dc444e2e-2e11-47e3-a0fd-caf0eb2af4d7",
+          "context": true,
+          "cost": 0.01193429
+        },
+        "implement": {
+          "id": "7aa0cd79-0754-4864-b48f-ffcdc8520e6e",
+          "context": true,
+          "cost": 0.011954149999999997
+        },
+        "decide": {
+          "id": "358b7b93-9038-4b3d-b452-0e187e32dac0",
+          "context": true,
+          "cost": 0.006780560000000001
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261212-191119-1f1d/wrap-up.1_summary.1/summary.md. Tests: python3 -m unittest, 108 tests OK. The last-tests message saying tests.sh only runs git diff --check is stale; the script already runs python3 -m unittest.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "a0534f4d-ec0f-4533-9309-ec2db402c4bc",
+          "context": true,
+          "cost": 0.00802011
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 0b2e69d (is_valid) is done. No blockers. The regex (/(?:[^~]|~[01])*)? with fullmatch matches the ticket's rule. Spot checks of 17 strings all gave the expected result. Non-str input returns False. No backtracking risk. The plan's regex was wrong, and the implementer's fix is the correct one. I did not rerun the test suite, since the implement step reported it passing. No project file changed. Findings are in .sous/out/20261212-191119-1f1d/review.1_correctness_correctness.1/findings.md.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "7841f576-766a-46de-b435-d31abf625631",
+          "context": true,
+          "cost": 0.008936669999999999
+        }
+      },
+      "ended": {
+        "message": "Review of tests for commit 0b2e69d (is_valid). Findings saved to .sous/out/20261212-191119-1f1d/review.1_tests_tests.1/findings.md. No project file changed.\n\nBlocker (one): no test for a tilde before a trailing newline, e.g. '/a~\\n'. The plan chose re.fullmatch over $ on purpose, because $ matches before a trailing newline. Nothing in tests.py pins that choice (tests.py:1168-1172 has no such case; jsonpointer.py:128-148 is the code). I checked: is_valid('/a~\\n') is False today, so a test would pass now and guard against a future switch to $.\n\nNot blockers: (2) the plan's agreement check between is_valid and JsonPointer lives only in the implementer's shell run, not in the suite; (3) the doctests are the only check of two examples; (4) test_never_raises_on_odd_strings only asserts a bool.\n\nBehaviors covered: empty string, leading slash, '/' and '//', ~0/~1 valid, bad or trailing ~ invalid, non-str returns False, unicode and space members, and the '//' and '/foo/0' regression.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "d68a1011-e5c7-4f9e-a262-8c5ba146f373",
+          "cost": 0.00759674
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261212-191119-1f1d/wrap-up.1_summary.1/summary.md. Tests: python3 -m unittest, 108 tests OK. The last-tests message saying tests.sh only runs git diff --check is stale; the script already runs python3 -m unittest.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-1f1d-review-1-correctness",
+        "branch": "sous/20261212-191119-1f1d-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-1f1d-review-1-tests",
+        "branch": "sous/20261212-191119-1f1d-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 25,
+      "at": "2026-12-13T00:13:32.743Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

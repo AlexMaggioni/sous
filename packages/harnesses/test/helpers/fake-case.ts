@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { HarnessId, Step } from "../../src/index.js";
+import type { HarnessId, Step } from "../../src/types.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../test/fakes");
 

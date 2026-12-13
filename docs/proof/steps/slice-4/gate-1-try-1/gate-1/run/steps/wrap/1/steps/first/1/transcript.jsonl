@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"You are in the step first of the workflow inner. This is entry 1.\n\nYou may start helpers in this step, at most 8.\n\nWhen the work of this step is done, call the tool handoff with your message. It goes to the step second.\n\nThe task of this step follows.\n\nCall the tool handoff with the message \"FIRST-DONE\".","at":1797110600979}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"FIRST-DONE\"}","toolName":"mcp__sous__handoff","at":1797110609076}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. The run goes to the step second. End your turn now: nothing you write after this reaches anyone.","at":1797110609162}
+{"turn":1,"role":"assistant","kind":"text","text":"FIRST-DONE","at":1797110610059}

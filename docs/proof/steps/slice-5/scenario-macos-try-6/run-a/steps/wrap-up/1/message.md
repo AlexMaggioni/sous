@@ -1,0 +1,1 @@
+Wrote summary.md in .sous/out/20261212-194051-1609/wrap-up.1_summary.1/. is_valid(pointer) is in jsonpointer.py with IsValidTests in tests.py, including test_decide_asked_for_this. Python unittest runs 108 tests, all OK. Reviewer should check the regex, the non-string handling, and that tests.sh still does not run the Python tests.

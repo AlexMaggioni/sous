@@ -1,0 +1,3 @@
+Added is_valid(pointer) to jsonpointer.py (after resolve_pointer). It returns False for non-str input and otherwise returns True for "" or for a string matching /(?:[^~]|~[01])* via re.fullmatch. Added class IsValidTests to tests.py with positive, negative and non-string cases, and imported is_valid. Ran python3 -m unittest tests: 107 tests OK, including the new doctest. Committed as c8a56fd on sous/20261212-215052-a230.
+
+Deviation from the plan: I dropped "/foo\n" from the negative tests and listed it as valid. The ticket's definition has no rule against newlines, and "\n" contains no "~", so the literal spec says True. fullmatch still stops a trailing newline from being ignored by "$".

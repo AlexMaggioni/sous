@@ -1,4 +1,4 @@
-import { SousError } from "../api/client.ts";
+import { SousError } from "@sous-run/sdk";
 
 /** The page for a path that names no screen. The shell around it stays. */
 export function NotFound() {

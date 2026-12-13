@@ -1,0 +1,3 @@
+{"seq":1,"from":"person","to":"p-three","text":"Read docs/cache.md. Write your proposal for it, in ten lines at most, to proposals/p-three.md. Change no other file. Then hand to done with the path of your proposal.","brief":true,"at":"2026-12-10T19:13:27.816Z"}
+{"read":1,"at":"2026-12-10T19:13:31.234Z"}
+{"seq":2,"from":"p-three","to":"done","text":"Proposal written to proposals/p-three.md. It proposes an in-process price cache with a 60-second TTL, a delete-on-write for the local process, and a move to Redis if instances must agree at once. No other file changed.","at":"2026-12-10T19:13:36.593Z"}

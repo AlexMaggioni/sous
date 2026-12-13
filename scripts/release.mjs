@@ -1,6 +1,6 @@
-// Releases of sous. The two published packages, @sous-run/cli and @sous-run/harnesses, always
-// share one version, and CHANGELOG.md has a section for each. @sous-run/engine stays on npm at
-// 0.1.0 and is no longer published.
+// Releases of sous. The four published packages, @sous-run/cli, @sous-run/engine,
+// @sous-run/harnesses and @sous-run/sdk, always share one version, and CHANGELOG.md has a section
+// for each. @sous-run/view is private: the cli package carries its build.
 //
 //   node scripts/release.mjs bump <version>     set the version, date the changelog, commit, tag
 //   node scripts/release.mjs check <tag>        refuse a tag that does not match the packages
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLISHED = ["cli", "harnesses"];
+const PUBLISHED = ["cli", "engine", "harnesses", "sdk"];
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 const manifest = (name) => join(ROOT, "packages", name, "package.json");
@@ -61,8 +61,10 @@ function bump(version) {
   git("add", "CHANGELOG.md", ...PUBLISHED.map((name) => join("packages", name, "package.json")));
   git("commit", "-m", `Release ${version}`);
   git("tag", "-a", `v${version}`, "-m", `sous ${version}`);
-  const branch = git("rev-parse", "--abbrev-ref", "HEAD");
-  process.stdout.write(`Tagged v${version} on ${branch}. Push it to publish:\n  git push origin ${branch} v${version}\n`);
+  process.stdout.write(
+    `Tagged v${version}. Push the release commit to a branch, merge its pull request into main with a merge commit, then push the tag to publish. CONTRIBUTING.md has the steps.\n` +
+      `  git push origin HEAD:release-${version}\n  git push origin v${version}\n`,
+  );
 }
 
 function check(tag) {

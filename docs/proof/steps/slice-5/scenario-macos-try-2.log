@@ -1,0 +1,83 @@
+scenario-macos, 2026-12-12 19:05:19 EST
+machine: Darwin 24.6.0 arm64
+node v24.2.0, git version 2.50.1 (Apple Git-155), Python 3.15.3
+claude: /Users/alexmaggioni/.local/bin/claude, 2.1.346 (Claude Code)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.3diylI
+SOUS_HOME: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.3diylI/home
+port: 59276
+HOME: /Users/alexmaggioni, CLAUDE_CONFIG_DIR: /Users/alexmaggioni/.local/share/ccam/profiles/personal
+repo: /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa5 at 78902ed2
+
+== gate 1: the install, the project, and run A on the shipped ticket workflow
+ok   no sous2 on the PATH before the install
+ok   four tarballs: 4
+     npm notice To update run: npm install -g npm@11.21.3
+     npm notice
+ok   npm install --global of the packed sous into an empty prefix, with an empty cache, exits 0: 0
+ok   sous2 is the installed one: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.3diylI/global/bin/sous2
+ok   the install holds no link into the checkout: 0
+--   a sous2 skill in the real skills folders before: no
+ok   git clone of python-json-pointer exits 0: 0
+ok   the project is at its fixed commit: 72e81d892dcd9dda9596e4b3703cb6286fa53e7f
+ok   the project's own tests pass before the scenario (python3 -m unittest): 0
+     Ran 103 tests in 1.765s
+     
+     OK
+
+sous2 skill install, sous2 doctor and sous2 init, in the project:
+ok   sous2 skill install exits 0: 0
+     The sous2 skill of sous 0.2.0 is installed:
+       Claude Code: /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2
+       Codex: /Users/alexmaggioni/.agents/skills/sous2
+     A session that starts from now on loads it.
+ok   sous2 doctor exits 0: 0
+     git: ok
+     Node.js: ok
+     Claude Code: ok
+     Codex: ok
+     Home: ok
+     Server: ok
+     Skill: ok
+ok   the server listens on the home's port: http://127.0.0.1:59276
+ok   sous2 init exits 0: 0
+     sous2 init wrote these files:
+       .sous/workflows/ticket.yaml
+       .sous/workflows/wrap-up.yaml
+       .sous/agents/planner.md
+       .sous/agents/implementer.md
+       .sous/agents/reviewer.md
+       .sous/scripts/tests.sh
+     Type these next:
+       sous2 check ticket
+       sous2 run ticket --ticket "<text>"
+ok   init wrote .sous/workflows/ticket.yaml as the installed template: same
+ok   init wrote .sous/workflows/wrap-up.yaml as the installed template: same
+ok   init wrote .sous/agents/planner.md as the installed template: same
+ok   init wrote .sous/agents/implementer.md as the installed template: same
+ok   init wrote .sous/agents/reviewer.md as the installed template: same
+ok   init's tests.sh ends with git diff --check: exec git diff --check
+--   the mode of init's tests.sh: -rw-r--r--@
+ok   sh .sous/scripts/tests.sh runs the project's tests and passes: 0
+     Ran 103 tests in 1.801s
+     
+     OK
+--   the project's commit the runs start from: e0c53d2ccfea5c0b47537229e0d6b772b90030e0
+ok   sous2 check ticket exits 0: 0
+ok   sous2 check quick exits 0: 0
+     No problems.
+     No problems.
+ok   ticket.yaml at the runs' commit is init's, byte for byte: same
+
+The four ticket runs start at once:
+--   run A: 20261212-190538-39e2
+--   run B: 20261212-190539-6432
+--   run C: 20261212-190539-57ec
+--   run D: 20261212-190539-58ef
+--   the outside agent of run E: claude -p, pid 69905
+
+== gate 3: run B is killed in the middle of implement, resumed, and ends done
+--   wait 20261212-190539-6432 exited 3, status waiting
+ok   run 20261212-190539-6432 waits for its plan's approval (wait exits 3): 3 approve-plan.1 approval
+ok   sous2 approve 20261212-190539-6432 exits 0: 0
+     Chose the exit approve at approve-plan.1.
+     The sous2 skill is removed from /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2 and /Users/alexmaggioni/.agents/skills/sous2.

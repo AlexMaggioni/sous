@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js skill uninstall
+The sous2 skill is removed from /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous2 and /Users/alexmaggioni/.agents/skills/sous2.
+(exit 0)

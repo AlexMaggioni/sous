@@ -1,0 +1,1 @@
+Summary saved to .sous/out/20261213-025538-7f43/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with a stub line in the .pyi and an IsValidTests class in tests.py. The test run (108 tests) passed. Known gap: .sous/scripts/tests.sh still has the init placeholder as its last line.

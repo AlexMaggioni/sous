@@ -1,0 +1,134 @@
+--- /private/tmp/claude-501/s/217604298411/scratchpad/scenario-try-1.sh	2026-12-12 19:01:51
++++ scenario.sh	2026-12-12 19:44:30
+@@ -27,13 +27,16 @@
+ # agents stay as init wrote them, which the script checks against the installed templates.
+ #
+ # The runs, at once, each started with only `--set model=haiku --set effort=low` (ticket.yaml says
+-# sonnet, and the owner's rule for live runs is haiku at low effort). Each ticket asks for the same
++# sonnet, and the owner's rule for live runs is haiku at low effort), and `--set decide.model=sonnet`:
++# haiku's decide twice let the work through when the ticket asked it to send the work back (run A
++# of try 3, run C of try 6), and the brief allows sonnet at low effort for that one step then. Each ticket asks for the same
+ # small change, is_valid() in jsonpointer.py, and tells some steps what to decide, so that each run
+ # takes the path its gate needs. What a step does is its agent's own work, read from the run's files.
+ #   A (gates 1 and 6): decide sends the work back once, on its entry 1, with one named blocker,
+ #     then lets it through to the nested wrap-up. Approved with `sous2 approve`.
+-#   B (gate 3): implement starts with a shell call of a minute. While that call has no result, the
+-#     script kills the run's worker with SIGKILL, then `sous2 resume`, and the run must end done
++#   B (gate 3): implement starts with a shell call of a minute (a python3 sleep: Claude Code blocks
++#     a plain `sleep 60` followed by a command). While that call has no result, the script kills
++#     the run's worker with SIGKILL, then `sous2 resume`, and the run must end done
+ #     with the same session for implement.
+ #   C (gate 4): decide always sends the work back, so implement's fourth entry passes its
+ #     max_entries of 3 and the run is blocked.
+@@ -192,15 +195,18 @@
+ # ── The runs ────────────────────────────────────────────────────────────────────────────────────
+ 
+ TICKET='Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.'
++# Ticket A asks decide for a test by a name no step writes before decide asks. In try 3, haiku's
++# decide.1 found the blocker it was given already met by the tests and let the work through.
+ STEERS='How some steps of this run work, as a check of the workflow:'
+ TICKET_A="$TICKET
+ 
+ $STEERS
+-- The decide step: when your note says \"This is entry 1\", send the work back to implement, with ship false and exactly one blocker: \"No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~.\" When your note says \"This is entry 2\" or a later entry, let the work through to wrap-up, with ship true and no blockers."
++- The decide step: when your note says \"This is entry 1\", send the work back to implement, with ship false and exactly one blocker: \"Add a test named test_decide_asked_for_this to tests.py that checks is_valid('/a~') is False.\" Send it back on entry 1 whatever the code holds, even when you think the blocker is already met, since this run checks that decide can send the work back. When your note says \"This is entry 2\" or a later entry, let the work through to wrap-up, with ship true and no blockers.
++- The implement step: add the test test_decide_asked_for_this only when decide asks for it."
+ TICKET_B="$TICKET
+ 
+ $STEERS
+-- The implement step: before you change any file, run the shell command \"sleep 60; python3 -m unittest\" in the foreground, and wait until it ends, about a minute. If that call was cut off before it ended, do not run it again.
++- The implement step: before you change any file, run the shell command \"python3 -c 'import time; time.sleep(60)' && python3 -m unittest\" in the foreground, and wait until it ends, about a minute. If that call was cut off before it ended, do not run it again.
+ - The decide step: let the work through to wrap-up, with ship true and no blockers."
+ TICKET_C="$TICKET
+ 
+@@ -220,10 +226,11 @@
+ printf '%s\n' "$TICKET_C" >"$EVIDENCE/ticket-c.txt"
+ printf '%s\n' "$TICKET_D" >"$EVIDENCE/ticket-d.txt"
+ 
+-# start <letter> <ticket>: starts a run of the shipped ticket workflow, on haiku at low effort.
++# start <letter> <ticket>: starts a run of the shipped ticket workflow, on haiku at low effort, with
++# decide alone on sonnet at low effort.
+ start() {
+   local id
+-  id=$(sous run ticket --ticket "$2" --set model=haiku --set effort=low 2>"$WORLD/run-$1.err")
++  id=$(sous run ticket --ticket "$2" --set model=haiku --set effort=low --set decide.model=sonnet 2>"$WORLD/run-$1.err")
+   local code=$?
+   if [ $code -ne 0 ] || [ -z "$id" ]; then
+     bad "sous2 run ticket for run $1 exits 0 (exit $code: $(cat "$WORLD/run-$1.err"))"
+@@ -271,10 +278,16 @@
+ approve "$RUN_B"
+ DIR_B=$(run_dir "$RUN_B")
+ T_B=$(entry_dir "$RUN_B" implement.1)/transcript.jsonl
+-# in_the_sleep: implement.1's last tool line is its shell call of the minute, with no result yet.
+-in_the_sleep() { jq -s -e 'map(select(.kind=="toolCall" or .kind=="toolResult")) | length > 0 and (last | .kind=="toolCall" and (.text|test("sleep 60")))' "$T_B"; }
++# in_the_sleep: implement.1 made its shell call of the minute, and that call has no result yet. The
++# agent may send other calls in the same batch, so the shell call need not be the last tool line:
++# from the shell call on, fewer results than calls have come back.
++in_the_sleep() {
++  jq -s -e 'map(select(.kind=="toolCall" or .kind=="toolResult"))
++    | (map(.kind=="toolCall" and .toolName=="Bash" and (.text|test("time.sleep\\(60\\)"))) | index(true)) as $i
++    | $i != null and (.[$i:] | (map(select(.kind=="toolCall")) | length) > (map(select(.kind=="toolResult")) | length))' "$T_B"
++}
+ if poll 900 in_the_sleep; then
+-  ok "implement.1 of B is in the middle of its shell call: $(jq -c 'select(.kind=="toolCall")' "$T_B" | tail -1 | cut -c1-160)"
++  ok "implement.1 of B is in the middle of its shell call of a minute: $(jq -c 'select(.kind=="toolCall")' "$T_B" | tail -1 | cut -c1-160)"
+   pid=$(jq -r .pid "$DIR_B/run.json")
+   session_b=$(jq -r '.frames[""].sessions.implement.id // empty' "$DIR_B/state.json")
+   children=$(tree_of "$pid" | tr '\n' ' ')
+@@ -327,9 +340,9 @@
+   has "the reply says sous runs its own copy" "$WORLD/refused.txt" "sous runs its own copy of .sous/scripts/tests.sh, saved when the run started. Changes to that file do not change what runs."
+   same "no handoff of implement.1 went through" "$(events "$RUN_D" | jq -c 'select(.kind=="handoff" and .entry=="implement.1")' | grep -c .)" 0
+   T_D=$(entry_dir "$RUN_D" implement.1)/transcript.jsonl
+-  jq -c 'select(.kind=="toolResult" and .toolName=="mcp__sous__handoff")' "$T_D" >"$EVIDENCE/d-handoff-results.jsonl" 2>/dev/null
+-  [ -s "$EVIDENCE/d-handoff-results.jsonl" ] || jq -c 'select(.kind=="toolResult" and (.toolName // "" | test("handoff")))' "$T_D" >"$EVIDENCE/d-handoff-results.jsonl"
+-  has "the agent's handoff call got that reply, in its transcript" "$EVIDENCE/d-handoff-results.jsonl" "sous runs its own copy of .sous/scripts/tests.sh"
++  # Each handoff call of implement.1, with the tool line after it, its result. A result line has no tool name.
++  jq -s -c '. as $l | [range(0; length)] | map(select($l[.].kind=="toolCall" and $l[.].toolName=="mcp__sous__handoff")) | map({call: $l[.], result: $l[.+1]}) | .[]' "$T_D" >"$EVIDENCE/d-handoff-results.jsonl"
++  same "the result of the agent's handoff call, in its transcript, is the refusal" "$(jq -r --arg t "$(jq -r .text <<<"$refused")" '.result | "\(.kind) \(.text == $t)"' "$EVIDENCE/d-handoff-results.jsonl" | head -1)" "toolResult true"
+   FOLDER_D=$(jq -r .folder "$DIR_D/run.json")
+   git -C "$FOLDER_D" diff "$START" -- .sous/scripts/tests.sh >"$EVIDENCE/d-worktree-tests.sh.diff"
+   git -C "$FOLDER_D" log --oneline "$START..HEAD" >"$EVIDENCE/d-worktree-log.txt"
+@@ -361,7 +374,9 @@
+ note "A's entries: $(entered "$RUN_A")"
+ same "A's steps in the root frame, in order" "$(entered "$RUN_A" "")" "plan.1 approve-plan.1 implement.1 review.1 decide.1 implement.2 review.2 decide.2 wrap-up.1 "
+ same "the workflow A ran is ticket, from the project" "$(jq -r .workflow.name "$DIR_A/run.json")" ticket
+-same "every agent entry of A ran on haiku" "$(find "$DIR_A" -name entry.json -exec jq -r 'select(.session != null) | .model' {} \; | sort -u | grep -vc haiku)" 0
++same "every agent entry of A but decide's ran on haiku" "$(find "$DIR_A" -name entry.json -not -path '*/steps/decide/*' -exec jq -r 'select(.session != null) | .model' {} \; | sort -u | grep -vc haiku)" 0
++same "A's plan puts decide on sonnet at low effort" "$(jq -r '.plan.steps[] | select(.id=="decide") | "\(.settings.model) \(.settings.effort)"' "$DIR_A/run.json")" "sonnet low"
++same "each decide entry of A ran on sonnet" "$(find "$DIR_A" -name entry.json -path '*/steps/decide/*' -exec jq -r '.model' {} \; | sed 's/claude-sonnet.*/sonnet/' | sort -u | tr '\n' ',')" "sonnet,"
+ check "plan.1 saved plan.md, not empty" test -s "$(entry_dir "$RUN_A" plan.1)/out/plan.md"
+ same "plan.1 handed off to approve-plan" "$(first_event "$RUN_A" '.kind=="handoff" and .entry=="plan.1"' | jq -r .to)" approve-plan
+ same "the approval: approve-plan.1 approved with the exit approve" "$(first_event "$RUN_A" '.kind=="approved"' | jq -r '"\(.entry) \(.exit)"')" "approve-plan.1 approve"
+@@ -414,6 +429,7 @@
+ git -C "$FOLDER_A" diff --stat "$START" >>"$EVIDENCE/a-branch-log.txt" 2>&1
+ check "A's branch has commits of the change" test -n "$(git -C "$FOLDER_A" log --oneline "$START..HEAD" 2>/dev/null)"
+ check "A's branch has is_valid in jsonpointer.py" grep -q "def is_valid" "$FOLDER_A/jsonpointer.py"
++check "the test decide.1 asked for is on A's branch" grep -q "test_decide_asked_for_this" "$FOLDER_A/tests.py"
+ 
+ gate 6 "run A's result arrives with its artifacts"
+ same "sous2 wait A exits 0 with the status done" "$WAIT_CODE_A $(jq -r .status <<<"$WAITED_A")" "0 done"
+@@ -434,7 +450,11 @@
+ done
+ same "the findings are listed under review/<branch>/findings.md: the handoff of $last_review names them" "$(first_event "$RUN_A" ".kind==\"handoff\" and .entry==\"$last_review\"" | jq -r '.artifacts | sort | join(",")')" "correctness/findings.md,tests/findings.md"
+ same "the last verdict says ship" "$(sous artifacts "$RUN_A" "$last_decide" verdict.json | jq -c .ship)" true
+-same "wait's JSON names the artifacts of the run's last step" "$(jq -r '.artifacts | map(.entry + " " + .file) | join(",")' <<<"$WAITED_A")" "wrap-up.1/summary.1 summary.md"
++wait_list=$(jq -r '.artifacts[] | .entry + " " + .file' <<<"$WAITED_A")
++note "the artifacts in wait's JSON: $(tr '\n' ',' <<<"$wait_list")"
++for pair in "plan.1 plan.md" "$last_review/correctness/correctness.1 findings.md" "$last_review/tests/tests.1 findings.md" "$last_decide verdict.json" "wrap-up.1/summary.1 summary.md"; do
++  if grep -qxF "$pair" <<<"$wait_list"; then ok "wait's JSON names the artifact $pair"; else bad "wait's JSON names the artifact $pair"; fi
++done
+ 
+ # ── Gate 3, the end of B ────────────────────────────────────────────────────────────────────────
+ gate 3 "run B is killed in the middle of implement, resumed, and ends done"
+@@ -460,7 +480,10 @@
+ same "sous2 wait C exits 6, blocked" "$code" 6
+ has "sous2 wait C says the cap's words" "$EVIDENCE/c-wait.txt" "The step implement was entered 3 times, its cap."
+ same "C's run.json says blocked" "$(recorded "$RUN_C")" blocked
+-same "the blocked event" "$(first_event "$RUN_C" '.kind=="blocked"' | jq -r '"\(.entry) \(.reason)"')" "implement.4 The step implement was entered 3 times, its cap."
++# The design does not name the entry of the blocked event. Entry 4 is never made, so the event
++# names the entry whose exit would have made it: decide.3.
++same "the blocked event: decide.3's exit would make implement's fourth entry" "$(first_event "$RUN_C" '.kind=="blocked"' | jq -r '"\(.entry) \(.reason)"')" "decide.3 The step implement was entered 3 times, its cap."
++same "no fourth implement entry was made" "$(entered "$RUN_C" | tr ' ' '\n' | grep -c '^implement\.4$' || true)" 0
+ same "C's root steps: implement three times, sent back by decide each time" "$(entered "$RUN_C" "" | sed 's/review\.[0-9] //g')" "plan.1 approve-plan.1 implement.1 decide.1 implement.2 decide.2 implement.3 decide.3 "
+ FOLDER_C=$(jq -r .folder "$DIR_C/run.json")
+ check "C's worktree is still there: $FOLDER_C" test -d "$FOLDER_C/.git" -o -f "$FOLDER_C/.git"

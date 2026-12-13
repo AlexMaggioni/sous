@@ -1,0 +1,11 @@
+exit 0
+Its helper builder-3, run 20261210-141330-cd70, is gone, with its worktree and its branch sous/20261210-141330-cd70.
+Its helper builder-2, run 20261210-141329-edf8, is gone, with its worktree and its branch sous/20261210-141329-edf8.
+Its helper builder, run 20261210-141328-c852, is gone, with its worktree and its branch sous/20261210-141328-c852.
+Run 20261210-141320-bd06 is gone, with its worktree and its branch sous/20261210-141320-bd06.
+
+$ git worktree list
+<world>/project  3080e4d [main]
+
+$ git branch --list
+* main

@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js tell 20261212-071122-6d11 Hand off with the word KIWI-23396 instead of first-word.
+Sent to work.1.
+(exit 0)

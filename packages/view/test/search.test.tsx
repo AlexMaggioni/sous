@@ -1,10 +1,10 @@
+import type { AgentRow, Catalog, Project, RunRow, ShownStatus } from "@sous-run/sdk";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { AgentRow, Home, Project, RunRow, RunStatus } from "../src/api/contract.ts";
 import { router } from "../src/router.tsx";
-import { fetched, openAt, runRow } from "./helpers/app.tsx";
-import { agentRows, billing, catalogHome, catalogPaths, skillRows, web } from "./helpers/catalog.ts";
+import { fetched, openAt, runRow, type World } from "./helpers/app.tsx";
+import { billing, catalogWorld, projects, web } from "./helpers/catalog.ts";
 import { platformOf, windowOf } from "./helpers/window.ts";
 
 // The search palette: a dialog over the page that finds runs, workflows, agents, skills and MCP
@@ -22,14 +22,14 @@ afterEach(() => {
 
 const LABEL = "Search runs, workflows, agents, skills and MCP servers";
 
-/** A top run of /api/home in `project`, made `hour` o'clock on E's day. */
-const row = (id: string, title: string, status: RunStatus, project: Project, hour: number): RunRow => ({
+/** A run of GET /runs in `project`, made `hour` o'clock on E's day. */
+const row = (id: string, title: string, status: ShownStatus, project: Project, hour: number): RunRow => ({
   ...runRow(id, title, status),
-  project,
+  project: project.dir,
   createdAt: `2026-12-05T${String(hour).padStart(2, "0")}:00:00.000Z`,
 });
 
-// Seven runs, newest first as /api/home lists them. Two need the person, and both are older than
+// Seven runs, newest first as GET /runs lists them. Two need the person, and both are older than
 // the newest five.
 const runs = [
   row("r-2", "Release notes for 0.9", "running", web, 14),
@@ -40,12 +40,24 @@ const runs = [
   row("r-1", "Fix the invoice filter", "waiting", billing, 9),
   row("r-3", "Ticket ENG-412", "waiting", web, 8),
 ];
-const home: Home = { ...catalogHome, runs };
-
-// A second agent named reviewer, billing-api's, beside the user's reviewer.
-const userReviewer = agentRows.find((agent) => agent.name === "reviewer") as AgentRow;
-const billingReviewer: AgentRow = { ...userReviewer, project: billing, file: "/work/billing-api/.claude/agents/reviewer.md", description: "Checks billing changes" };
-const gets = () => ({ ...catalogPaths(), "/api/agents": [...agentRows, billingReviewer] });
+/**
+ * E's catalog and these runs, with a second agent named reviewer: billing-api's, which its
+ * GET /catalog?project=<dir> holds in place of the user's reviewer, as a project's agent shadows the
+ * user's of its name.
+ */
+function worldOf(shown: RunRow[]): World {
+  const world = catalogWorld(shown);
+  const catalogs = world.catalogs as Record<string, Catalog>;
+  const own = catalogs[billing.dir] as Catalog;
+  const billingReviewer: AgentRow = {
+    ...(own.agents.find((agent) => agent.name === "reviewer") as AgentRow),
+    file: "/work/billing-api/.claude/agents/reviewer.md",
+    description: "Checks billing changes",
+  };
+  catalogs[billing.dir] = { ...own, agents: own.agents.map((agent) => (agent.name === "reviewer" ? billingReviewer : agent)) };
+  return world;
+}
+const home = worldOf(runs);
 
 const pathNow = () => window.location.pathname + window.location.search;
 const heading = async (name: string) => within(await screen.findByRole("main")).findByRole("heading", { level: 1, name });
@@ -69,7 +81,7 @@ const optionsNamed = (name: string) => screen.queryAllByRole("option").filter((o
 async function openPage(path: string, title: string, platform = "MacIntel") {
   windowOf(1440);
   undoPlatform = platformOf(platform);
-  openAt(path, home, { gets: gets() });
+  openAt(path, home);
   await heading(title);
 }
 
@@ -120,7 +132,7 @@ test("the Search row shows the shortcut and opens the palette, and Escape closes
 
 test("at 375 wide the topbar's search button opens the palette, and so does the drawer's Search row", async () => {
   windowOf(375);
-  openAt("/", home, { gets: gets() });
+  openAt("/", home);
   await heading("Home");
   const user = userEvent.setup();
 
@@ -136,14 +148,14 @@ test("at 375 wide the topbar's search button opens the palette, and so does the 
   expect(screen.getByRole("dialog", { name: "Search" })).toBeInTheDocument();
 });
 
-test("the Build lists load once the first page has shown, after its home, with the palette never opened", async () => {
+test("the Build lists load once the first page has shown, after its runs, with the palette never opened", async () => {
   await openPage("/", "Home");
-  const lists = ["/api/workflows", "/api/agents", "/api/skills", "/api/mcp"];
+  const lists = ["/api/v1/catalog", ...projects.map((project) => `/api/v1/catalog?project=${encodeURIComponent(project.dir)}`)];
   await waitFor(() => expect(lists.every((path) => fetched.includes(path))).toBe(true));
   expect(palette()).toBeNull();
-  // The page read its home before any list.
-  expect(fetched.indexOf("/api/home")).toBeGreaterThanOrEqual(0);
-  expect(fetched.slice(0, fetched.indexOf("/api/home") + 1).filter((path) => lists.includes(path))).toEqual([]);
+  // The page read its runs before any list.
+  expect(fetched.indexOf("/api/v1/runs")).toBeGreaterThanOrEqual(0);
+  expect(fetched.slice(0, fetched.indexOf("/api/v1/runs") + 1).filter((path) => lists.includes(path))).toEqual([]);
 });
 
 test("with an empty query it lists the runs that need you, then the newest, then the Build groups, 5 each at most", async () => {
@@ -152,13 +164,15 @@ test("with an empty query it lists the runs that need you, then the newest, then
   await search(user, "");
   await screen.findByRole("group", { name: "MCP servers" });
 
-  const waiting = runs.filter((run) => run.needsYou);
-  const rest = runs.filter((run) => !run.needsYou);
+  const waiting = runs.filter((run) => run.waits.length > 0);
+  const rest = runs.filter((run) => run.waits.length === 0);
+  expect(waiting.map((run) => run.id)).toEqual(["r-1", "r-3"]);
   const titles = [...waiting, ...rest].slice(0, 5).map((run) => run.title);
   expect(groupOptions("Runs").map((text) => titles.find((title) => text.startsWith(title)))).toEqual(titles);
+  // E's 3 workflows, its 5 agents and billing-api's reviewer, its 6 skills and its 3 MCP servers.
   expect(groupOptions("Workflows")).toHaveLength(3);
   expect(groupOptions("Agents")).toHaveLength(5);
-  expect(groupOptions("Skills")).toHaveLength(Math.min(5, skillRows.length));
+  expect(groupOptions("Skills")).toHaveLength(5);
   expect(groupOptions("MCP servers")).toHaveLength(3);
 });
 
@@ -166,6 +180,7 @@ test.each([
   ["Runs", "invoice", "Fix the invoice filter"],
   ["Runs", "r-3", "Ticket ENG-412"],
   ["Runs", "billing-api", "Upgrade to Node 24"],
+  ["Runs", "r-7", "Retry webhooks"],
   ["Runs", "failed", "Bump the lockfile"],
   ["Runs", "needs you", "Ticket ENG-412"],
   ["Workflows", "implement-ticket", "implement-ticket"],
@@ -246,7 +261,7 @@ test("the arrow keys move the highlight, and Enter opens the highlighted page wi
   await waitFor(() => expect(palette()).toBeNull());
 });
 
-test("Enter on a run opens its page, and on an MCP server opens its page with no ?project", async () => {
+test("Enter on a run opens its page, and on a user's MCP server opens its page with ?project=~", async () => {
   await openPage("/", "Home");
   const user = userEvent.setup();
   await search(user, "lockfile");
@@ -257,7 +272,28 @@ test("Enter on a run opens its page, and on an MCP server opens its page with no
   await search(user, "github");
   await waitFor(() => expect(optionsNamed("github")).toHaveLength(1));
   await user.keyboard("{Enter}");
-  await waitFor(() => expect(pathNow()).toBe("/mcp/github"));
+  await waitFor(() => expect(pathNow()).toBe("/mcp/github?project=~"));
+});
+
+test("Enter or a click on a skill or an MCP server opens its page with its place: ~ for the user's, the dir for a project's", async () => {
+  await openPage("/", "Home");
+  const user = userEvent.setup();
+  await search(user, "security-review");
+  await waitFor(() => expect(optionsNamed("security-review")).toHaveLength(1));
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pathNow()).toBe("/skills/security-review?project=~"));
+
+  await search(user, "slack");
+  await waitFor(() => expect(optionsNamed("slack")).toHaveLength(1));
+  expect(optionsNamed("slack")[0]?.textContent).toContain("web");
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pathNow()).toBe(`/mcp/slack?project=${encodeURIComponent(web.dir)}`));
+  await waitFor(() => expect(palette()).toBeNull());
+
+  await search(user, "release-notes");
+  await waitFor(() => expect(optionsNamed("release-notes")).toHaveLength(2));
+  await user.click(within(screen.getByRole("group", { name: "Skills" })).getAllByRole("option")[0] as HTMLElement);
+  await waitFor(() => expect(pathNow()).toBe(`/skills/release-notes?project=${encodeURIComponent(web.dir)}`));
 });
 
 test("with a query the best match comes first and has the highlight, whatever its group", async () => {
@@ -309,14 +345,14 @@ test("the no-match line sits in a polite status region, there before the person 
   await waitFor(() => expect(status).toHaveTextContent(""));
 });
 
-test("search never matches the text of a run's need or message", async () => {
+test("search never matches the text of what a run waits for", async () => {
   windowOf(1440);
   undoPlatform = platformOf("MacIntel");
   const asking: RunRow = {
     ...row("r-9", "Fix the invoice filter", "waiting", billing, 15),
-    needs: [{ member: "reviewer", kind: "question", seq: 3, text: "Should the quokka export keep its header?", at: "2026-12-05T15:00:00.000Z" }],
+    waits: [{ kind: "question", entry: "review.1", text: "Should the quokka export keep its header?", since: "2026-12-05T09:01:00.000Z" }],
   };
-  openAt("/", { ...home, runs: [asking, ...runs] }, { gets: gets() });
+  openAt("/", worldOf([asking, ...runs]));
   await heading("Home");
   const user = userEvent.setup();
   await search(user, "quokka");
@@ -326,7 +362,7 @@ test("search never matches the text of a run's need or message", async () => {
 
 test("at 375 wide, closing the palette opened from the drawer gives the focus to the menu button, as the drawer is gone", async () => {
   windowOf(375);
-  openAt("/", home, { gets: gets() });
+  openAt("/", home);
   await heading("Home");
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Open the sidebar" }));

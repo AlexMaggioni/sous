@@ -1,0 +1,1 @@
+Entry 2: ship true, no blockers. Both reviews found none. Mention in wrap-up: plan.md and a code comment wrongly say "/a\n" is invalid. The code and tests.py:717 accept it, as the ticket allows any character except an unescaped "~". Verdict saved in decide.2/verdict.json.

@@ -1,0 +1,42 @@
+{
+  "id": "20261208-190511-0614",
+  "status": "done",
+  "createdAt": "2026-12-09T00:05:11.893Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.X49qx7/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.X49qx7/sous/worktrees/20261208-190511-0614",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "In this repo, add slug.js exporting a function slug(text) (CommonJS, module.exports = { slug } or module.exports = slug is fine, but also make `require('./slug.js').slug` work if feasible). It lowercases the text, turns each run of characters other than letters and digits into one dash, and trims dashes from both ends. Add slug.test.js that checks three cases with node:assert and passes with `node slug.test.js`. Run the test. Commit your work on your branch (git add and git commit) before you hand to done. In the done message, say the files and that the test passed.",
+  "team": {
+    "start": "sonnet-slug",
+    "members": {
+      "sonnet-slug": {
+        "agent": "sonnet-slug",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low",
+        "harness": "claude"
+      }
+    }
+  },
+  "agents": {
+    "sonnet-slug": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-190511-0614",
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-190502-0a2c",
+    "member": "agent",
+    "name": "sonnet-slug",
+    "why": "Best of three: the sonnet entrant at low effort."
+  },
+  "pid": 77227,
+  "endedAt": "2026-12-09T00:05:21.282Z",
+  "result": "Added slug.js and slug.test.js and committed them on branch sous/20261208-190511-0614 (commit e2a379b). slug.js exports the function directly and also as .slug, so require('./slug.js').slug works. slug.test.js checks three cases with node:assert. I ran `node slug.test.js` and it passed."
+}

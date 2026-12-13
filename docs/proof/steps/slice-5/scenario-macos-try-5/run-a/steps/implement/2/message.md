@@ -1,0 +1,5 @@
+The blocker from decide is met. tests.py already has test_decide_asked_for_this in IsValidTests, and it checks is_valid('/a~') is False. I did not add a second copy.
+
+Tests run: `python3 -m unittest` gives all OK, and `sh .sous/scripts/tests.sh` exits 0.
+
+Not done: the commit. The previous `git commit` was denied by the auto-mode permission classifier. I did not retry it, because the rule is not to get a denied action done another way. The changes are in the worktree, on sous/20261212-193621-296a, against 96cc806: jsonpointer.py, jsonpointer-stubs/__init__.pyi and tests.py. The commit message is "Add is_valid(pointer) to check a JSON pointer string", with the Haiku 5.5 Co-Authored-By line. It needs someone with commit permission to commit these files, or the permission to be allowed for the next step.

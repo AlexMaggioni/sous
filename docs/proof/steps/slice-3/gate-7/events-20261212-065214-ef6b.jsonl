@@ -1,0 +1,5 @@
+{"seq":1,"at":"2026-12-12T11:52:15.035Z","kind":"entered","frame":"","entry":"gate.1","step":"gate","stepKind":"approval"}
+{"seq":2,"at":"2026-12-12T11:52:15.035Z","kind":"approval","frame":"","entry":"gate.1","text":"Ship it today?\nThe second line of the approval.\n","exits":["ship"],"inputs":[]}
+{"seq":3,"at":"2026-12-12T11:52:15.037Z","kind":"status","frame":"","status":"waiting"}
+{"seq":4,"at":"2026-12-12T11:53:16.919Z","kind":"approved","frame":"","entry":"gate.1","exit":"ship","note":"Ship."}
+{"seq":5,"at":"2026-12-12T11:53:17.014Z","kind":"status","frame":"","status":"done"}

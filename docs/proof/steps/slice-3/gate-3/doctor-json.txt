@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js doctor --json
+{"ok":true,"checks":[{"name":"git","state":"ok","text":"ok"},{"name":"Node.js","state":"ok","text":"ok"},{"name":"Claude Code","state":"ok","text":"ok"},{"name":"Codex","state":"ok","text":"ok"},{"name":"Home","state":"ok","text":"ok"},{"name":"Server","state":"ok","text":"ok"},{"name":"Skill","state":"ok","text":"ok"}]}
+(exit 0)

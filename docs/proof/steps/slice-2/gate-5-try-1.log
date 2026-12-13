@@ -1,0 +1,75 @@
+gate-5, 2026-12-11 23:16:51 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa2/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW
+harness: claude
+ok   sous check passes the workflow
+--   run 20261211-231653-b2e6: clean
+--   wait 20261211-231653-b2e6 exited 0, status done
+--   kept the files of 20261211-231653-b2e6 in gate-5/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the run works in a worktree: worktree
+--   the worktree: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW/home/worktrees/20261211-231653-b2e6
+git status --porcelain:
+
+git status --porcelain --ignored:
+!! .sous/notes.md
+!! .sous/out/
+find .sous:
+.sous
+.sous/.gitignore
+.sous/config.json
+.sous/notes.md
+.sous/out
+.sous/out/.gitignore
+.sous/scripts
+.sous/scripts/check.sh
+.sous/scripts/setup.sh
+.sous/workflows
+.sous/workflows/clean.yaml
+ok   git status --porcelain in the worktree: 
+ok   git status --ignored shows no report.md
+ok   git status --ignored shows no summary.json
+ok   git status --ignored shows no extra.txt
+ok   git status --ignored shows no final.md
+ok   git status --ignored shows no out/20261211-231653-b2e6
+ok   the run's .sous/out/20261211-231653-b2e6 is gone (decision 77)
+ok   no artifact anywhere in the worktree: 
+ok   check.sh saw report.md in the output folder
+FAIL write's git status --porcelain during the run: got 'git status --porcelain --ignored:
+git status --porcelain:', want ''
+ok   pack's git status --porcelain during the run: 
+{"entry":"write.1","file":"report.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW/home/runs/20261211-231653-b2e6/steps/write/1/out/report.md","bytes":16,"at":"2026-12-12T04:17:01.689Z"}
+{"entry":"pack.1","file":"extra.txt","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW/home/runs/20261211-231653-b2e6/steps/pack/1/out/extra.txt","bytes":33,"at":"2026-12-12T04:17:03.457Z"}
+{"entry":"pack.1","file":"summary.json","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW/home/runs/20261211-231653-b2e6/steps/pack/1/out/summary.json","bytes":12,"at":"2026-12-12T04:17:03.457Z"}
+{"entry":"last.1","file":"final.md","path":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5.ys88rW/home/runs/20261211-231653-b2e6/steps/last/1/out/final.md","bytes":6,"at":"2026-12-12T04:17:09.772Z"}
+ok   the files in the run's folder: last.1 final.md|pack.1 extra.txt|pack.1 summary.json|write.1 report.md|
+ok   the artifacts in the result: last.1 final.md|pack.1 extra.txt|pack.1 summary.json|write.1 report.md|
+ok   write.1 report.md: its path is in the run's folder and exists
+ok   write.1 report.md: its bytes: 16
+ok   pack.1 extra.txt: its path is in the run's folder and exists
+ok   pack.1 extra.txt: its bytes: 33
+ok   pack.1 summary.json: its path is in the run's folder and exists
+ok   pack.1 summary.json: its bytes: 12
+ok   last.1 final.md: its path is in the run's folder and exists
+ok   last.1 final.md: its bytes: 6
+ok   the artifacts are in the order of their at: true
+{"entry":"","phase":"setup","command":".sous/scripts/setup.sh","code":0,"ms":203}
+{"entry":"write.1","phase":"handoff","command":".sous/scripts/check.sh","code":1,"ms":174}
+{"entry":"write.1","phase":"handoff","command":".sous/scripts/check.sh","code":0,"ms":59}
+{"entry":"pack.1","phase":"step","command":"printf '{\"files\": 1}' >\"$SOUS_OUT/summary.json\"\necho \"a file the step does not declare\" >\"$SOUS_OUT/extra.txt\"\necho \"git status --porcelain:\"\ngit status --porcelain\necho \"git status --porcelain --ignored:\"\ngit status --porcelain --ignored\n","code":0,"ms":25}
+{"entry":"probe.1","phase":"step","command":"echo \"probe failed on purpose\"; exit 3","code":3,"ms":4}
+ok   the scripts in the result:  setup 0|write.1 handoff 1|write.1 handoff 0|pack.1 step 0|probe.1 step 3|
+ok   the commands of setup and the handoff script: .sous/scripts/check.sh|.sous/scripts/setup.sh|
+ok   scripts.jsonl lines in the run's folder: 4
+ok   the result's codes match scripts.jsonl: 1 0 0 3 
+ok   the setup ran in the worktree
+ok   the run's result is the last step's message
+
+gate-5 FAILED: 1 of 32 checks failed
+
+-- Note added by the QA agent after this run. The one failed check is a fault of the script, not of
+-- sous: it read the output of check.sh's two runs (two lines of scripts.jsonl) as one, so the
+-- second run's header fell between the first run's headers. Both runs printed an empty
+-- `git status --porcelain` (gate-5-try-1/run/steps/write/1/scripts.jsonl). The script now reads each
+-- run on its own, and gate-5.log is the run of the fixed script.

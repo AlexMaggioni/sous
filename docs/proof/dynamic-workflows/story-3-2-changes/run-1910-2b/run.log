@@ -1,0 +1,270 @@
+# story 3, gate 2b, commit cd673c99, 2026-12-10T19:10:34Z
+== a project with a failing test and the agent file builder, and sous serve on its sous home
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme
+   committed test/cache.test.js, and wrote the agent file .claude/agents/builder.md (Haiku, low)
+   $ sous catalog
+     exit 0
+     stdout: harnesses
+     stdout:   claude  ready  Claude Code 2.1.341  models: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m]
+     stdout:                                       efforts: low, medium, high, xhigh, max
+     stdout:   codex   ready  Codex 0.169.0        models: gpt-6-luna, gpt-5.6-luna
+     stdout:                                       efforts: none, minimal, low, medium, high, xhigh
+     stdout: workflows
+     stdout:   none
+     stdout: agents
+     stdout:   build-planner  claude  opus   home     Plans the build of one stage from its design and its skeleton alone, as tickets, and reports every gap it had to guess. Changes nothing. The blueprint skill runs it before a stage's design closes, and its tickets become the stage's.
+     stdout:   builder        claude  haiku  project
+     stdout:   fact-checker   claude  opus   home     Tests what a design says about the existing code against the code itself, and reports each statement that is false. Changes nothing. The architecture and blueprint skills start it once a design has a direction, and send it each later part.
+     stdout:   gate-checker   claude  opus   home     Reads a finished design draft cold and reports each gate of the intent it doesn't fully deliver, each contradiction, and each choice the next step would have to guess. Changes nothing. The architecture skill runs it before a round closes.
+     stdout:   implementer    claude  opus   home     Builds one ticket of a stage, tests first, then answers its reviewer's blockers until none is left. Never weakens a test. The build's runner starts one per ticket, several at once, each alone in its own folder.
+     stdout:   reviewer       claude  opus   home     Reviews one ticket's change with a fresh context, records its blockers and warnings, and checks that no test checks less than when it first failed. Changes no file. The build's runner starts one per ticket, after its implementer.
+     stdout:   verifier       claude  opus   home     Proves each gate of the intent on the running result with a script the runner can rerun with no agent, and records it passed with its evidence, failed, or waiting for the user with steps. Never weakens a proof, and changes no code. The build's runner starts it on a gate whose script is missing or failed.
+   $ sous serve --port 52862 --no-open   (pid 97807, in the project)
+     the server answers on port 52862, after 2 seconds
+   ok
+== the person starts it with sous run "Best of three: ..."
+   $ sous run --json --set model=sonnet --set effort=low Best of three: get test/cache.test.js to pass, and keep the best of three tries. Do these steps in order.
+1. Add the line assert.equal(cache.get("c"), 3); to test/cache.test.js, right before its console.log line. Then commit it with git add and git commit, so the builders see it.
+2. In one turn, start three helpers with the tool mcp__sous__start, each with name "builder", place "worktree", a why of one line, and the prompt "Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. Commit on your branch. Hand to done with what you changed, in three lines at most." Start no other helper.
+3. End your turn without a handoff, to wait. Each result comes in a later prompt and names the helper's branch and folder. While a helper still works, end your turn again. Call no handoff before step 6, since a handoff to done ends the run and stops the helpers.
+4. Once the three results are in, run these four commands in your shell for each helper, with its branch and folder: git log --oneline HEAD..<branch>, then git -C <folder> status --short, then git diff --stat HEAD...<branch>, then (cd <folder> && node test/cache.test.js).
+5. Pick one helper whose test passes and whose folder has no uncommitted change, and run git merge --ff-only <its branch>.
+6. Hand to done with a message whose first line is "TOOK: <branch>", with the branch you merged, and whose second line is "NOT TAKEN: " and the other two branches.
+     exit 0
+     stdout: {"id":"20261210-141039-1826"}
+     run 20261210-141039-1826
+     the lead started its three builders, after 9 seconds
+   $ sous status --tree 20261210-141039-1826
+     exit 0
+     stdout: 20261210-141039-1826  running      (claude sonnet low, worktree): Best of three: get test/cache.test.js to pass, and keep the best of...
+     stdout:   20261210-141046-38df  running      builder (claude haiku low, worktree): Make test/cache.test.js pass: write src/cache.js. Run node test/cac...
+     stdout:   20261210-141047-be93  running      builder-2 (claude haiku low, worktree): Make test/cache.test.js pass: write src/cache.js. Run node test/cac...
+     stdout:   20261210-141048-1ef1  running      builder-3 (claude haiku low, worktree): Make test/cache.test.js pass: write src/cache.js. Run node test/cac...
+   ok
+== the lead's page while the builders work: one line per builder, and a builder's card
+   page: helpers 20261210-141039-1826 1-lead-with-helpers.png
+     ok   the lead's page has the line "agent started a helper, builder, to ..."
+     ok   the lead's page has the line "agent started a helper, builder-2, to ..."
+     ok   the lead's page has the line "agent started a helper, builder-3, to ..."
+     ok   it has 3 such lines, one per helper in the record
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/1-lead-with-helpers.png
+   page: card 20261210-141039-1826 20261210-141046-38df 2-builder-card-while-working.png
+     ok   builder's card: Why reads "Builder try 1 of 3 for src/cache.js."
+     ok   builder's card: What reads "The agent builder"
+     ok   builder's card: Settings reads "Claude Code, haiku, low effort"
+     ok   builder's card: Folder ends in 20261210-141046-38df
+     ok   builder's card: Branch reads sous/20261210-141046-38df
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/2-builder-card-while-working.png
+   ok
+== the run ends, and the records, the tree and the branches are kept
+     the run ended, or a run of its tree waits for a usage limit, after 16 seconds
+   $ sous wait 20261210-141039-1826 --timeout 120 --json
+     exit 0
+     stdout: {"id":"20261210-141039-1826","status":"done","result":"TOOK: sous/20261210-141048-1ef1\nNOT TAKEN: sous/20261210-141046-38df, sous/20261210-141047-be93"}
+   $ sous status --tree 20261210-141039-1826
+     exit 0
+     stdout: 20261210-141039-1826  done         (claude sonnet low, worktree): TOOK: sous/20261210-141048-1ef1 NOT TAKEN: sous/20261210-141046-38d...
+     stdout:   20261210-141046-38df  done         builder (claude haiku low, worktree): Added src/cache.js: lru(size) returns a Map-backed cache (get/set m...
+     stdout:   20261210-141047-be93  done         builder-2 (claude haiku low, worktree): Added src/cache.js: lru(size) returns a Map-backed get/set cache th...
+     stdout:   20261210-141048-1ef1  done         builder-3 (claude haiku low, worktree): Added src/cache.js: an lru(size) cache with get/set that evicts the...
+     the result: TOOK: sous/20261210-141048-1ef1
+NOT TAKEN: sous/20261210-141046-38df, sous/20261210-141047-be93
+   ok
+== the pages at the end: the builders, the card and page of the builder the lead took, and the end
+   page: helpers 20261210-141039-1826 3-lead-with-helpers-done.png
+     ok   the lead's page has the line "agent started a helper, builder, to ..."
+     ok   the lead's page has the line "agent started a helper, builder-2, to ..."
+     ok   the lead's page has the line "agent started a helper, builder-3, to ..."
+     ok   it has 3 such lines, one per helper in the record
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/3-lead-with-helpers-done.png
+   page: card 20261210-141039-1826 20261210-141048-1ef1 4-card-taken-builder.png
+     ok   builder-3's card: Why reads "Builder try 3 of 3 for src/cache.js."
+     ok   builder-3's card: What reads "The agent builder"
+     ok   builder-3's card: Settings reads "Claude Code, haiku, low effort"
+     ok   builder-3's card: Folder ends in 20261210-141048-1ef1
+     ok   builder-3's card: Branch reads sous/20261210-141048-1ef1
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/4-card-taken-builder.png
+   page: head 20261210-141048-1ef1 5-taken-builder-page.png
+     ok   builder-3's page: its head reads "Started by agent in run 20261210-141039-1826: Builder try 3 of 3 for src/cache.js."
+     ok   builder-3's page: its brief is headed "agent to", the member that started it
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/5-taken-builder-page.png
+   page: end 20261210-141039-1826 6-end.png
+     ok   the lead's page ends with "The run is done. The last message is its result."
+     ok   the result shows, with its first line "TOOK: sous/20261210-141048-1ef1"
+     page-3.mjs exited 0; the screenshot is docs/proof/dynamic-workflows/story-3-2b/6-end.png
+   ok
+== the records, turns and branches show what the lead chose, and the run went as walk-through b says
+     ok   the lead's run 20261210-141039-1826 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the project and the sous home have no workflows folder
+     ok   the run is the prompt's one member: agent
+     ok   the lead's record has 3 helper(s); the walk-through has 3
+     ok   each helper came from a call to start in the lead's turns
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run 20261210-141039-1826 is done
+     ok   the lead works in its worktree /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141039-1826 on sous/20261210-141039-1826
+     the lead called start 3 times:
+       turn 1: {"name":"builder","place":"worktree","why":"Builder try 1 of 3 for src/cache.js.","prompt":"Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. C..."} -> Started the helper builder, run 20261210-141046-38df: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r
+       turn 1: {"name":"builder","place":"worktree","why":"Builder try 2 of 3 for src/cache.js.","prompt":"Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. C..."} -> Started the helper builder-2, run 20261210-141047-be93: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_
+       turn 1: {"name":"builder","place":"worktree","why":"Builder try 3 of 3 for src/cache.js.","prompt":"Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. C..."} -> Started the helper builder-3, run 20261210-141048-1ef1: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_
+     ok   the lead's record has 3 helpers, one per start that worked (3)
+     ok   the reply's run 20261210-141046-38df is a helper in the lead's record, named builder
+     ok   run 20261210-141046-38df's parent is agent of run 20261210-141039-1826
+     ok   run 20261210-141046-38df was made at 2026-12-10T19:10:46.448Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Builder try 1 of 3 for src/cache.js."
+     ok   the reply's run 20261210-141047-be93 is a helper in the lead's record, named builder-2
+     ok   run 20261210-141047-be93's parent is agent of run 20261210-141039-1826
+     ok   run 20261210-141047-be93 was made at 2026-12-10T19:10:47.316Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Builder try 2 of 3 for src/cache.js."
+     ok   the reply's run 20261210-141048-1ef1 is a helper in the lead's record, named builder-3
+     ok   run 20261210-141048-1ef1's parent is agent of run 20261210-141039-1826
+     ok   run 20261210-141048-1ef1 was made at 2026-12-10T19:10:48.136Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Builder try 3 of 3 for src/cache.js."
+     ok   the lead ran git commit before its first start: "sed -i '' '12i\\\nassert.equal(cache.get(\"c\"), 3);\n' test/cache.test.js && sed -i '' '13{/^$/d;}' test"
+     ok   sous status --tree --json lists the lead 20261210-141039-1826 first, then 3 helper(s)
+     ok   sous status --tree lists the helpers builder, builder-2, builder-3
+     ok   builder, run 20261210-141046-38df, is a helper that agent of run 20261210-141039-1826 started
+     ok   builder is done
+     ok   builder is a agent; the walk-through wants a agent
+     ok   builder runs [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]
+     ok   builder works in a worktree
+     ok   the lead said why it started builder: "Builder try 1 of 3 for src/cache.js."
+     ok   builder works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141046-38df on sous/20261210-141046-38df
+     ok   builder's branch has the lead's new case
+     ok   builder committed src/cache.js on its branch: 511e73b Add LRU cache in src/cache.js
+     ok   builder-2, run 20261210-141047-be93, is a helper that agent of run 20261210-141039-1826 started
+     ok   builder-2 is done
+     ok   builder-2 is a agent; the walk-through wants a agent
+     ok   builder-2 runs [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]
+     ok   builder-2 works in a worktree
+     ok   the lead said why it started builder-2: "Builder try 2 of 3 for src/cache.js."
+     ok   builder-2 works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141047-be93 on sous/20261210-141047-be93
+     ok   builder-2's branch has the lead's new case
+     ok   builder-2 committed src/cache.js on its branch: 505e2b0 Add lru cache in src/cache.js
+     ok   builder-3, run 20261210-141048-1ef1, is a helper that agent of run 20261210-141039-1826 started
+     ok   builder-3 is done
+     ok   builder-3 is a agent; the walk-through wants a agent
+     ok   builder-3 runs [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]; the walk-through wants [{"name":"builder","harness":"claude","model":"haiku","effort":"low"}]
+     ok   builder-3 works in a worktree
+     ok   the lead said why it started builder-3: "Builder try 3 of 3 for src/cache.js."
+     ok   builder-3 works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141048-1ef1 on sous/20261210-141048-1ef1
+     ok   builder-3's branch has the lead's new case
+     ok   builder-3 committed src/cache.js on its branch: de6ca34 Add LRU cache in src/cache.js
+     ok   the lead read "The helper builder, run 20261210-141046-38df, is done. It worked on the branch sous/20261210-141046-38df in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141046-38df."
+     ok   the lead read "The helper builder-2, run 20261210-141047-be93, is done. It worked on the branch sous/20261210-141047-be93 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141047-be93."
+     ok   the lead read "The helper builder-3, run 20261210-141048-1ef1, is done. It worked on the branch sous/20261210-141048-1ef1 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141048-1ef1."
+     ok   the lead read "No helper of yours still works."
+     ok   start's reply for builder is "Started the helper builder, run 20261210-141046-38df: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141046-38df on the branch sous/20261210-141046-38df, made from your last commit. Your uncommitted changes are not in it. Its result comes to you as a message from builder. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for builder-2 is "Started the helper builder-2, run 20261210-141047-be93: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141047-be93 on the branch sous/20261210-141047-be93, made from your last commit. Your uncommitted changes are not in it. Its result comes to you as a message from builder-2. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   start's reply for builder-3 is "Started the helper builder-3, run 20261210-141048-1ef1: the agent builder on Claude Code, haiku, low. It works in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141048-1ef1 on the branch sous/20261210-141048-1ef1, made from your last commit. Your uncommitted changes are not in it. Its result comes to you as a message from builder-3. Go on with your work, or end your turn without a handoff to wait for the result."
+     ok   the note on builder's result ends with "The message below is from builder."
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     ok   the note on builder-3's result ends with "The message below is from builder-3."
+     ok   the lead handed to done once, and sous replied "Handed to done: the run ends with your message as its result. End your turn now."
+     ok   the lead ran git merge --ff-only, in its shell command 4 of 4: "git merge --ff-only sous/20261210-141048-1ef1 | tail -2"
+     ok   the lead ran /git log --oneline HEAD\.\.\S+/ in command 3, before the one that merged
+     ok   the lead ran /git -C \S+ status --short/ in command 3, before the one that merged
+     ok   the lead ran /git diff --stat HEAD\.\.\.\S+/ in command 3, before the one that merged
+     ok   the lead ran /node test\/cache\.test\.js/ in command 3, before the one that merged
+     ok   the lead's shell printed builder's head "511e73b Add LRU cache in src/cache.js" before the merge
+     ok   the lead's shell printed builder-2's head "505e2b0 Add lru cache in src/cache.js" before the merge
+     ok   the lead's shell printed builder-3's head "de6ca34 Add LRU cache in src/cache.js" before the merge
+     ok   the note on builder's result says "The helper builder, run 20261210-141046-38df, is done. It worked on the branch sous/20261210-141046-38df in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141046-38df.", then "2 of your 3 helpers still work: builder-2, builder-3."
+     ok   builder's result follows its note: "Added src/cache.js: lru(size) returns a Map-backed cache (get/set mark keys most recent, set evicts the least recent pas"
+     ok   the note on builder-2 and builder-3's result says "The helper builder-2, run 20261210-141047-be93, is done. It worked on the branch sous/20261210-141047-be93 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141047-be93." and "The helper builder-3, run 20261210-141048-1ef1, is done. It worked on the branch sous/20261210-141048-1ef1 in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.8O1nme/sous/worktrees/20261210-141048-1ef1.", then "No helper of yours still works."
+     ok   builder-2's result follows its note: "Added src/cache.js: lru(size) returns a Map-backed get/set cache that evicts the least recently used key; get and set bo"
+     ok   builder-3's result follows its note: "Added src/cache.js: an lru(size) cache with get/set that evicts the least recently used key. node test/cache.test.js pas"
+     ok   the lead had a note on each of its 3 helpers' results, in this order: builder, then builder-2 and builder-3
+     ok   the last note says "No helper of yours still works."
+     the results came in 2 notes for 3 helpers
+     ok   the result's first line names a builder's branch: "TOOK: sous/20261210-141048-1ef1"
+     ok   the lead's branch sous/20261210-141039-1826 is at de6ca34, the head of sous/20261210-141048-1ef1
+     ok   node test/cache.test.js in the lead's folder prints "cache test passes"
+     ok   the result names sous/20261210-141046-38df as not taken
+     ok   the result names sous/20261210-141047-be93 as not taken
+     ok   builder keeps its worktree and its branch
+     ok   builder-2 keeps its worktree and its branch
+     ok   builder-3 keeps its worktree and its branch
+     ok   Claude Code kept the session dd16d8af-22f6-4784-ad76-87d327fa3ab7 of agent, run 20261210-141039-1826
+     ok   its 12 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 936fa22d-c429-461f-97e9-ee81c3c546f7 of builder, run 20261210-141046-38df
+     ok   its 5 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 4147d49b-8f77-4203-b4ab-2b0e0b3ade4f of builder, run 20261210-141047-be93
+     ok   its 6 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 279c6818-9e64-4073-b16c-70c7751972d5 of builder, run 20261210-141048-1ef1
+     ok   its 4 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     COST run 20261210-141039-1826 agent: Claude Code sonnet low, $0.1078
+     COST run 20261210-141046-38df builder: Claude Code haiku low, $0.0046
+     COST run 20261210-141047-be93 builder: Claude Code haiku low, $0.0046
+     COST run 20261210-141048-1ef1 builder: Claude Code haiku low, $0.0045
+     COST total: $0.1216 on Claude Code
+   FAILED (exit 1)
+== the check fails on records where the lead did not merge, a builder shared the folder, the result names no builder's branch, the lead's shell never showed a builder's commit, or a note's count named the helpers in another order
+     break merge: the check exited 1; its FAIL lines:
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     FAIL the lead ran git merge --ff-only, in its shell command 0 of 4: undefined
+     FAIL the lead ran /git log --oneline HEAD\.\.\S+/ in command 3, before the one that merged
+     FAIL the lead ran /git -C \S+ status --short/ in command 3, before the one that merged
+     FAIL the lead ran /git diff --stat HEAD\.\.\.\S+/ in command 3, before the one that merged
+     FAIL the lead ran /node test\/cache\.test\.js/ in command 3, before the one that merged
+     FAIL the lead's shell printed builder's head "511e73b Add LRU cache in src/cache.js" before the merge
+     FAIL the lead's shell printed builder-2's head "505e2b0 Add lru cache in src/cache.js" before the merge
+     FAIL the lead's shell printed builder-3's head "de6ca34 Add LRU cache in src/cache.js" before the merge
+     break place: the check exited 1; its FAIL lines:
+     FAIL builder works in a folder
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     break took: the check exited 1; its FAIL lines:
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     FAIL the result's first line names a builder's branch: "TOOK: main"
+     FAIL the lead's branch sous/20261210-141039-1826 is at de6ca34, the head of undefined
+     FAIL the result names sous/20261210-141048-1ef1 as not taken
+     break look: the check exited 1; its FAIL lines:
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     FAIL the lead's shell printed builder's head "511e73b Add LRU cache in src/cache.js" before the merge
+     FAIL the lead's shell printed builder-2's head "505e2b0 Add lru cache in src/cache.js" before the merge
+     FAIL the lead's shell printed builder-3's head "de6ca34 Add LRU cache in src/cache.js" before the merge
+     break notes: the check exited 1; its FAIL lines:
+     FAIL the note on builder-2's result ends with "The message below is from builder-2."
+     FAIL the note on builder's result says "The helper builder, run 20261210-141046-38df, is done. It worked on the branch sous/20261210-141046-38df in <world>/sous/worktrees/20261210-141046-38df.", then "2 of your 3 helpers still work: builder-3, builder-2."; it was "The helper builder, run 20261210-141046-38df, is done. It worked on the branch sous/20261210-141046-38df in <world>/sous/worktrees/20261210-141046-38df. 2 of your 3 helpers still work: builder-2, builder-3. The message below is from builder.\n\n"
+   ok
+== the person runs sous discard <lead>, and the helpers' worktrees and branches go with the run's
+     the check that they are gone, before sous discard, while they are kept:
+     left: the record of run 20261210-141039-1826
+     left: the worktree folder of run 20261210-141039-1826
+     left: the branch sous/20261210-141039-1826
+     left: git lists the worktree of run 20261210-141039-1826
+     left: the record of run 20261210-141046-38df
+     left: the worktree folder of run 20261210-141046-38df
+     left: the branch sous/20261210-141046-38df
+     left: git lists the worktree of run 20261210-141046-38df
+     left: the record of run 20261210-141047-be93
+     left: the worktree folder of run 20261210-141047-be93
+     left: the branch sous/20261210-141047-be93
+     left: git lists the worktree of run 20261210-141047-be93
+     left: the record of run 20261210-141048-1ef1
+     left: the worktree folder of run 20261210-141048-1ef1
+     left: the branch sous/20261210-141048-1ef1
+     left: git lists the worktree of run 20261210-141048-1ef1
+     it fails, as it should
+   $ sous discard 20261210-141039-1826
+     exit 0
+     stdout: Its helper builder-3, run 20261210-141048-1ef1, is gone, with its worktree and its branch sous/20261210-141048-1ef1.
+     stdout: Its helper builder-2, run 20261210-141047-be93, is gone, with its worktree and its branch sous/20261210-141047-be93.
+     stdout: Its helper builder, run 20261210-141046-38df, is gone, with its worktree and its branch sous/20261210-141046-38df.
+     stdout: Run 20261210-141039-1826 is gone, with its worktree and its branch sous/20261210-141039-1826.
+     ok   it printed "Its helper builder, run 20261210-141046-38df, is gone, with its worktree and its branch sous/20261210-141046-38df."
+     ok   it printed "Its helper builder-2, run 20261210-141047-be93, is gone, with its worktree and its branch sous/20261210-141047-be93."
+     ok   it printed "Its helper builder-3, run 20261210-141048-1ef1, is gone, with its worktree and its branch sous/20261210-141048-1ef1."
+     ok   it printed "Run 20261210-141039-1826 is gone, with its worktree and its branch sous/20261210-141039-1826."
+     the check that they are gone, after sous discard:
+     ok   the lead and its three helpers have no record, worktree or branch left
+   ok
+== sous serve stops, and its port no longer answers
+     stopped the server, pid 97807
+     the port no longer answers
+   ok
+story 3, gate 2b: FAILED, see docs/proof/dynamic-workflows/story-3-2b/run.log

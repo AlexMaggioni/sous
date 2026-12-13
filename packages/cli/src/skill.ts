@@ -1,45 +1,51 @@
-// sous skill: the skill that tells an agent how to drive sous, in the skills folder of Claude Code
-// and of Codex. install copies the package's skill/sous folder there, uninstall removes the copy,
-// and status says what each place holds. A copy carries .sous.json with the version that wrote
-// it, which is how sous knows the folder is its own. A copy cannot break when the package moves,
-// as a link does when a Node version manager changes the global folder. It can fall behind the
-// package after an upgrade, so staleNote names such a copy and `sous run` and `sous status` print it.
+// sous skill, carried from sous 0.2.0's skill.ts: the skill that tells an agent how to drive sous,
+// in the skills folder of Claude Code and of Codex. install copies this package's skill/sous
+// folder there, uninstall removes the copy, and status says what each place holds. A
+// copy carries .sous.json with the version that wrote it, which is how sous knows the folder is its
+// own, and how sous doctor knows the skill is current. A copy that sous 0.2.0 installed carries the
+// mark too, so install puts this skill in its place (decision 106).
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHarness } from "@sous-run/harnesses";
-import { Problem } from "./errors.js";
-import { VERSION } from "./home.js";
+import { joined, parse, Usage } from "./args.js";
+import { skillFolders, VERSION } from "./home.js";
+import { json, out } from "./show.js";
+import type { Command } from "./runs.js";
 
+/** The skill's name and its folder's, in the package and in each program's skills folder. */
+const NAME = "sous";
 /** The package's skill folder. src/ and dist/ both sit one folder below it. */
-const SKILL = fileURLToPath(new URL("../skill/sous", import.meta.url));
+const SKILL = fileURLToPath(new URL(`../skill/${NAME}`, import.meta.url));
 
 /** The file that marks a copy as one sous made: { version }. */
 const MARK = ".sous.json";
-/** The end of every sous package's skill folder. A link that ends so is one sous 0.1.0 or a person made to it. */
-const TAIL = ["cli", "skill", "sous"].join(sep);
+/** The end of the cli package's skill folder. A link, or a chain of links, that ends so is one sous 0.1.0 or a person made to it. */
+const TAIL = ["cli", "skill", NAME].join(sep);
 type Program = "claude" | "codex";
 const PROGRAMS: Array<{ id: Program; name: string }> = [
   { id: "claude", name: "Claude Code" },
   { id: "codex", name: "Codex" },
 ];
 
-/** What one program's place for the sous skill holds. */
+/** What one program's place for the skill holds. */
 interface SkillPlace {
   program: Program;
   /** The program's name, as a person reads it. */
   name: string;
   place: string;
-  /** nothing, a copy sous made, a link to a sous package's skill folder, or anything else. */
+  /** nothing, a copy sous made, a link (or a chain of links) to a sous package's skill folder, or anything else. */
   held: "none" | "copy" | "link" | "other";
   /** The version that wrote the copy. */
   version?: string;
-  /** Where the link points. */
+  /** Where the link's chain ends: the folder it reaches, or the last target sous can read when it is broken. */
   target?: string;
-  /** A copy whose files are not the package's, or a link whose folder is gone. */
+  /** A copy whose files are not the package's, or a link whose chain is broken. */
   stale: boolean;
 }
+
+/** A refusal the person fixes on the machine. It exits 1. */
+class Blocked extends Error {}
 
 /** The files of a folder, by their path from it, sorted, without the mark. */
 function filesOf(dir: string): string[] {
@@ -51,10 +57,9 @@ function filesOf(dir: string): string[] {
 
 /** Whether `copy` holds the files of the package's skill folder, and no other. */
 function sameFiles(copy: string): boolean {
-  const source = SKILL;
-  const names = filesOf(source);
+  const names = filesOf(SKILL);
   if (names.join("\n") !== filesOf(copy).join("\n")) return false;
-  return names.every((name) => readFileSync(join(source, name)).equals(readFileSync(join(copy, name))));
+  return names.every((name) => readFileSync(join(SKILL, name)).equals(readFileSync(join(copy, name))));
 }
 
 /** The version in a copy's mark, or undefined when the folder has no mark that reads. */
@@ -67,10 +72,41 @@ function markOf(place: string): string | undefined {
   }
 }
 
-/** What the place of each program holds. The harnesses read where each program looks for skills. */
+/**
+ * The target a link names, from the folder the link is really in, as the file system reads it. It
+ * is undefined when the path is no link, or sous cannot read it, whatever the error.
+ */
+function hop(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? resolve(realpathSync(dirname(path)), readlinkSync(path)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Where the chain of links that starts at a link ends. That is the folder the file system resolves
+ * it to, or, when it resolves nowhere, the last target it can read, which is gone.
+ */
+function chainEnd(link: string): { target: string; gone: boolean } {
+  try {
+    return { target: realpathSync(link), gone: false };
+  } catch {
+    const seen = new Set<string>();
+    let target = link;
+    for (let next = hop(target); next !== undefined && !seen.has(target); next = hop(target)) {
+      seen.add(target);
+      target = next;
+    }
+    return { target, gone: true };
+  }
+}
+
+/** What the place of each program holds. */
 function skillPlaces(): SkillPlace[] {
+  const folders = skillFolders();
   return PROGRAMS.map(({ id, name }) => {
-    const place = join(createHarness(id).places().skills, "sous");
+    const place = join(folders[id], NAME);
     const base = { program: id, name, place };
     let link: boolean;
     try {
@@ -79,9 +115,9 @@ function skillPlaces(): SkillPlace[] {
       return { ...base, held: "none", stale: false };
     }
     if (link) {
-      const target = resolve(dirname(place), readlinkSync(place));
+      const { target, gone } = chainEnd(place);
       if (!target.endsWith(sep + TAIL)) return { ...base, held: "other", stale: false };
-      return { ...base, held: "link", target, stale: !existsSync(target) };
+      return { ...base, held: "link", target, stale: gone };
     }
     const version = markOf(place);
     if (version === undefined) return { ...base, held: "other", stale: false };
@@ -89,25 +125,22 @@ function skillPlaces(): SkillPlace[] {
   });
 }
 
-/** Removes what a place holds: the link itself, never the folder it points at, or the copy. rmSync leaves a broken link there. */
+/** Removes what a place holds: the link itself, never a link further down its chain or the folder it ends at, or the copy. rmSync leaves a broken link there. */
 function clear(one: SkillPlace): void {
   if (one.held === "link") unlinkSync(one.place);
   else rmSync(one.place, { recursive: true, force: true });
 }
 
-/** "a", "a and b", or "a, b and c". */
-const listed = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
-
 /**
- * sous skill install: a copy of the package's skill folder in each program's place, in place of
- * an older copy or of a link to a sous package's skill folder. A place that holds anything else
- * throws a Problem before any write. Each copy is built beside its place and moved in, so a
- * session never reads half of one.
+ * A copy of the package's skill folder in each program's place, in place of an older copy or of a
+ * link whose chain ends at a sous package's skill folder. A place that holds anything else refuses
+ * before any write.
+ * Each copy is built beside its place and moved in, so a session never reads half of one.
  */
-export function installSkill(json: boolean, out: (text: string) => void): number {
+function install(asJson: boolean): number {
   const places = skillPlaces();
   const blocked = places.filter((one) => one.held === "other").map((one) => one.place);
-  if (blocked.length) throw new Problem(`${listed(blocked)} ${blocked.length > 1 ? "hold" : "holds"} something sous did not put there. Move it aside, then run sous skill install again.`);
+  if (blocked.length) throw new Blocked(`${joined(blocked)} ${blocked.length > 1 ? "hold" : "holds"} something sous did not put there. Move it aside, then run sous skill install again.`);
   for (const one of places) {
     const { place } = one;
     const fresh = `${place}.new-${process.pid}`;
@@ -118,29 +151,29 @@ export function installSkill(json: boolean, out: (text: string) => void): number
     clear(one);
     renameSync(fresh, place);
   }
-  if (json) {
-    out(JSON.stringify({ version: VERSION, places: places.map(({ program, place, held, target }) => ({ program, place, replaced: held === "none" ? null : held, ...(target !== undefined ? { target } : {}) })) }, null, 2));
+  if (asJson) {
+    json({ version: VERSION, places: places.map(({ program, place, held, target }) => ({ program, place, replaced: held === "none" ? null : held, ...(target !== undefined ? { target } : {}) })) });
     return 0;
   }
-  out(`The sous skill of sous ${VERSION} is installed:`);
+  out(`The ${NAME} skill of sous ${VERSION} is installed:`);
   for (const one of places) out(`  ${one.name}: ${one.place}${one.held === "link" ? `, in place of a link to ${one.target}` : ""}`);
   out("A session that starts from now on loads it.");
   return 0;
 }
 
-/** sous skill uninstall: removes each copy and each link to a sous package's skill folder. Anything else stays, and is named. */
-export function uninstallSkill(json: boolean, out: (text: string) => void): number {
+/** Removes each copy and each link whose chain ends at a sous package's skill folder. Anything else stays, and is named. */
+function uninstall(asJson: boolean): number {
   const places = skillPlaces();
   const ours = places.filter((one) => one.held === "copy" || one.held === "link");
   const removed = ours.map((one) => one.place);
   const kept = places.filter((one) => one.held === "other").map((one) => one.place);
   for (const one of ours) clear(one);
-  if (json) {
-    out(JSON.stringify({ removed, kept }, null, 2));
+  if (asJson) {
+    json({ removed, kept });
     return 0;
   }
-  out(removed.length ? `The sous skill is removed from ${listed(removed)}.` : "No sous skill is installed.");
-  if (kept.length) out(`${listed(kept)} ${kept.length > 1 ? "hold" : "holds"} something sous did not put there, and ${kept.length > 1 ? "stay" : "stays"}.`);
+  out(removed.length ? `The ${NAME} skill is removed from ${joined(removed)}.` : `No ${NAME} skill is installed.`);
+  if (kept.length) out(`${joined(kept)} ${kept.length > 1 ? "hold" : "holds"} something sous did not put there, and ${kept.length > 1 ? "stay" : "stays"}.`);
   return 0;
 }
 
@@ -154,25 +187,24 @@ function said(one: SkillPlace): string {
   return `${one.place}, from sous ${one.version}${one.stale ? `, and not the skill of this sous, ${VERSION}. ${UPDATE}` : ""}`;
 }
 
-/** sous skill status: what each program's place holds, and whether a copy is the skill of this sous. */
-export function skillStatus(json: boolean, out: (text: string) => void): number {
+/** What each program's place holds, and whether a copy is the skill of this sous. */
+function status(asJson: boolean): number {
   const places = skillPlaces();
-  if (json) {
-    out(JSON.stringify({ version: VERSION, places: places.map(({ program, place, held, version, target, stale }) => ({ program, place, held, version: version ?? null, target: target ?? null, stale })) }, null, 2));
+  if (asJson) {
+    json({ version: VERSION, places: places.map(({ program, place, held, version, target, stale }) => ({ program, place, held, version: version ?? null, target: target ?? null, stale })) });
     return 0;
   }
   for (const one of places) out(`${one.name}: ${said(one)}`);
   return 0;
 }
 
-/** The line that names each stale place, or undefined when none is. A place that cannot be read gives none. */
-export function staleNote(): string | undefined {
-  try {
-    const stale = skillPlaces()
-      .filter((one) => one.stale)
-      .map((one) => one.place);
-    return stale.length ? `The sous skill at ${listed(stale)} is not the skill of this sous, ${VERSION}. ${UPDATE}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
+const ACTIONS: Record<string, (asJson: boolean) => number> = { install, uninstall, status };
+
+/** skill install|uninstall|status [--json]. */
+export const skill: Command = async (args) => {
+  const parsed = parse(args, { json: false });
+  const [action, ...more] = parsed.positionals;
+  const run = action !== undefined && !more.length && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
+  if (!run) throw new Usage("skill takes install, uninstall or status.");
+  return run(parsed.options.json === true);
+};

@@ -1,0 +1,30 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "work": 1
+      },
+      "extra": {},
+      "sessions": {
+        "work": {
+          "id": "220ef09e-16e9-4754-9346-32aa0de1f689",
+          "cost": 0.00434729
+        }
+      },
+      "ended": {
+        "message": "joined-ok",
+        "entry": "work.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T12:12:52.865Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

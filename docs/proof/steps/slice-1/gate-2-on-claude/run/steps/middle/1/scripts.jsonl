@@ -1,0 +1,1 @@
+{"phase":"step","command":"printf \"stdin: \"; cat; echo; echo \"drawn: SCRIPT-$RANDOM$RANDOM\"","code":0,"output":"stdin: RELAY-806729697\ndrawn: SCRIPT-1901022144","ms":6,"at":"2026-12-11T23:13:35.678Z"}

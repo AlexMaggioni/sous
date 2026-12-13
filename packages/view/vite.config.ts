@@ -1,10 +1,25 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// In dev, Vite serves the page, and /api and every POST go to `sous serve` on 4318. A
-// GET for a page stays with Vite. The server refuses a Host other than its own and any Origin, so
-// the proxy sets the Host and removes the Origin.
+// In dev, Vite serves the page, and the calls under /api/v1 go to the server of sous on 4318.
+// The server refuses a Host other than its own and any Origin, so the proxy sets the Host and
+// removes the Origin. The page Vite serves has no <meta name="sous-token">, so the proxy adds the
+// token of the server's server.json, in SOUS_HOME or else ~/.sous. The proxy adds the token to every call that reaches it, from any page or program
+// that can reach Vite's port, so it is for local development only.
 const sous = "http://127.0.0.1:4318";
+
+/** The running server's token, read at each call, or "" when no server runs. */
+function serverToken(): string {
+  try {
+    const home = process.env.SOUS_HOME ?? join(homedir(), ".sous");
+    return (JSON.parse(readFileSync(join(home, "server.json"), "utf8")) as { token?: string }).token ?? "";
+  } catch {
+    return "";
+  }
+}
 
 export default defineConfig({
   plugins: [react()],
@@ -19,11 +34,14 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/": {
+      "/api/v1": {
         target: sous,
         changeOrigin: true,
-        bypass: (req) => (req.method === "POST" || /^\/api(\/|\?|$)/.test(req.url ?? "") ? undefined : req.url),
-        configure: (proxy) => proxy.on("proxyReq", (proxyReq) => proxyReq.removeHeader("origin")),
+        configure: (proxy) =>
+          proxy.on("proxyReq", (proxyReq) => {
+            proxyReq.removeHeader("origin");
+            proxyReq.setHeader("authorization", `Bearer ${serverToken()}`);
+          }),
       },
     },
   },

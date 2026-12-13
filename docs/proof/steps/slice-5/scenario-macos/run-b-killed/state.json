@@ -1,0 +1,39 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "9cbb19bf-6418-4812-a5d2-c683dd6cbe70",
+          "context": true,
+          "cost": 0.009613650000000001
+        },
+        "implement": {
+          "id": "de53f820-829b-42a3-9da3-7455e74cc4f6",
+          "context": true
+        }
+      },
+      "current": {
+        "path": "implement.1",
+        "step": "implement",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "from": "approve-plan.1",
+        "exit": "approve",
+        "received": {
+          "kind": "approval",
+          "step": "approve-plan",
+          "exit": "approve"
+        },
+        "running": true
+      }
+    }
+  }
+}

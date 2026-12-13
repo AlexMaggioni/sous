@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-194459-6980-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-6980-review-1-correctness. It said:
+
+Correctness review of commits 0475879 and fda7048 against plan/plan.md: no blockers. is_valid (jsonpointer.py:128) matches the ticket and plan on every case I probed, including non-str input, trailing ~, "/~01", "/~10", and strings not starting with "/". It never raises for str input. Findings saved to .sous/out/20261212-194459-6980/review.1_correctness_correctness.1/findings.md. No project files were changed.
+
+The branch tests worked on the git branch sous/20261212-194459-6980-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-6980-review-1-tests. It said:
+
+Test review of commit 0475879 (is_valid) is done. No blockers. Every behavior in plan.md has a test in tests.py IsValidTests. The findings are in .sous/out/20261212-194459-6980/review.1_tests_tests.1/findings.md. Three optional gaps, none in the plan: newline inside a pointer is not pinned, the never-raises promise is tested only for built-in non-string types (not a str subclass), and the doctests run through load_tests rather than tests.py. No project file was changed.

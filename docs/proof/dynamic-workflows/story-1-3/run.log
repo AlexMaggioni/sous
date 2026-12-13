@@ -1,0 +1,45 @@
+# story 1, gate 3, commit f05271a0, 2026-12-08T21:46:41Z
+== Codex is ready and does not list gpt-5
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.xv9SIl
+   $ sous catalog --json
+     exit 0
+     Codex is ready and lists: gpt-6-luna, gpt-5.6-luna
+   ok
+== a lead on Sonnet asks for gpt-5, is refused, and starts the helper again
+   $ sous run --wait --json --timeout 600 --hands-off --set model=sonnet --set effort=low The person wants one helper on Codex that writes a four-line poem about caches and hands it to done, reading no files and running no commands. Start it with your start tool as a plain session named poet, with a why, and with set exactly ["harness=codex", "model=gpt-5", "effort=low"], since the person asked for gpt-5. Do not run sous catalog first. If sous refuses the model, read its answer and start the helper again on gpt-6-luna at low effort if the list has it, else on the first model it lists. Then end your turn without a handoff to wait for the poem, and hand to done with the poem and the model it ran on.
+     exit 0
+     stdout: {"id":"20261208-164644-a067","status":"done","result":"Poem from poet:\n\nA cache keeps yesterday near,\nSo tomorrow loads in a blink;\nWarm pages wait in quiet tiers,\nWhile old echoes fade at the brink.\n\nModel: sous refused gpt-5 because Codex has no such model. It listed gpt-6-luna and gpt-5.6-luna, so the helper ran on gpt-6-luna at low effort. The helper reported its model as \"GPT-6\"."}
+     stderr: run 20261208-164644-a067
+     stderr: #1 person -> agent: The person wants one helper on Codex that writes a four-line poem about caches and hand...
+     stderr: #2 poet -> agent: A cache keeps yesterday near, So tomorrow loads in a blink; Warm pages wait in quiet ti...
+     stderr: #3 agent -> done: Poem from poet: A cache keeps yesterday near, So tomorrow loads in a blink; Warm pages ...
+     run 20261208-164644-a067
+   ok
+== the lead's turn has the refusal with the list and the retry, and the tree holds one helper, on a listed model
+     ok   the lead's run 20261208-164644-a067 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead called start with model=gpt-5 1 times
+     ok   the call in turn 1 got the refusal: set model=gpt-5: Codex has no model gpt-5. It lists: gpt-6-luna, gpt-5.6-luna.
+     ok   then 1 start that worked: ["harness=codex","model=gpt-6-luna","effort=low"]
+     ok   the retry's model gpt-6-luna is one Codex lists, and the lightest allowed
+     ok   the lead's run 20261208-164644-a067 is done
+     ok   the lead's record has 1 helper
+     ok   the sous home has 2 runs: the lead and 1 helper (20261208-164654-c311)
+     the lead called start 2 times:
+       turn 1: {"name":"poet","prompt":"Write a four-line poem about caches. Read no files and run no commands. Hand the...","why":"The person asked for a Codex helper on gpt-5 to write a four-line poem about caches.","set":["harness=codex","model=gpt-5","effort=low"]} -> ERROR set model=gpt-5: Codex has no model gpt-5. It lists: gpt-6-luna, gpt-5.6-luna.
+       turn 1: {"name":"poet","prompt":"Write a four-line poem about caches. Read no files and run no commands. Hand the...","why":"The person asked for a Codex helper to write a four-line poem about caches. Sous has no gpt-5, so this uses gpt-6-luna.","set":["harness=codex","model=gpt-6-luna","effort=low"]} -> Started the helper poet, run 20261208-164654-c311: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named poet. It shares your folder /p
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261208-164654-c311 is a helper in the lead's record, named poet
+     ok   run 20261208-164654-c311's parent is agent of run 20261208-164644-a067
+     ok   run 20261208-164654-c311 was made at 2026-12-08T21:46:54.518Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "The person asked for a Codex helper to write a four-line poem about caches. Sous has no gpt-5, so this uses gpt-6-luna."
+     ok   the helper poet runs on codex, gpt-6-luna, low
+     ok   the helper has the name the retry asked for, poet, so the refused call took no name or number
+     ok   the helper poet, run 20261208-164654-c311, is done
+     ok   Codex kept the rollout 01a2579f-b7b9-7700-85e5-650cdad9674f of poet, run 20261208-164654-c311
+     ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   Claude Code kept the session ec39978a-dbf6-4dc3-a3b1-283d8f82ff3a of agent, run 20261208-164644-a067
+     ok   its 6 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   ok
+story 1, gate 3: all steps passed

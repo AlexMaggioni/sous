@@ -1,0 +1,10 @@
+sous2 init wrote these files:
+  .sous/workflows/ticket.yaml
+  .sous/workflows/wrap-up.yaml
+  .sous/agents/planner.md
+  .sous/agents/implementer.md
+  .sous/agents/reviewer.md
+  .sous/scripts/tests.sh
+Type these next:
+  sous2 check ticket
+  sous2 run ticket --ticket "<text>"

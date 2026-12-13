@@ -1,0 +1,7 @@
+git: ok
+Node.js: ok
+Claude Code: ok
+Codex: ok
+Home: ok
+Server: ok
+Skill: ok

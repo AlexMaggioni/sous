@@ -23,25 +23,34 @@ importers:
 
   packages/cli:
     dependencies:
+      '@sous-run/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+    devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.14.0
+        version: 4.14.0(playwright-core@1.65.1)
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+
+  packages/engine:
+    dependencies:
       '@sous-run/harnesses':
         specifier: workspace:*
         version: link:../harnesses
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
       yaml:
         specifier: 2.9.0
         version: 2.9.0
-    devDependencies:
-      '@axe-core/playwright':
-        specifier: 4.14.0
-        version: 4.14.0(playwright-core@1.65.1)
-      '@sous-run/view':
-        specifier: workspace:*
-        version: link:../view
-      playwright:
-        specifier: 1.65.1
-        version: 1.65.1
 
   packages/harnesses:
     dependencies:
@@ -52,6 +61,8 @@ importers:
       typebox:
         specifier: 1.3.2
         version: 1.3.2
+
+  packages/sdk: {}
 
   packages/view:
     dependencies:
@@ -67,6 +78,9 @@ importers:
       '@fontsource/ibm-plex-sans':
         specifier: 5.3.0
         version: 5.3.0
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
       '@tanstack/react-query':
         specifier: 5.108.2
         version: 5.108.2(@types/react@19.3.0)(react@19.3.1)

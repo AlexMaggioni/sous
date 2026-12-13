@@ -4,11 +4,11 @@
 //   node ../../test/with-temp-home.mjs tsx --test "test/**/*.test.ts"
 //
 // HOME, CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME point into a new folder. The Claude
-// token and SOUS_HOME are removed, and so are the markers of a Claude Code or Codex session and of
-// a sous run's member (SOUS_RUN_ID and SOUS_MEMBER), so a test started from an agent's shell runs
-// as a person would. The agent lookup then reads empty login folders. A test gives the same result
-// on every machine and under every login. SOUS_LIVE is removed too, so a package's test command
-// never runs the live stories.
+// token and SOUS_HOME are removed, and so are the markers of a Claude Code or Codex session, of a
+// sous run's member (SOUS_RUN_ID and SOUS_MEMBER) and of a step's entry (SOUS_ENTRY), so a test
+// started from an agent's shell runs as a person would. The agent lookup then reads empty login
+// folders. A test gives the same result on every machine and under every login. SOUS_LIVE is
+// removed too, so a package's test command never runs the live stories.
 //
 // Before HOME moves, PLAYWRIGHT_BROWSERS_PATH, when it is unset, points at the real home's browser
 // cache, so the browser stories find the Chromium that `playwright install` put there. That is
@@ -45,7 +45,7 @@ const env = {
   CODEX_HOME: join(home, ".codex"),
   XDG_CONFIG_HOME: join(home, ".config"),
 };
-for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_MEMBER", "SOUS_LIVE"]) delete env[name];
+for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "SOUS_HOME", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "SOUS_RUN_ID", "SOUS_MEMBER", "SOUS_ENTRY", "SOUS_LIVE"]) delete env[name];
 
 const child = spawn(command, args, { env, stdio: "inherit" });
 child.on("error", (error) => {

@@ -1,0 +1,11 @@
+{
+  "kind": "workflow",
+  "startedAt": "2026-12-12T21:23:20.955Z",
+  "turns": 0,
+  "endedWith": [
+    "wrap.1/second.1"
+  ],
+  "endedAt": "2026-12-12T21:23:44.193Z",
+  "exit": "after",
+  "to": "after"
+}

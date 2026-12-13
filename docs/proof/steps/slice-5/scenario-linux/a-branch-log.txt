@@ -1,0 +1,5 @@
+f715879 test: add test_decide_asked_for_this for is_valid('/a~')
+6b55431 Add is_valid() to check JSON pointer syntax
+ jsonpointer.py | 29 +++++++++++++++++++++++++++++
+ tests.py       | 34 +++++++++++++++++++++++++++++++++-
+ 2 files changed, 62 insertions(+), 1 deletion(-)

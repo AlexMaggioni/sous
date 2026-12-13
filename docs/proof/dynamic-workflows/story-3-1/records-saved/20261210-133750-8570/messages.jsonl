@@ -1,0 +1,2 @@
+{"seq":1,"from":"person","to":"agent","text":"Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, find the v0.3.0 release commit and say what you used). Add the entry at the top of CHANGELOG.md (create the file if missing), grouped by Added/Changed/Fixed, following any existing format. Commit the change on your branch. Hand to done with a 3-line summary.","brief":true,"at":"2026-12-10T18:37:50.662Z"}
+{"read":1,"at":"2026-12-10T18:37:56.435Z"}

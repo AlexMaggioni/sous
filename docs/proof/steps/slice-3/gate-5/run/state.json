@@ -1,0 +1,50 @@
+{
+  "seen": 5,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "4516144d-e884-41bd-8e3f-8e29ded0508b",
+          "context": true,
+          "cost": 0.00683028
+        },
+        "implement": {
+          "id": "6f7a3888-6704-497b-a415-9d08140e112f",
+          "context": true
+        }
+      },
+      "current": {
+        "path": "implement.1",
+        "step": "implement",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "from": "approve-plan.1",
+        "exit": "approve",
+        "received": {
+          "kind": "approval",
+          "step": "approve-plan",
+          "exit": "approve",
+          "note": "Go."
+        },
+        "goOn": true
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 7,
+      "at": "2026-12-12T11:51:59.920Z",
+      "kind": "status",
+      "frame": "",
+      "status": "stopped",
+      "reason": "The worker got SIGTERM, from sous stop or by hand."
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "92139cdc-7399-47dd-bf4c-21f1622f391a",
+          "context": true,
+          "cost": 0.013577659999999998
+        },
+        "implement": {
+          "id": "e9b104ca-c43c-4310-ad2f-0c58d59cad48",
+          "context": true,
+          "cost": 0.00837419
+        },
+        "decide": {
+          "id": "67a87856-cbe8-4416-9274-2ba07e5953ce",
+          "context": true,
+          "cost": 0.13241250000000002
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261212-215048-e41f/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py (commit f0f1116) with an IsValidTests class in tests.py. The last-tests run passed: 108 tests, OK. The summary also flags that tests.sh still prints a stale \"no npm test script\" notice, and that I could not confirm the implement-step sleep check from the branch history.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "aae8bd81-8d56-486d-b53d-59e36b6a4047",
+          "context": true,
+          "cost": 0.00802309
+        }
+      },
+      "ended": {
+        "message": "Correctness review of f0f1116 (is_valid in jsonpointer.py, IsValidTests in tests.py): no blockers. The regex with fullmatch and the isinstance check match the spec, and is_valid never raises. Edge cases checked by running the code: '/a\\n' and '/ ~0' are True, '\\n' is False. The JsonPointer constructor agrees on the leading-slash and escape rules, which the cross-check test covers. No project files were changed. Findings are in .sous/out/20261212-215048-e41f/review.1_correctness_correctness.1/findings.md.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "6cc7e64f-2ad3-487d-8f23-ccfd3612670a",
+          "context": true,
+          "cost": 0.007384140000000001
+        }
+      },
+      "ended": {
+        "message": "No blockers. Every behavior in plan/plan.md has a test in IsValidTests (tests.py, commit f0f1116): the valid list, the invalid list, non-string inputs returning False without raising, agreement with JsonPointer construction, and the is_valid doctests run through load_tests. Three optional gaps outside the plan are listed in findings.md: a newline inside a pointer, a str subclass, and '/~00'. No project file was changed. Findings are saved at .sous/out/20261212-215048-e41f/review.1_tests_tests.1/findings.md.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "52280f9a-1b60-47da-8b0a-4b824ccb13aa",
+          "cost": 0.00755921
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261212-215048-e41f/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py (commit f0f1116) with an IsValidTests class in tests.py. The last-tests run passed: 108 tests, OK. The summary also flags that tests.sh still prints a stale \"no npm test script\" notice, and that I could not confirm the implement-step sleep check from the branch history.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-e41f-review-1-correctness",
+        "branch": "sous/20261212-215048-e41f-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-e41f-review-1-tests",
+        "branch": "sous/20261212-215048-e41f-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 25,
+      "at": "2026-12-13T02:52:30.145Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

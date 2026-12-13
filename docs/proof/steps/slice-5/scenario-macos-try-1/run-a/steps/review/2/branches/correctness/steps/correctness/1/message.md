@@ -1,0 +1,3 @@
+Correctness review of f380f29: no blockers. findings.md is saved at .sous/out/20261212-185819-0bc2/review.2_correctness_correctness.1/findings.md.
+
+The decide blocker does not hold. tests.py:374-376 (test_lone_tilde_at_end_is_invalid) asserts is_valid('/a~') and is_valid('/a~/') are False, and both return False. python3 -m unittest runs 111 tests, all pass. The implementation matches the plan: jsonpointer.py:128-162 reuses JsonPointer._RE_INVALID_ESCAPE, and is_valid agrees with JsonPointer construction on the edge cases I probed. No file was changed.

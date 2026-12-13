@@ -1,0 +1,17 @@
+     the session: Claude Code 2.1.341, model claude-sonnet-5-5, permission mode bypassPermissions, skills it could load: sous, deep-research, design, design-sync, dataviz, update-config, verify, debug, code-review, simplify, batch, fewer-permission-prompts, doctor, claude-approvals, loop, schedule, claude-api, workflow-authoring, run, run-skill-generator, plugin-authoring
+     ok   the session's answers came from claude-sonnet-5-5
+     Skill call {"skill":"sous"} -> Launching skill: sous
+     a skill loaded from /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp/project/.claude/skills/sous: 17562 characters, with "## Lead with helpers" and with "### Pick the shape"
+     ok   the session read the branch's skill, the copy of packages/cli/skill/sous/SKILL.md in the project's .claude/skills/sous, with its "Lead with helpers" section
+     ok   no other sous skill loaded
+     $ sous run "Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, find the v0.3.0 release commit and say what you used). Add the entry at the top of CHANGELOG.md (create the file if missing), grouped by Added/Changed/Fixed, following any existing format. Commit the change on your branch. Hand to done with a 3-line summary." --json
+       -> {"id":"20261210-133750-8570"}
+     run 20261210-133750-8570, running: from a prompt, inputs {}, members agent on claude undefined undefined, 0 helpers; brief: "Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, f"
+     ok   the project's .sous/workflows holds only the saved changelog.md, unchanged: changelog.md
+     ok   the sous home holds no workflow file
+     ok   the session started 1 run(s)
+     FAIL the run came from the saved workflow undefined, file undefined
+     FAIL with its input version undefined
+     FAIL the session started it by its name: 
+     ok   the session wrote no new workflow file
+     FAIL its member runs on Claude Code, Haiku, low, as the workflow file says

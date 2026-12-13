@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff once. Its message is the whole output of the script step that this step received, copied word for word. Do nothing else.","at":1797030815681}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"stdin: RELAY-806729697\\ndrawn: SCRIPT-1901022144\"}","toolName":"mcp__sous__handoff","at":1797030819258}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797030819341}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off. The final message was the script output, copied word for word:\n\n```\nstdin: RELAY-806729697\ndrawn: SCRIPT-1901022144\n```","at":1797030820074}

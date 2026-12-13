@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check bad
+Step one has an unknown key `colour`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, fresh, session, outputs, handoff.
+(exit 1)

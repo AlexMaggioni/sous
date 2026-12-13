@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js serve --stop
+The sous server at http://127.0.0.1:62279 is stopped. Its runs go on.
+(exit 0)

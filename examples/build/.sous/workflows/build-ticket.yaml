@@ -1,0 +1,41 @@
+name: build-ticket
+description: Build one ticket of a stage, tests first, until its reviewer has no blocker left, then commit it.
+context: |
+  You build one ticket of a stage. The build's lead started this workflow with a message that holds
+  the ticket, the gates it serves and the stage's design. You work in a worktree of your own,
+  branched from the build's branch. Other tickets are built at the same time, each in its own
+  worktree. The stage's tests run with the command in `$STAGE_TEST`.
+steps:
+  - id: implement
+    agent: implementer
+    prompt: |
+      Write the ticket's tests first and see each fail for the reason the ticket expects. Then write
+      the code until they pass. Never skip a test, mark it as expected to fail, or make it check
+      less. Do not commit. The stage-tests step then runs the stage's tests, and a failure comes
+      back to you.
+    outputs:
+      change.md: The ticket's id, title and body, the files you wrote, the output of the ticket's tests when they first failed, the last line of the test output, and each interface change or guess.
+    to:
+      - step: stage-tests
+        when: The ticket's tests pass.
+      - step: done
+        when: The tests still fail after two real attempts at the cause. Your message starts with "Stuck:" and says why, what you tried, and whether the design itself stops the ticket.
+
+  - id: stage-tests
+    script: .sous/scripts/stage-tests.sh
+    to: review
+    on_fail: implement
+
+  - id: review
+    agent: reviewer
+    prompt: Read the change with `git status` and `git diff`, and read each new file. Change no file.
+    inputs: [implement/change.md]
+    to:
+      - step: implement
+        when: A blocker is left. Your message gives each blocker, with where it is and its evidence. The implementer fixes it or disputes it with evidence.
+      - step: commit
+        when: No blocker is left. Your message's first line is the ticket's id and title, such as `T3 Parse the config file`, and its next lines hold your warnings.
+
+  - id: commit
+    script: .sous/scripts/commit-ticket.sh
+    on_fail: implement

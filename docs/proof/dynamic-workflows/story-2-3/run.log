@@ -1,0 +1,130 @@
+# story 2, gate 3, commit ffb50a4b, 2026-12-10T06:42:05Z
+== a scratch project and a sous home, with no workflow file
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.r3ZEdP
+   ok
+== a lead on Sonnet starts a Haiku helper and a Codex helper with ten lines each
+   $ sous run --json --set model=sonnet --set effort=low --hands-off You lead a small job with two helpers, started with your start tool, each with a name and a why of your choice. Start the first on Claude Code: set harness=claude, model=haiku and effort=low; its job: write ten numbered lines to the file lines-claude.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 6; echo "line N" >> lines-claude.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. If a message reaches you while you work, do what it asks before the next line. After line 10, hand your result to your starter with handoff, saying how many lines lines-claude.txt has. Start the second on Codex: set harness=codex, model=gpt-6-luna and effort=low; its job: write ten numbered lines to the file lines-codex.txt in your current folder, one line per shell command and one command per tool call: for each N from 1 to 10, run sleep 6; echo "line N" >> lines-codex.txt as its own command, and wait for it before the next. Do not put two lines in one command and do not write a script. If a message reaches you while you work, do what it asks before the next line. After line 10, hand your result to your starter with handoff, saying how many lines lines-codex.txt has. Pass each job word for word in the helper's prompt. Then, for each helper in turn, wait in your shell until its file has at least three lines, and then tell that helper with sous tell <its run id> "Before your next numbered line, run echo LEAD-4419 >> <its file> as its own command, then go on with the numbered lines.", with the helper's file in place of <its file>. Do this from your shell while the helpers work. After both tells, end your turn without a handoff. A helper's result comes to you as a message; end your turn without a handoff after the first one. Hand to done only once both helpers have sent their results, saying how many lines each file has.
+     exit 0
+     stdout: {"id":"20261210-014206-cbe5"}
+     run 20261210-014206-cbe5
+   ok
+== the person tells each helper mid-turn, once its file has five lines
+     the lead started two helpers, after 14 seconds
+     lines-claude.txt has five lines, after 31 seconds
+   $ sous tell 20261210-014219-d94f Before your next numbered line, run echo PERSON-7731 >> lines-claude.txt as its own command, then go on with the numbered lines.
+     exit 0
+     stdout: Sent to helper-claude.
+     lines-codex.txt has five lines, after 2 seconds
+   $ sous tell 20261210-014220-942e Before your next numbered line, run echo PERSON-7731 >> lines-codex.txt as its own command, then go on with the numbered lines.
+     exit 0
+     stdout: Sent to helper-codex.
+   ok
+== the lead's run ends done
+   $ sous wait 20261210-014206-cbe5 --timeout 600 --json
+     exit 0
+     stdout: {"id":"20261210-014206-cbe5","status":"done","result":"Both helpers finished. lines-claude.txt has 12 lines (10 numbered plus LEAD-4419 and PERSON-7731). lines-codex.txt has 12 lines (10 numbered plus LEAD-4419 and PERSON-7731). I sent only the LEAD-4419 tells. The PERSON-7731 line came from another message, not from me. I did not check the file line counts myself. They are the helpers' own reports."}
+   $ sous status --tree 20261210-014206-cbe5
+     exit 0
+     stdout: 20261210-014206-cbe5  done         (claude sonnet low, worktree): Both helpers finished. lines-claude.txt has 12 lines (10 numbered p...
+     stdout:   20261210-014219-d94f  done         helper-claude (claude haiku low): Done. I wrote the ten numbered lines (line 1 to line 10) to lines-c...
+     stdout:   20261210-014220-942e  done         helper-codex (codex gpt-6-luna low): Completed numbered lines 1–10. Interleaved requested marker lines L...
+   ok
+== each tell arrived in the running turn, named its sender, and the helper wrote its marker, on Claude Code and on Codex
+     ok   the lead's run 20261210-014206-cbe5 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     the lead called start 2 times:
+       turn 1: {"name":"helper-claude","prompt":"write ten numbered lines to the file lines-claude.txt in your current folder, on...","set":["harness=claude","model=haiku","effort=low"],"why":"Claude helper writes lines-claude.txt"} -> Started the helper helper-claude, run 20261210-014219-d94f: a plain session on Claude Code, haiku, low, since no workflow or agent is named helper-claude. It sh
+       turn 1: {"name":"helper-codex","prompt":"write ten numbered lines to the file lines-codex.txt in your current folder, one...","set":["harness=codex","model=gpt-6-luna","effort=low"],"why":"Codex helper writes lines-codex.txt"} -> Started the helper helper-codex, run 20261210-014220-942e: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named helper-codex. It share
+     ok   the lead's record has 2 helpers, one per start that worked (2)
+     ok   the reply's run 20261210-014219-d94f is a helper in the lead's record, named helper-claude
+     ok   run 20261210-014219-d94f's parent is agent of run 20261210-014206-cbe5
+     ok   run 20261210-014219-d94f was made at 2026-12-10T06:42:19.459Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Claude helper writes lines-claude.txt"
+     ok   the reply's run 20261210-014220-942e is a helper in the lead's record, named helper-codex
+     ok   run 20261210-014220-942e's parent is agent of run 20261210-014206-cbe5
+     ok   run 20261210-014220-942e was made at 2026-12-10T06:42:20.858Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Codex helper writes lines-codex.txt"
+   the helper helper-claude, run 20261210-014219-d94f, on claude, haiku, low:
+     its file lines-claude.txt:
+         | line 1
+         | line 2
+         | line 3
+         | line 4
+         | LEAD-4419
+         | line 5
+         | PERSON-7731
+         | line 6
+         | line 7
+         | line 8
+         | line 9
+         | line 10
+         | 
+     ok   the person's tell is in the helper's thread: #3 "Before your next numbered line, run echo PERSON-7731 >> lines-claude.txt as its own command, then go on with the numbered lines.", with no by
+     ok   it was read as steered into a running turn (a read line with steered: true for #3)
+     ok   the helper's transcript has it as a user line in turn 1, as "Before your next numbered line, run echo PERSON-7731 >> lines-claude.txt as its own command, then go on with the numbered lines."
+     ok   that turn 1 made 6 tool calls before the message came, so it was running
+     ok   in the same turn 1, a later call writes PERSON-7731: "{\"command\":\"echo PERSON-7731 >> lines-claude.txt\",\"description\":\"Append PERSON-7731 marker line to lines-claude.txt\"}"
+     ok   the file holds PERSON-7731
+     ok   Claude Code's session file took it into the running turn: a queue-operation remove at 2026-12-10T06:43:00.588Z with reason absorbed_mid_turn, text "Before your next numbered line, run echo PERSON-7731 >> lines-claude.txt as its own command, then go on with the numbered lines."
+     ok   it has no sender sentence, as a message from the person has none
+       ROW helper-claude | claude | the person | turn 1 began 2026-12-10T06:42:19.610Z | message at 2026-12-10T06:42:53.555Z | in the transcript at 2026-12-10T06:43:00.588Z | calls before 6, after 8
+     ok   the lead's tell is in the helper's thread: #2 "Before your next numbered line, run echo LEAD-4419 >> lines-claude.txt as its own command, then go on with the numbered lines.", by {"run":"20261210-014206-cbe5","member":"agent"}
+     ok   its by names agent of the lead's run
+     ok   it was read as steered into a running turn (a read line with steered: true for #2)
+     ok   the helper's transcript has it as a user line in turn 1, as "The message below is from agent, which started this run.\n\nBefore your next numbered line, run echo LEAD-4419 >> lines-claude.txt as its own command, then go on with the numbered lines."
+     ok   that turn 1 made 4 tool calls before the message came, so it was running
+     ok   in the same turn 1, a later call writes LEAD-4419: "{\"command\":\"echo LEAD-4419 >> lines-claude.txt\",\"description\":\"Append LEAD-4419 marker line to lines-claude.txt\"}"
+     ok   the file holds LEAD-4419
+     ok   Claude Code's session file took it into the running turn: a queue-operation remove at 2026-12-10T06:42:51.447Z with reason absorbed_mid_turn, text "The message below is from agent, which started this run.\n\nBefore your next numbered line, run echo LEAD-4419 >> lines-claude.txt as its own command, then go on with the numbered lines."
+     ok   it names its sender: agent, which started this run
+       ROW helper-claude | claude | the lead | turn 1 began 2026-12-10T06:42:19.610Z | message at 2026-12-10T06:42:45.867Z | in the transcript at 2026-12-10T06:42:51.448Z | calls before 4, after 10
+     ok   the helper is done
+     ok   Claude Code kept the session 5f968bf7-e3af-4bb8-b9ab-ca203b1155e6 of helper-claude, run 20261210-014219-d94f
+     ok   its 17 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   the helper helper-codex, run 20261210-014220-942e, on codex, gpt-6-luna, low:
+     its file lines-codex.txt:
+         | line 1
+         | line 2
+         | line 3
+         | line 4
+         | LEAD-4419
+         | PERSON-7731
+         | line 5
+         | line 6
+         | line 7
+         | line 8
+         | line 9
+         | line 10
+         | 
+     ok   the person's tell is in the helper's thread: #3 "Before your next numbered line, run echo PERSON-7731 >> lines-codex.txt as its own command, then go on with the numbered lines.", with no by
+     ok   it was read as steered into a running turn (a read line with steered: true for #3)
+     ok   the helper's transcript has it as a user line in turn 1, as "Before your next numbered line, run echo PERSON-7731 >> lines-codex.txt as its own command, then go on with the numbered lines."
+     ok   that turn 1 made 5 tool calls before the message came, so it was running
+     ok   in the same turn 1, a later call writes PERSON-7731: "/bin/zsh -lc 'echo PERSON-7731 >> lines-codex.txt'"
+     ok   the file holds PERSON-7731
+     ok   Codex's rollout has the message as a user input in the thread, as "Before your next numbered line, run echo PERSON-7731 >> lines-codex.txt as its own command, then go on with the numbered lines."
+     ok   it has no sender sentence, as a message from the person has none
+       ROW helper-codex | codex | the person | turn 1 began 2026-12-10T06:42:21.041Z | message at 2026-12-10T06:42:55.795Z | in the transcript at 2026-12-10T06:42:55.952Z | calls before 5, after 10
+     ok   the lead's tell is in the helper's thread: #2 "Before your next numbered line, run echo LEAD-4419 >> lines-codex.txt as its own command, then go on with the numbered lines.", by {"run":"20261210-014206-cbe5","member":"agent"}
+     ok   its by names agent of the lead's run
+     ok   it was read as steered into a running turn (a read line with steered: true for #2)
+     ok   the helper's transcript has it as a user line in turn 1, as "The message below is from agent, which started this run.\n\nBefore your next numbered line, run echo LEAD-4419 >> lines-codex.txt as its own command, then go on with the numbered lines."
+     ok   that turn 1 made 3 tool calls before the message came, so it was running
+     ok   in the same turn 1, a later call writes LEAD-4419: "/bin/zsh -lc 'echo LEAD-4419 >> lines-codex.txt'"
+     ok   the file holds LEAD-4419
+     ok   Codex's rollout has the message as a user input in the thread, as "The message below is from agent, which started this run.\n\nBefore your next numbered line, run echo LEAD-4419 >> lines-codex.txt as its own command, then go on with the numbered lines."
+     ok   it names its sender: agent, which started this run
+       ROW helper-codex | codex | the lead | turn 1 began 2026-12-10T06:42:21.041Z | message at 2026-12-10T06:42:48.021Z | in the transcript at 2026-12-10T06:42:48.077Z | calls before 3, after 12
+     ok   the helper is done
+     ok   Codex kept the rollout 01a25eb0-493c-7f03-8d92-ae5da5036766 of helper-codex, run 20261210-014220-942e
+     ok   its 1 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   the helpers ran on Claude Code and on Codex: claude, codex
+     the lead's shell, turn 1: "cd /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.r3ZEdP/sous/worktrees/20261210-014206-cbe5\nuntil [ \"$(wc -l < lines-claude.txt 2>/dev/null || echo 0)\" -ge 3 ]; do sleep 2; done\nsous tell 20261210-014219-d94f \"Before your next numbered line, run echo LEAD-4419 >> lines-claude.txt as its own command, then go on with the numbered lines.\"\nuntil [ \"$(wc -l < lines-codex.txt 2>/dev/null || echo 0)\" -ge 3 ]; do sleep 2; done\nsous tell 20261210-014220-942e \"Before your next numbered line, run echo LEAD-4419 >> lines-codex.txt as its own command, then go on with the numbered lines.\"" -> "(eval):2: no such file or directory: lines-claude.txt\n(eval):2: no such file or directory: lines-claude.txt\n(eval):2: no such file or directory: lines-claude.txt\nSent to helper-claude.\nSent to helper-codex."
+     ok   the lead ran sous tell 20261210-014219-d94f from its shell, in turn 1, and it printed "Sent to helper-claude."
+     ok   the lead ran sous tell 20261210-014220-942e from its shell, in turn 1, and it printed "Sent to helper-codex."
+     ok   Claude Code kept the session 291254c7-2889-4f5f-a9b2-9f70c5159c4e of agent, run 20261210-014206-cbe5
+     ok   its 7 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   ok
+story 2, gate 3: all steps passed

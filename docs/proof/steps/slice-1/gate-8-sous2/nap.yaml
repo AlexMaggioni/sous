@@ -1,0 +1,8 @@
+name: nap
+steps:
+  - id: nap
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      Run the shell command "bash nap.sh" with your shell tool, in the foreground, and wait until it ends. It takes about 40 seconds. Then call the tool handoff with the message "AWAKE". If your shell call was cut off before it ended, do not run it again: call the tool handoff with the message "AWAKE" at once.

@@ -1,0 +1,3 @@
+Implemented is_valid(pointer) in jsonpointer.py, placed after resolve_pointer. It returns False for non-str input and otherwise uses re.fullmatch on (?:/(?:[^~]|~[01])*)?. Added the stub to jsonpointer-stubs/__init__.pyi and IsValidTests to tests.py (6 tests, including a cross-check against JsonPointer's parser). python3 -m unittest passes all 110 tests, and git diff --check is clean. Committed as e45b712 on sous/20261213-025540-2d6a.
+
+One deviation from the plan: the plan said '/a\n' is invalid. That was wrong. RFC 6901 allows a newline in a reference token, so the function returns True for it, and the test asserts that. fullmatch is still used so that a trailing newline is not treated as end-of-string.

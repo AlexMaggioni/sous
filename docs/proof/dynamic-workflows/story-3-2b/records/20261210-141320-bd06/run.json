@@ -1,0 +1,53 @@
+{
+  "id": "20261210-141320-bd06",
+  "status": "done",
+  "createdAt": "2026-12-10T19:13:20.156Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.94t2lK/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.94t2lK/sous/worktrees/20261210-141320-bd06",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Best of three: get test/cache.test.js to pass, and keep the best of three tries. Do these steps in order.\n1. Add the line assert.equal(cache.get(\"c\"), 3); to test/cache.test.js, right before its console.log line. Then commit it with git add and git commit, so the builders see it.\n2. In one turn, start three helpers with the tool mcp__sous__start, each with name \"builder\", place \"worktree\", a why of one line, and the prompt \"Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. Commit on your branch. Hand to done with what you changed, in three lines at most.\" Start no other helper.\n3. End your turn without a handoff, to wait. Each result comes in a later prompt and names the helper's branch and folder. While a helper still works, end your turn again. Call no handoff before step 6, since a handoff to done ends the run and stops the helpers.\n4. Once the three results are in, run these four commands in your shell for each helper, with its branch and folder: git log --oneline HEAD..<branch>, then git -C <folder> status --short, then git diff --stat HEAD...<branch>, then (cd <folder> && node test/cache.test.js).\n5. Pick one helper whose test passes and whose folder has no uncommitted change, and run git merge --ff-only <its branch>.\n6. Hand to done with a message whose first line is \"TOOK: <branch>\", with the branch you merged, and whose second line is \"NOT TAKEN: \" and the other two branches.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261210-141320-bd06",
+  "pid": 22659,
+  "helpers": [
+    {
+      "id": "20261210-141328-c852",
+      "name": "builder",
+      "member": "agent",
+      "delivered": "2026-12-10T19:13:37.907Z"
+    },
+    {
+      "id": "20261210-141329-edf8",
+      "name": "builder-2",
+      "member": "agent",
+      "delivered": "2026-12-10T19:13:38.766Z"
+    },
+    {
+      "id": "20261210-141330-cd70",
+      "name": "builder-3",
+      "member": "agent",
+      "delivered": "2026-12-10T19:13:41.017Z"
+    }
+  ],
+  "endedAt": "2026-12-10T19:13:48.158Z",
+  "result": "TOOK: sous/20261210-141328-c852\nNOT TAKEN: sous/20261210-141329-edf8, sous/20261210-141330-cd70\nAll three passed the test and had clean folders. I took the smallest diff (20 lines) and fast-forward merged it."
+}

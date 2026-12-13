@@ -1,0 +1,6 @@
+{"run":"20261212-065216-ca98","status":"failed","title":"broken","text":"The setup script .sous/scripts/setup.sh failed with exit code 1. Its output:"}
+{"run":"20261212-065215-1503","status":"done","title":"finish: thirty","text":"All thirty tests pass."}
+{"run":"20261212-065215-6f98","status":"blocked","title":"broken","text":"The script step tests exited with code 1 and has no on_fail. sous resume runs it again."}
+{"run":"20261212-065215-e005","status":"waiting","title":"question","text":"Which color should the button be?"}
+{"run":"20261212-065214-ef6b","status":"waiting","title":"gate","text":"Ship it today?"}
+{"run":"20261212-065214-ef6b","status":"done","title":"gate","text":"Ship."}

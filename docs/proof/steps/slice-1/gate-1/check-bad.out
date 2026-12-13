@@ -1,0 +1,51 @@
+The workflow has an unknown key `colour`. It takes name, description, inputs, context, defaults, place, copy, steps.
+Step unknown-key has an unknown key `colour`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, fresh, session, outputs, handoff.
+`max_entries` of step wrong-type must be a whole number of 1 or more.
+Step no-kind has none of prompt, approval, script, run, workflow and parallel. One of them says what the step does.
+Step two-kinds has prompt and script. A step has exactly one of prompt, approval, script or run, workflow and parallel.
+Two steps have the id twin. Give each step an id of its own.
+Step same-names has two exits named back. Give each exit its own `name`.
+`to` of step to-nowhere names nowhere, which is no step. The steps are start, again, unknown-key, wrong-type, no-kind, two-kinds, to-nowhere, fail-nowhere, inputs-nowhere, twin, same-names, undeclared, missing-file, missing-script, missing-workflow, itself, ghost-agent, broken-agent, share-a, share-b, share-c, share-d, nest, no-input, bad-schema, bad-model and bad-effort, and done ends the workflow.
+`on_fail` of step fail-nowhere names nowhere-else, which is no step. The steps are start, again, unknown-key, wrong-type, no-kind, two-kinds, to-nowhere, fail-nowhere, inputs-nowhere, twin, same-names, undeclared, missing-file, missing-script, missing-workflow, itself, ghost-agent, broken-agent, share-a, share-b, share-c, share-d, nest, no-input, bad-schema, bad-model and bad-effort, and done ends the workflow.
+`inputs` of step inputs-nowhere names ghost/notes.md, and the workflow has no step ghost.
+`inputs` of step undeclared names start/notes.md, and step start declares no output notes.md. It declares plan.md.
+No exit reaches step unknown-key, so it never runs.
+No exit reaches step wrong-type, so it never runs.
+No exit reaches step no-kind, so it never runs.
+No exit reaches step two-kinds, so it never runs.
+No exit reaches step to-nowhere, so it never runs.
+No exit reaches step fail-nowhere, so it never runs.
+No exit reaches step inputs-nowhere, so it never runs.
+No exit reaches step twin, so it never runs.
+No exit reaches step same-names, so it never runs.
+No exit reaches step undeclared, so it never runs.
+No exit reaches step missing-file, so it never runs.
+No exit reaches step missing-script, so it never runs.
+No exit reaches step missing-workflow, so it never runs.
+No exit reaches step itself, so it never runs.
+No exit reaches step ghost-agent, so it never runs.
+No exit reaches step broken-agent, so it never runs.
+No exit reaches step share-a, so it never runs.
+No exit reaches step share-b, so it never runs.
+No exit reaches step share-c, so it never runs.
+No exit reaches step share-d, so it never runs.
+No exit reaches step nest, so it never runs.
+No exit reaches step no-input, so it never runs.
+No exit reaches step bad-schema, so it never runs.
+No exit reaches step bad-model, so it never runs.
+No exit reaches step bad-effort, so it never runs.
+No path from the first step reaches done, so the workflow never ends.
+`prompt` of step missing-file names the file prompts/missing.md, which is not there.
+Step missing-script names the script .sous/scripts/missing.sh, which is not there.
+Step missing-workflow runs the workflow missing-flow, which is not in .sous/workflows or /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-1.bNVnWi/home/workflows.
+Step itself runs the workflow bad, and a workflow cannot contain itself: bad.yaml runs bad.yaml.
+The agent ghost of step ghost-agent has no file. sous looks for it in .sous/agents, /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-1.bNVnWi/home/agents, and the agents folders of Claude Code and Codex.
+/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-1.bNVnWi/project/.sous/agents/broken.md does not parse: Flow sequence in block collection must be sufficiently indented and end with a ] at line 2, column 1.
+`with` of step nest gives other, which is no input of child. Its inputs: need.
+`with` of step nest leaves out the input need, which child requires.
+`prompt` of step no-input uses {{nothing}}, which is not an input. The workflow has no inputs.
+The schema of output out.json of step bad-schema uses the keyword `pattern`, which sous does not check. It checks type, properties, required, additionalProperties, items, enum, const, minimum, maximum, minLength, maxLength, minItems and maxItems.
+The session shared is shared by steps share-a and share-b, which resolve to the agent alpha on Claude Code and the agent beta on Claude Code. Steps that share a session need the same agent and harness.
+The session across is shared by steps share-c and share-d, which resolve to a plain session on Claude Code and a plain session on Codex. Steps that share a session need the same agent and harness.
+Step bad-model: Claude Code has no model no-such-model, from the step. It lists: default, opus, fable, sonnet, haiku, claude-fable-5-1, claude-haiku-4-5-20251001, claude-sonnet-5, claude-opus-5, claude-fable-5, claude-opus-4-8, claude-opus-4-7, claude-opus-4-6, claude-sonnet-4-6, deepseek-flash[1m].
+Step bad-effort: Claude Code has no effort extreme, from the step. It takes low, medium, high, xhigh, max.

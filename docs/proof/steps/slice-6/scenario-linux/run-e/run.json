@@ -1,0 +1,125 @@
+{
+  "format": "steps-1",
+  "id": "20261213-025540-2d6a",
+  "status": "done",
+  "createdAt": "2026-12-13T02:55:40.647Z",
+  "title": "quick: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.",
+  "projectDir": "/tmp/sous-qa6-scenario-linux.9WaKrN/project",
+  "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025540-2d6a",
+  "place": "worktree",
+  "branch": "sous/20261213-025540-2d6a",
+  "workflow": {
+    "name": "quick",
+    "file": "/tmp/sous-qa6-scenario-linux.9WaKrN/project/.sous/workflows/quick.yaml"
+  },
+  "inputs": {
+    "ticket": "Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py."
+  },
+  "plan": {
+    "name": "quick",
+    "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "plan",
+        "exits": [
+          {
+            "name": "approve-plan",
+            "to": "approve-plan"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Read the code the ticket touches and write a short plan.",
+        "session": "plan",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "olive"
+          }
+        },
+        "outputs": [
+          {
+            "file": "plan.md",
+            "description": "The plan, as numbered steps."
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "approval",
+        "id": "approve-plan",
+        "exits": [
+          {
+            "name": "approve",
+            "to": "implement"
+          },
+          {
+            "name": "revise",
+            "to": "plan",
+            "when": "The plan needs changes."
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "text": "Read the plan. Approve it, or send it back."
+      },
+      {
+        "kind": "agent",
+        "id": "implement",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "prompt": "Implement the plan with its tests, run them, then commit your work on this branch.",
+        "session": "implement",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "sage"
+          }
+        },
+        "outputs": [],
+        "handoff": [
+          {
+            "script": ".sous/scripts/tests.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "d318e1f0b1456396e032aa7dd6e473482d70ada9",
+  "worktrees": [
+    {
+      "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025540-2d6a",
+      "branch": "sous/20261213-025540-2d6a"
+    }
+  ],
+  "pid": 1263,
+  "endedAt": "2026-12-13T02:56:15.343Z",
+  "result": "Implemented is_valid(pointer) in jsonpointer.py, placed after resolve_pointer. It returns False for non-str input and otherwise uses re.fullmatch on (?:/(?:[^~]|~[01])*)?. Added the stub to jsonpointer-stubs/__init__.pyi and IsValidTests to tests.py (6 tests, including a cross-check against JsonPointer's parser). python3 -m unittest passes all 110 tests, and git diff --check is clean. Committed as e45b712 on sous/20261213-025540-2d6a.\n\nOne deviation from the plan: the plan said '/a\\n' is invalid. That was wrong. RFC 6901 allows a newline in a reference token, so the function returns True for it, and the test asserts that. fullmatch is still used so that a trailing newline is not treated as end-of-string."
+}

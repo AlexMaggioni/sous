@@ -1,0 +1,1 @@
+Test review of commit 2e6d2e4 (is_valid): no blockers. Every behavior in the plan has a test in tests.py (IsValidTests and the doctests). Only gap: the .pyi stub is not exercised by the suite, but that is not a behavior. Findings saved to .sous/out/20261213-025538-7f43/review.1_tests_tests.1/findings.md. No project files changed.

@@ -1,0 +1,5 @@
+44fe46d Test is_valid rejects a dangling tilde
+cb733b6 Add is_valid() to check JSON pointer syntax
+ jsonpointer.py | 22 ++++++++++++++++++++++
+ tests.py       | 24 +++++++++++++++++++++++-
+ 2 files changed, 45 insertions(+), 1 deletion(-)

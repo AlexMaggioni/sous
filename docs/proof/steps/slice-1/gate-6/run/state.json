@@ -1,0 +1,34 @@
+{
+  "seen": 12,
+  "frames": {
+    "": {
+      "counts": {
+        "draft": 2,
+        "check": 2,
+        "publish": 1
+      },
+      "extra": {},
+      "sessions": {
+        "draft": {
+          "id": "050493b6-3f5b-4de6-a0e9-c01d2daec4f4"
+        },
+        "publish": {
+          "id": "ccd6ac1c-f266-4f8b-8f1c-4a8936e990ae"
+        }
+      },
+      "ended": {
+        "message": "SHIP-NOTE-9327",
+        "entry": "publish.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 15,
+      "at": "2026-12-12T00:13:38.397Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

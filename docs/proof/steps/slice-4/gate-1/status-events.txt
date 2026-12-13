@@ -1,0 +1,2 @@
+{"seq":5,"at":"2026-12-12T21:24:30.128Z","kind":"status","frame":"","status":"running"}
+{"seq":10,"at":"2026-12-12T21:24:42.977Z","kind":"status","frame":"","status":"done"}

@@ -1,0 +1,6 @@
+23291c5 Test that is_valid rejects a trailing tilde
+03b8811 Add is_valid() to check JSON pointer syntax
+ jsonpointer-stubs/__init__.pyi |  1 +
+ jsonpointer.py                 | 31 +++++++++++++++++++++++++++++++
+ tests.py                       | 30 +++++++++++++++++++++++++++++-
+ 3 files changed, 61 insertions(+), 1 deletion(-)

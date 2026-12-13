@@ -1,0 +1,35 @@
+{
+  "name": "bare",
+  "steps": [
+    {
+      "kind": "agent",
+      "id": "s-project",
+      "exits": [
+        {
+          "name": "done",
+          "to": "done"
+        }
+      ],
+      "inputs": [],
+      "prompt": "The project's defaults set both.",
+      "session": "s-project",
+      "fresh": false,
+      "settings": {
+        "harness": "claude",
+        "model": "claude-sonnet-4-6",
+        "effort": "xhigh",
+        "avatar": {
+          "shape": "square",
+          "color": "olive"
+        }
+      },
+      "outputs": [],
+      "handoff": [],
+      "helpers": {
+        "mode": "on",
+        "max": 8,
+        "depth": 2
+      }
+    }
+  ]
+}

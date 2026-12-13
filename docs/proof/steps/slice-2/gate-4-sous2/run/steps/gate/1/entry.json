@@ -1,0 +1,9 @@
+{
+  "kind": "script",
+  "startedAt": "2026-12-12T11:46:24.461Z",
+  "from": "draft.1",
+  "turns": 0,
+  "endedAt": "2026-12-12T11:46:24.494Z",
+  "exit": "on_fail",
+  "to": "draft"
+}

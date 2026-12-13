@@ -1,0 +1,57 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "dc56f9d1-fe70-49c0-8c27-0dee309814b0",
+          "context": true,
+          "cost": 0.004965359999999999
+        },
+        "implement": {
+          "id": "b3cc5c05-6283-4f83-9a99-1aa15d508d8f",
+          "context": true,
+          "cost": 0.00524592
+        }
+      },
+      "current": {
+        "path": "implement.1",
+        "step": "implement",
+        "n": 1,
+        "inbox": [],
+        "turn": 3,
+        "from": "approve-plan.1",
+        "exit": "approve",
+        "received": {
+          "kind": "approval",
+          "step": "approve-plan",
+          "exit": "approve"
+        },
+        "asked": {
+          "seq": 10,
+          "text": "implement.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.",
+          "to": "person",
+          "from": "sous"
+        }
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 10,
+      "at": "2026-12-13T02:56:22.883Z",
+      "kind": "question",
+      "frame": "",
+      "entry": "implement.1",
+      "text": "implement.1 ended three turns in a row without calling handoff. Tell it what to do, or stop the run.",
+      "to": "person",
+      "from": "sous"
+    }
+  ]
+}

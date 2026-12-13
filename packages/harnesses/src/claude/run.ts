@@ -23,7 +23,7 @@ import { addUsage, checkStep, noUsage, StepFailure, usage } from "../failure.js"
 import { toolName } from "../tools.js";
 import type { Failure, HistoryEntry, McpServer, Step, StepEvents, StepResult, Usage } from "../types.js";
 import type { Held, HeldProgram } from "../held.js";
-import { claudeEnv, spawnClaude } from "./program.js";
+import { claudeEnv, spawnClaude, tellWaitMs } from "./program.js";
 import { addProtocol, ProtocolTurn, toolRefusal } from "./protocol.js";
 import { claudeSandbox } from "./sandbox.js";
 import { Subagents } from "./subagents.js";
@@ -33,7 +33,7 @@ export const MODES: PermissionMode[] = ["default", "acceptEdits", "bypassPermiss
 export const EFFORTS: EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 // The program's own question tool. Only a step with ask has it.
 const ASK = "AskUserQuestion";
-/** How long a step reads on with nothing running: for the turn the program may start by itself once a background subagent ends, for a tell's turn, or for its prompt's turn after another. */
+/** How long a step reads on with nothing running once a background subagent ends, for the turn the program may start by itself. */
 const GRACE_MS = 5000;
 
 /** Where the program's question tool reports to the turn that runs now. */
@@ -289,11 +289,9 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   // The turn's messages stay open until it ends, so the SDK keeps answering permission requests
   // and the step's tells reach the turn. The end closes them.
   const tells = new Tells((told) => history({ role: "user", kind: "text", text: told }));
-  /** Closes the seam. True when a tell was still unread, so the query must end now. */
+  /** Closes the seam. */
   const release = () => {
-    const { open, unread } = tells.close();
-    if (open) events.steer?.(undefined);
-    return unread;
+    if (tells.close()) events.steer?.(undefined);
   };
   // A stopped step takes no message, so the seam closes before the query ends.
   const stop = () => {
@@ -361,7 +359,6 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
   let answered = false;
   // The step's turn ended by itself, as Subagents.settled says.
   let settled = false;
-  let unreadTell = false;
 
   const fail = (message: string, failure: Failure): never => {
     throw new StepFailure(message, failure, { usage: total(), ...(opened ? { sessionId } : {}), notes, ...extras() });
@@ -375,7 +372,9 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     for (;;) {
       const read = subagents.next(inTurn, answered, tells.pending());
       if (read === "end") break;
-      const next = await nextFrame(program, read === "wait" ? undefined : GRACE_MS);
+      const next = await nextFrame(program, read === "wait" ? undefined : read === "told" ? tellWaitMs() : GRACE_MS);
+      // A tell sent during the grace keeps the step reading, though Claude Code queued it after the grace.
+      if (next === undefined && read === "grace" && tells.pending()) continue;
       if (next === undefined || next.done) break;
       const message = next.value as SDKMessage | Lifecycle;
       subagents.frame(message);
@@ -475,7 +474,6 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
               failureText = message.errors.join("\n");
             }
           }
-          subagents.turnEnded();
           program.protocol.programTurnEnded();
           inTurn = false;
           break;
@@ -483,9 +481,6 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
       }
     }
     settled = subagents.settled(inTurn, answered, tells.pending(), abort.signal.aborted);
-    // Claude Code would run a tell it never read as a turn of its own, unseen and unpaid for here.
-    // Closing the program stops it.
-    if (settled) unreadTell = release();
   } catch (error) {
     if (!abort.signal.aborted) failureText ||= program.stderr.trim() || (error instanceof Error ? error.message : String(error));
   } finally {
@@ -495,7 +490,7 @@ export async function runClaude(path: string, step: Step, events: StepEvents, he
     // A held turn that answered keeps the program for the step's next turn, unless a background task
     // still runs in it. Any other end closes it. A turn that asked closes it too, since the person
     // answers in the session by hand, in a program of their own.
-    const keep = step.hold && settled && !unreadTell && !abort.signal.aborted && asked === undefined && answer !== undefined && !subagents.busy();
+    const keep = step.hold && settled && !abort.signal.aborted && asked === undefined && answer !== undefined && !subagents.busy();
     if (keep) await held.keep(sessionId, program);
     else await program.close();
   }

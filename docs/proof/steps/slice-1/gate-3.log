@@ -1,0 +1,36 @@
+gate-3, 2026-12-11 18:13:57 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-3.ParfMt
+harnesses: implement claude, review claude
+--   run 20261211-181358-3e85: loop
+--   wait 20261211-181358-3e85 exited 0, status done
+--   kept the files of 20261211-181358-3e85 in gate-3/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries, in order: implement.1 review.1 implement.2 review.2 
+ok   review's exits, in order: review.1>implement review.2>done 
+ok   the result is review.2's message
+--   review.1 handoff calls: {"to":"implement","message":"Add one more line."}
+--   review.2 handoff calls: {"message":"SHIPPED after entry 2.","to":"done"}
+ok   review.1 called handoff with to implement: implement
+ok   review.2 called handoff with to done: done
+--   sessions: implement.1 86a27d10-03c5-4a3f-8a9c-f170054f45a0, implement.2 86a27d10-03c5-4a3f-8a9c-f170054f45a0, review.1 f6fff16d-08bd-4bfe-bd48-ed350d5bb1b5, review.2 7a20d82e-653f-4528-a12a-9b8affe65e8d
+ok   each entry has a session
+ok   implement.2 continues implement.1's session: 86a27d10-03c5-4a3f-8a9c-f170054f45a0
+ok   review.2 has a session other than review.1's
+ok   review's sessions are not implement's
+ok   state.json keeps implement's session: 86a27d10-03c5-4a3f-8a9c-f170054f45a0
+ok   implement.1 got the context
+ok   implement.2 did not get the context again
+ok   review.1 got the context
+ok   review.2, a new session, got the context
+ok   implement.2 got review's message
+ok   implement.2 is entry 2
+ok   review.2 is entry 2
+--   Claude Code's file of implement's session: /Users/alexmaggioni/.local/share/ccam/profiles/personal/projects/-private-var-folders-5t-9bc4mrss4qx8rxmkdn1sy-1r0000gn-T-sous-qa1-gate-3-ParfMt-home-worktrees-20261211-181358-3e85/86a27d10-03c5-4a3f-8a9c-f170054f45a0.jsonl
+ok   Claude Code's session holds implement's entry 1
+ok   Claude Code's session holds implement's entry 2
+--   work.txt: work, entry 1|work, entry 2|
+ok   work.txt has a line per entry of implement: 2
+
+gate-3 passed: 22 checks

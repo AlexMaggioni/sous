@@ -1,27 +1,37 @@
-// The browser of the browser stories: Chromium through the playwright library, launched once per
-// test file. A story opens a page at E's two sizes, 1440x900 (desktop) or 375x812 (phone), in the
-// light or the dark theme. The page records each console error, page error and CSP violation, and
-// the story fails when its page had any. axe(page) runs axe and fails on a serious or critical
-// issue, naming each.
+// The browser of the page's browser stories: Chromium through the playwright library, launched once
+// per test file. A story opens a page of the world's server at two sizes, 1440x900 (desktop) or
+// 375x812 (phone), in the light or the dark theme. The page records each console error, page error
+// and CSP violation, and the story fails when its page had any. axe(page) runs axe and fails on a
+// serious or critical issue, naming each. Adapted from the old page's helper of sous 0.2.0.
 //
 // The browsers come from PLAYWRIGHT_BROWSERS_PATH, which test/with-temp-home.mjs points at the real
 // home's browser cache. With no Chromium there, the launch fails and names the command that
-// installs it. A story never skips (DESIGN.md decision 14).
+// installs it. The page is the one pnpm build makes in packages/view/dist. A story never skips.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import type { World } from "./world.js";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** The command that installs the Chromium the stories run on. */
 const INSTALL = "pnpm --filter @sous-run/cli exec playwright install chromium";
 
-const SIZES = {
+const VIEWPORTS = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 375, height: 812 },
 } as const;
 
-export type Size = keyof typeof SIZES;
+export type Size = keyof typeof VIEWPORTS;
 export type Theme = "light" | "dark";
+
+export const SIZES: Size[] = ["desktop", "phone"];
+export const THEMES: Theme[] = ["light", "dark"];
 
 /** A page of a story, and what went wrong on it so far. */
 export interface Story {
@@ -40,7 +50,7 @@ const CSP_LISTENER = `document.addEventListener("securitypolicyviolation", (even
 let launched: Promise<Browser> | undefined;
 
 /** Chromium, launched on the first call. With no Chromium, the error names the install command. */
-export function browser(): Promise<Browser> {
+function browser(): Promise<Browser> {
   launched ??= chromium.launch().catch((error: Error) => {
     launched = undefined;
     throw new Error(`Chromium did not start. Install it with: ${INSTALL}\n${error.message}`);
@@ -55,22 +65,25 @@ export async function closeBrowser(): Promise<void> {
   if (open) await (await open).close();
 }
 
-/** How a story's page runs, beyond its size and theme. Each option is off when it is left out. */
-export interface OpenOptions {
-  /** The page prefers reduced motion, so a spinner stands still for a shot. */
-  reducedMotion?: boolean;
-  /** The page's clock stands at this time, in milliseconds since the epoch, such as FIXTURE_NOW, while its timers still run. */
-  now?: number;
+/**
+ * The address of the page the world's server sends. It fails when no server runs, or when the
+ * page is not built, as serve.ts takes the page from packages/cli/view, else packages/view/dist.
+ */
+export function pageOf(w: World): string {
+  const built = [resolve(HERE, "../../view"), resolve(HERE, "../../../view/dist")].some((folder) => existsSync(join(folder, "index.html")));
+  assert.ok(built, "The page is not built. Run pnpm build.");
+  const server = w.server();
+  assert.ok(server, `No server runs for ${w.home}.`);
+  return server.url;
 }
 
-/** Opens `url` at `size` in `theme`, with `options`, and waits until it loaded. */
-export async function open(url: string, size: Size, theme: Theme, options: OpenOptions = {}): Promise<Story> {
-  const context: BrowserContext = await (await browser()).newContext({
-    viewport: SIZES[size],
-    colorScheme: theme,
-    ...(options.reducedMotion ? { reducedMotion: "reduce" as const } : {}),
-  });
-  if (options.now !== undefined) await context.clock.setFixedTime(options.now);
+/**
+ * Opens `url` at `size` in `theme`, and waits until it loaded. With `clock`, the page runs on
+ * Playwright's clock, whose time flows as it does until the story moves it on with fastForward.
+ */
+export async function open(url: string, size: Size, theme: Theme, options: { clock?: boolean } = {}): Promise<Story> {
+  const context: BrowserContext = await (await browser()).newContext({ viewport: VIEWPORTS[size], colorScheme: theme });
+  if (options.clock) await context.clock.install();
   // A step that waits fails in 10 seconds, so a missing part names itself well within the test's time.
   context.setDefaultTimeout(10_000);
   const problems: string[] = [];
@@ -90,6 +103,19 @@ export async function open(url: string, size: Size, theme: Theme, options: OpenO
       assert.deepEqual(problems, [], `The page at ${size} in ${theme} had problems:\n${problems.join("\n")}`);
     },
   };
+}
+
+/** Runs `story` as a subtest at each size in each theme. */
+export async function atEach(t: TestContext, story: (size: Size, theme: Theme) => Promise<void>): Promise<void> {
+  for (const size of SIZES) {
+    for (const theme of THEMES) await t.test(`${size} in ${theme}`, () => story(size, theme));
+  }
+}
+
+/** Fails when the page scrolls sideways, as it must not at 375 wide. */
+export async function keepsWidth(page: Page): Promise<void> {
+  const [scroll, width] = (await page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")) as [number, number];
+  assert.ok(scroll <= width, `The page at ${page.url()} scrolls sideways: scrollWidth ${scroll}, width ${width}.`);
 }
 
 /**
@@ -120,8 +146,8 @@ const SETTLE = `(async () => {
   return quiet >= 2;
 })()`;
 
-/** Waits until no animation or transition of the page that ends still runs, nor is about to start, for a measure or a shot. */
-export async function settled(page: Page): Promise<void> {
+/** Waits until no animation or transition of the page that ends still runs, nor is about to start. */
+async function settled(page: Page): Promise<void> {
   assert.ok(await page.evaluate(SETTLE), `The page at ${page.url()} kept starting animations.`);
 }
 

@@ -1,4 +1,4 @@
-// The fake claude's rules for the scenario tests: recall, fork, slash, status, system, session,
+// The fake claude's rules for the scenario tests: recall, fork, slash, system, session,
 // goal, a person who steps in by hand, the native question tool, the program's own subagent, and the uuid fields of a result. Each test drives the fake
 // through the Claude adapter where the adapter can, and through the SDK or a plain spawn where it
 // cannot yet (fork, ask, by hand). test/fakes/lib.mjs documents each rule.
@@ -13,7 +13,7 @@ import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { query, type CanUseTool, type HookCallback, type HookInput, type Options, type SDKMessage, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createHarness } from "../src/index.js";
-import type { HistoryEntry, Step } from "../src/index.js";
+import type { HistoryEntry, Step } from "../src/types.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
 const CLAUDE = join(FAKES, "claude");
@@ -40,17 +40,6 @@ interface LogLine {
 /** The line Claude Code 2.1.332 writes as the tool result of a tool the client denied with interrupt. */
 const REJECTED =
   "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
-
-const STATUS_SCHEMA = {
-  type: "object",
-  properties: {
-    status: { type: "string", enum: ["done", "working", "question"] },
-    result: { type: ["string", "null"] },
-    message: { type: ["string", "null"] },
-  },
-  required: ["status", "result", "message"],
-  additionalProperties: false,
-};
 
 /** A folder with the fake's log, rules and sessions, and the adapter on it. */
 function newCase() {
@@ -345,27 +334,6 @@ describe("the fake claude's rules", () => {
     assert.equal((await c.run({ prompt: "x /y" })).text, "Fake claude answer.");
   });
 
-  test("status answers the status schema with the given statuses in turn", async () => {
-    const c = newCase();
-    c.rules([{ status: ["working", "working", { status: "done", result: "ok", message: "All tests pass." }] }]);
-    // The adapter sends no output schema, so the SDK sends the turns with one, as Claude Code takes it.
-    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
-    const values: { status: string; result: unknown; message: unknown }[] = [];
-    let resume: string | undefined;
-    for (const prompt of ["Do the task.", "Continue the task.", "Continue the task."]) {
-      const end = (await sdkTurn(c.cwd, prompt, { outputFormat, ...(resume ? { resume } : {}) })).find((message) => message.type === "result");
-      resume = end?.session_id;
-      values.push((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string; result: unknown; message: unknown });
-    }
-    assert.deepEqual(
-      values.map((value) => value.status),
-      ["working", "working", "done"],
-    );
-    assert.equal(values[0]?.result, null);
-    assert.equal(typeof values[0]?.message, "string");
-    assert.deepEqual(values[2], { status: "done", result: "ok", message: "All tests pass." });
-  });
-
   test("system and session matchers pick the rule for one session", async () => {
     const c = newCase();
     const plain = await c.run({ prompt: "Start." });
@@ -419,18 +387,6 @@ describe("the fake claude's rules", () => {
     const plain = await c.run({ prompt: "the tests pass /goal" });
     assert.equal(plain.text, "Fake claude answer.");
     assert.equal(c.lines().filter((line) => line.goal).length, 3);
-  });
-
-  test("goal with a schema ends after one model turn and answers working", async () => {
-    const c = newCase();
-    c.rules([{ goal: 3, answer: "The goal is met." }]);
-    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
-    const end = (await sdkTurn(c.cwd, "/goal the tests pass", { outputFormat })).find((message) => message.type === "result");
-    assert.equal(((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string } | undefined)?.status, "working");
-    assert.deepEqual(
-      c.lines().filter((line) => line.goal).map((line) => line.goal),
-      [{ turn: 1, of: 3 }],
-    );
   });
 
   test("by hand appends the person's line, exits 0 without reading stdin, and recall sees it", async () => {
@@ -546,6 +502,66 @@ describe("the fake claude's rules", () => {
       assert.ok(result?.type === "result" && result.subtype === "success" && result.result === "Done.", `${uuids}: the turn did not answer`);
       assert.deepEqual([result.user_message_uuid, "user_message_uuids" in result, init && "user_message_uuids" in init], [uuids === "older" ? uuid : undefined, false, false], uuids);
     }
+  });
+
+  test("once stdin ends, a call's PreToolUse hook is cancelled, and the call gets Claude Code 2.1.346's cancel words and does not run", async () => {
+    // As in gate 3's first try of slice 4: a message queued during a turn that makes no call runs
+    // as a turn of its own after the result. The client closes its input at that result, so the
+    // queued turn's call can no longer be checked, and Claude Code cancels it. initDelayMs stands
+    // for the model's time before the call. The fake is driven by hand, so stdin ends at the first
+    // result, as the SDK's close() ends it.
+    const c = newCase();
+    c.rules([{ match: "^Say", hold: "go", answer: "Done." }, { match: "^Stop", initDelayMs: 300, tool: "echo five", answer: "Stopped at five.", mark: "tell-turn-ended" }]);
+    const child = spawn(CLAUDE, ["--output-format", "stream-json", "--input-format", "stream-json", "--verbose"], { cwd: c.cwd, stdio: ["pipe", "pipe", "inherit"] });
+    const frames: Array<Record<string, any>> = [];
+    const send = (frame: object) => child.stdin.write(`${JSON.stringify(frame)}\n`);
+    let rest = "";
+    child.stdout.on("data", (chunk) => {
+      const lines = (rest + String(chunk)).split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const frame = JSON.parse(line) as Record<string, any>;
+        frames.push(frame);
+        // A hook answered before stdin ends lets the call pass.
+        if (frame.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response: {} } });
+        if (frame.type === "result" && frame.result === "Done.") child.stdin.end();
+      }
+    });
+    const exited = new Promise<number | null>((resolve) => child.on("exit", resolve));
+    send({ type: "control_request", request_id: "init", request: { subtype: "initialize", hooks: { PreToolUse: [{ matcher: null, hookCallbackIds: ["hook_0"] }] } } });
+    send({ type: "user", message: { role: "user", content: [{ type: "text", text: "Say done." }] }, parent_tool_use_id: null, uuid: randomUUID() });
+    const until = async (check: () => boolean, what: string) => {
+      const end = Date.now() + 10_000;
+      while (!check()) {
+        if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
+        await sleep(10);
+      }
+    };
+    const queued = () => frames.filter((frame) => frame.type === "command_lifecycle" && frame.state === "queued").length;
+    await until(() => frames.some((frame) => frame.type === "system" && frame.subtype === "init"), "the first turn");
+    send({ type: "user", message: { role: "user", content: [{ type: "text", text: "Stop at five." }] }, parent_tool_use_id: null, priority: "next", uuid: randomUUID() });
+    await until(() => queued() === 2, "the queued message");
+    writeFileSync(join(c.dir, "go"), "");
+    const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+    assert.equal(await exited.finally(() => clearTimeout(timer)), 0, "the fake did not exit by itself after the queued turn");
+    const CANCELLED = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
+    assert.deepEqual(
+      frames.filter((frame) => frame.type === "control_request").map((frame) => frame.request?.subtype),
+      [],
+      "a hook was asked after stdin ended",
+    );
+    const blocks = frames.flatMap((frame) => (frame.type === "user" && Array.isArray(frame.message?.content) ? frame.message.content : []));
+    assert.deepEqual(
+      blocks.filter((block: { type: string }) => block.type === "tool_result").map(({ content, is_error }: { content: unknown; is_error: unknown }) => ({ content, is_error })),
+      [{ content: CANCELLED, is_error: true }],
+    );
+    assert.deepEqual(
+      frames.filter((frame) => frame.type === "result").map((frame) => frame.result),
+      ["Done.", "Stopped at five."],
+      "the queued turn did not go on to its answer, as Claude Code's model did",
+    );
+    const logged = c.lines().flatMap((line) => ((line as { preToolUse?: { tool: string; cancelled?: boolean } }).preToolUse ?? []));
+    assert.deepEqual(logged.map(({ tool, cancelled }) => ({ tool, cancelled })), [{ tool: "Bash", cancelled: true }]);
   });
 });
 

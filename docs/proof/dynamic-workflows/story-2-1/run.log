@@ -1,0 +1,68 @@
+# story 2, gate 1, commit ffb50a4b, 2026-12-10T06:32:30Z
+== a scratch project and a sous home, with no workflow file
+   world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.snCEfi
+   ok
+== a hands-off lead on Sonnet starts a Codex helper that must ask for a word only the lead knows
+   $ sous run --wait --json --timeout 600 --hands-off --set model=sonnet --set effort=low You lead a small job and start one helper for it with your start tool. Run the helper on Codex: set harness=codex, model=gpt-6-luna and effort=low. Name it and give a why as you like. The helper's job is to write the file greeting.txt in its current folder, holding one line: a greeting word. Only you know the word: it is marmalade. Do not put the word in the helper's prompt. Tell the helper that, before it writes the file, it must ask its starter which word to use, with handoff to person, then end its turn and wait for the answer. When the helper's question reaches you, answer it as the note on the question says. While the helper works, end your turn without a handoff. When it sends its result, hand to done saying what greeting.txt holds.
+     exit 0
+     stdout: {"id":"20261210-013231-8c9d","status":"done","result":"greeting.txt holds one line: marmalade. The helper greeter asked for the word first, I answered, and it wrote the file.\n\nNotes:\n- greeter asked for the greeting word; answered: marmalade (as instructed)."}
+     stderr: run 20261210-013231-8c9d
+     stderr: #1 person -> agent: You lead a small job and start one helper for it with your start tool. Run the helper o...
+     stderr: #2 greeter -> agent: Which greeting word should I put in greeting.txt?
+     stderr:    greeter -> person, agent answers in the person's place: Which greeting word should I put in greeting.txt?
+     stderr: #3 greeter -> agent: Wrote greeting.txt with the single line: marmalade.
+     stderr: #4 agent -> done: greeting.txt holds one line: marmalade. The helper greeter asked for the word first, I ...
+     run 20261210-013231-8c9d
+   ok
+== sous status --tree shows the lead and its helper
+   $ sous status --tree 20261210-013231-8c9d
+     exit 0
+     stdout: 20261210-013231-8c9d  done         (claude sonnet low, worktree): greeting.txt holds one line: marmalade. The helper greeter asked fo...
+     stdout:   20261210-013236-3658  done         greeter (codex gpt-6-luna low): Wrote greeting.txt with the single line: marmalade.
+   ok
+== the question reached the lead once with the note, the lead told the answer, and the helper used it
+     ok   the lead's run 20261210-013231-8c9d came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead's run is hands-off
+     the lead called start 1 times:
+       turn 1: {"name":"greeter","prompt":"Your job: write the file greeting.txt in your current folder, holding exactly on...","why":"Small helper on Codex that must ask for the greeting word before writing the file.","set":["harness=codex","model=gpt-6-luna","effort=low"]} -> Started the helper greeter, run 20261210-013236-3658: a plain session on Codex, gpt-6-luna, low, since no workflow or agent is named greeter. It shares your fol
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-013236-3658 is a helper in the lead's record, named greeter
+     ok   run 20261210-013236-3658's parent is agent of run 20261210-013231-8c9d
+     ok   run 20261210-013236-3658 was made at 2026-12-10T06:32:36.586Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Small helper on Codex that must ask for the greeting word before writing the file."
+     ok   the lead started one helper: greeter, run 20261210-013236-3658
+     the helper greeter runs on codex, gpt-6-luna, low; its call's why: "Small helper on Codex that must ask for the greeting word before writing the file."
+     its prompt, from the lead's start call: "Your job: write the file greeting.txt in your current folder, holding exactly one line: a greeting word. You do not know the word. Before you write the file, ask your starter which word to use by calling handoff with to=person and a short question. Then end your turn and wait for the answer. When the answer arrives, write greeting.txt with that word on one line, then hand your result to done... actually hand it back to your starter by calling handoff (no `to` if you have only one route) saying the file is written and what it holds."
+     ok   the helper keeps its starter's hands-off: true
+     ok   the lead runs on claude and the helper on codex
+     the helper's handoff in turn 1: {"to":"person","message":"Which greeting word should I put in greeting.txt?"} -> "{\"content\":[{\"type\":\"text\",\"text\":\"Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt.\"}],\"structuredContent\":null,\"_meta\":null}"
+     ok   the first handoff to person of each turn got the reply "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt."
+     ok   the helper's thread has 1 question(s) to the person, none an approval: "Which greeting word should I put in greeting.txt?"
+     ok   the question #2 reached the lead 1 time(s), as #2 from greeter with by {"run":"20261210-013236-3658","member":"greeter"}
+     ok   its by names the member that asks, greeter
+     ok   the lead's helper entry has asked 2, the seq of the helper's last question
+     ok   the lead's thread has a nobody line per question, from greeter, starter agent: [{"nobody":"Which greeting word should I put in greeting.txt?","from":"greeter","starter":"agent","at":"2026-12-10T06:32:41.970Z"}]
+     ok   the lead's session has a turn whose note is
+         "The helper greeter, run 20261210-013236-3658, asks the question below and waits for your answer. Answer with: sous tell 20261210-013236-3658 "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer. Your one helper still works: greeter. greeter waits for your answer. The message below is from greeter."
+       and whose prompt is the question "Which greeting word should I put in greeting.txt?"
+     the lead's shell, turn 2: "sous tell 20261210-013236-3658 \"marmalade\"; echo \"- greeter asked for the greeting word; answered: marmalade (as instructed).\" >> /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.snCEfi/sous/worktrees/20261210-013231-8c9d/.sous/notes.md" -> "Sent to greeter."
+     ok   the lead ran sous tell 20261210-013236-3658 in its shell, and it printed "Sent to greeter."
+     ok   the helper's thread has the lead's tell from the person with by {"run":"20261210-013231-8c9d","member":"agent"}: "marmalade"
+     ok   the tell holds the answer "marmalade"
+     ok   the lead's tell came after the question reached it
+     ok   the helper's prompt does not hold the word marmalade, so only the lead's answer gives it
+     ok   the lead's result ends with its notes, since its thread has a nobody line
+     ok   the helper's session has a turn whose note is "The message below is from agent, which started this run." and whose prompt is the tell
+     ok   the helper, run 20261210-013236-3658, is done, with the result "Wrote greeting.txt with the single line: marmalade."
+     ok   greeting.txt in the helper's folder holds "marmalade\n"
+     ok   the helper wrote greeting.txt only after the tell: turn 2 at 2026-12-10T06:32:45.839Z; the tell came at 2026-12-10T06:32:44.106Z
+     ok   the lead's run 20261210-013231-8c9d is done, with the result "greeting.txt holds one line: marmalade. The helper greeter asked for the word first, I answered, and it wrote the file.\n\nNotes:\n- greeter asked for the greeting word; answered: marmalade (as instructed)."
+     ok   the lead's result names marmalade
+     ok   Codex kept the rollout 01a25ea7-5ed5-7c12-860f-37bc6664f1e9 of greeter, run 20261210-013236-3658
+     ok   its 2 turns ran on gpt-6-luna at low; the record says gpt-6-luna at low
+     ok   Claude Code kept the session eca815af-d8cf-4b46-aab4-d78241137dc4 of agent, run 20261210-013231-8c9d
+     ok   its 6 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+   ok
+story 2, gate 1: all steps passed

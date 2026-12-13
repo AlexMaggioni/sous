@@ -1,5 +1,5 @@
-// Where Claude Code is, which version the SDK needs, the environment a step runs in, and how a
-// step starts it.
+// Where Claude Code is, which version the SDK needs, the environment a step runs in, how long a
+// step waits for a tell's turn, and how a step starts it.
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -44,6 +44,19 @@ export function claudeLogin(env: Record<string, string | undefined> = process.en
   const value = env.CLAUDE_CONFIG_DIR || undefined;
   const token = env.CLAUDE_CODE_OAUTH_TOKEN || undefined;
   return { variable: "CLAUDE_CONFIG_DIR", ...(value ? { value } : {}), folder: value ?? join(homedir(), ".claude"), ...(token ? { token } : {}) };
+}
+
+/**
+ * How long a step reads on with no frame while only a tell that Claude Code has neither run nor
+ * ended keeps it open (DESIGN.md decision 118). The tell then ends, and the engine sends it as the
+ * next turn.
+ */
+const TELL_WAIT_MS = 60_000;
+
+/** How long a step waits for a pending tell's turn: SOUS_TELL_WAIT_MS in env when it is a number above 0, which tests set, else TELL_WAIT_MS. */
+export function tellWaitMs(env: Record<string, string | undefined> = process.env): number {
+  const set = Number(env.SOUS_TELL_WAIT_MS);
+  return set > 0 ? set : TELL_WAIT_MS;
 }
 
 /**

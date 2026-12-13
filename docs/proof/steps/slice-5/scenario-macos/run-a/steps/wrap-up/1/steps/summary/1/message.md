@@ -1,0 +1,1 @@
+Wrote summary.md in .sous/out/20261212-194459-23a5/wrap-up.1_summary.1/. It covers the is_valid change in jsonpointer.py, the stub line, the new IsValidTests class in tests.py, the .sous run files, the test result (109 tests OK), and what the reviewer should check first, including that tests.sh still needs a real test command.

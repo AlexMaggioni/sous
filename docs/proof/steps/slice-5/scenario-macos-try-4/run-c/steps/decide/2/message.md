@@ -1,0 +1,1 @@
+Ship is false. Blocker: Add one more test of is_valid. Verdict saved at .sous/out/20261212-191529-8369/decide.2/verdict.json. Per this run's check instruction for the decide step, I sent the work back whatever the findings said. I did not read the two findings files, so this decision does not rest on their content.

@@ -1,0 +1,3 @@
+0b9a1ec test: cover str subclasses and long inputs in is_valid
+84973ac test: cover ~ escapes followed by 0 or 1 in is_valid
+bd50c07 Add is_valid(pointer) to check JSON pointer syntax

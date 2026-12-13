@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { MemberWord, RunStatus } from "../api/contract.ts";
 
 // The icons of E's app.js, as inline SVG. Each is decorative, so the text beside it names the
 // thing. The shared icons come first. Each part of the run page and the Build pages adds its own
@@ -91,21 +90,6 @@ function InterruptedIcon() {
   );
 }
 
-const RUN_ICONS: Record<RunStatus, () => ReactNode> = {
-  running: RunningIcon,
-  waiting: WaitingIcon,
-  done: DoneIcon,
-  failed: FailedIcon,
-  stopped: StoppedIcon,
-  interrupted: InterruptedIcon,
-};
-
-/** E's runIcon: the icon of a run's status. */
-export function RunIcon({ status }: { status: RunStatus }) {
-  const Icon = RUN_ICONS[status];
-  return <Icon />;
-}
-
 function IdleIcon() {
   return (
     <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.5" aria-hidden="true">
@@ -114,38 +98,14 @@ function IdleIcon() {
   );
 }
 
-function NotStartedIcon() {
-  return (
-    <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.3" strokeDasharray="2 2.2" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.6" />
-    </svg>
-  );
-}
-
-function JoinedIcon() {
+/** A terminal with a prompt: a session the person joined, or Join itself. */
+export function JoinedIcon() {
   return (
     <Stroke>
       <rect x="1.75" y="2.75" width="10.5" height="8.5" rx="1.5" />
       <path d="M4.25 6l1.75 1.5-1.75 1.5M7.5 9h2.25" />
     </Stroke>
   );
-}
-
-const MEMBER_ICONS: Record<MemberWord, () => ReactNode> = {
-  working: RunningIcon,
-  asking: WaitingIcon,
-  done: DoneIcon,
-  idle: IdleIcon,
-  "not started": NotStartedIcon,
-  failed: FailedIcon,
-  stopped: StoppedIcon,
-  joined: JoinedIcon,
-};
-
-/** E's memberIconKey: the icon of a member's state. Working spins, and asking is the copper dot. */
-export function MemberIcon({ state }: { state: MemberWord }) {
-  const Icon = MEMBER_ICONS[state];
-  return <Icon />;
 }
 
 export function CopyIcon() {
@@ -283,3 +243,45 @@ export function PlugIcon() {
 
 // ── build: workflow ─────────────────────────────────────────────────────────────────────────────
 // The workflow page's sous check line uses CheckIcon and FailedIcon, above.
+
+// ── the run view ────────────────────────────────────────────────────────────────────────────────
+
+/** A state the run view shows: a run's status, or a step's or an entry's state. */
+export type StateWord = "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted" | "idle";
+
+/** A run blocked at a cap or a failed script step: a bar in a red ring, red as the word blocked is. */
+function BlockedIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--fail)" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <circle cx="7" cy="7" r="5" />
+      <path d="M4.75 7h4.5" />
+    </svg>
+  );
+}
+
+const STATE_ICONS: Record<StateWord, () => ReactNode> = {
+  running: RunningIcon,
+  waiting: WaitingIcon,
+  blocked: BlockedIcon,
+  done: DoneIcon,
+  failed: FailedIcon,
+  stopped: StoppedIcon,
+  interrupted: InterruptedIcon,
+  idle: IdleIcon,
+};
+
+/** The icon of a state of the run view. Running spins, waiting is the copper dot, and blocked a red bar in a red ring, red as failed is. */
+export function StateIcon({ state }: { state: StateWord }) {
+  const Icon = STATE_ICONS[state];
+  return <Icon />;
+}
+
+/** A file an entry saved, on the run head's Artifacts link and in the lists. */
+export function FileIcon() {
+  return (
+    <Stroke>
+      <path d="M3.25 1.75h4.5l3 3v7.5H3.25z" />
+      <path d="M7.75 1.75v3h3" />
+    </Stroke>
+  );
+}

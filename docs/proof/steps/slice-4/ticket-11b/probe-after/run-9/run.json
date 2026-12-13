@@ -1,0 +1,61 @@
+{
+  "format": "steps-1",
+  "id": "20261212-152909-6f57",
+  "status": "done",
+  "createdAt": "2026-12-12T20:29:09.734Z",
+  "title": "probe",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.5j0no7/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.5j0no7/home/worktrees/20261212-152909-6f57",
+  "place": "worktree",
+  "branch": "sous/20261212-152909-6f57",
+  "workflow": {
+    "name": "probe",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.5j0no7/project/.sous/workflows/probe.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "probe",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "work",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Do exactly these steps.\n1. Run the shell command \"bash mark.sh\" in the foreground.\n2. Then reply with a poem of about 300 words about bread, and end your turn. Make no other tool call in this turn, and do not call handoff in this turn.\n3. Later a message gives you a code. When it comes, call the tool handoff with that code, exactly, as your message.\n",
+        "session": "work",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "slate"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "9829fbfeab0c2a6e42e8bcdc97439cfb9029fe21",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-t11b-probe.5j0no7/home/worktrees/20261212-152909-6f57",
+      "branch": "sous/20261212-152909-6f57"
+    }
+  ],
+  "pid": 22774,
+  "endedAt": "2026-12-12T20:29:20.922Z",
+  "result": "PROBE-221412077"
+}

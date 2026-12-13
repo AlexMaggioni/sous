@@ -1,0 +1,4 @@
+name: bare
+steps:
+  - id: s-project
+    prompt: The project's defaults set both.

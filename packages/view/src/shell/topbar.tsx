@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatches, useParams } from "@tanstack/react-router";
 import type { Ref } from "react";
-import { homeQuery } from "../api/queries.ts";
-import type { RunRow } from "../api/contract.ts";
+import type { RunRow } from "@sous-run/sdk";
+import { runsQuery } from "../api/queries.ts";
+import { needsYou } from "./run-groups.ts";
 import { MenuIcon, SearchIcon, WaitingIcon } from "../ui/icons.tsx";
 import { ariaShortcut } from "../ui/keys.ts";
 
@@ -25,10 +26,10 @@ function whereLabel(routeId: string | undefined, params: { id?: string; name?: s
  * onSearch it shows a Search button after the where label, which opens the search palette.
  */
 export function Topbar({ onMenu, menuRef, onSearch }: { onMenu?: () => void; menuRef?: Ref<HTMLButtonElement>; onSearch?: () => void }) {
-  const home = useQuery(homeQuery()).data;
+  const runs = useQuery(runsQuery()).data;
   const routeId = useMatches({ select: (matches) => matches.at(-1)?.routeId });
   const params = useParams({ strict: false });
-  const needs = home?.runs.filter((run) => run.needsYou).length ?? 0;
+  const needs = runs?.filter(needsYou).length ?? 0;
   return (
     <header className="topbar" id="topbar">
       {onMenu ? (
@@ -36,7 +37,7 @@ export function Topbar({ onMenu, menuRef, onSearch }: { onMenu?: () => void; men
           <MenuIcon />
         </button>
       ) : null}
-      <span className="where">{whereLabel(routeId, params, home?.runs)}</span>
+      <span className="where">{whereLabel(routeId, params, runs)}</span>
       {needs ? (
         <Link className="needs-n" to="/" title={`${needs} runs need you`}>
           <WaitingIcon />

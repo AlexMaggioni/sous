@@ -1,0 +1,29 @@
+{
+  "seen": 4,
+  "frames": {
+    "": {
+      "counts": {
+        "decide": 1
+      },
+      "extra": {},
+      "sessions": {
+        "decide": {
+          "id": "6550c2e5-ed0b-4e05-9278-83f8e0be95fa"
+        }
+      },
+      "ended": {
+        "message": "WORD: PAPAYA-26605",
+        "entry": "decide.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 6,
+      "at": "2026-12-12T00:18:16.465Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

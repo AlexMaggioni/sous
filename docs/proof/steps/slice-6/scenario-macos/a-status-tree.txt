@@ -1,0 +1,24 @@
+20261212-215048-eaec  done  ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-eaec (branch sous/20261212-215048-eaec)
+
+  plan  done  (plan.1 done)
+  approve-plan  done  (approve-plan.1 done)
+  implement  done  (implement.1 done, implement.2 done)
+  review  done  (review.1 done, review.2 done)
+    correctness  done  (review.1/correctness/correctness.1 done)
+    tests  done  (review.1/tests/tests.1 done)
+    correctness  done  (review.2/correctness/correctness.1 done)
+    tests  done  (review.2/tests/tests.1 done)
+  decide  done  (decide.1 done, decide.2 done)
+  wrap-up  done  (wrap-up.1 done)
+    last-tests  done  (wrap-up.1/last-tests.1 done)
+    summary  done  (wrap-up.1/summary.1 done)
+
+result: Summary written to .sous/out/20261212-215048-eaec/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with IsValidTests in tests.py (includes test_decide_asked_for_this). All 108 tests pass under unittest. Note: .sous/scripts/tests.sh still only runs git diff --check.
+
+last events:
+  #31  script step .sous/scripts/tests.sh of wrap-up.1/last-tests.1, exit 0 in 1555 ms
+  #32  entered wrap-up.1/summary.1 from wrap-up.1/last-tests.1, exit summary
+  #33  handoff from wrap-up.1/summary.1 to done, exit done
+  #34  handoff from wrap-up.1 to done, exit done
+  #35  status done

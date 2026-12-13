@@ -1,0 +1,4 @@
+$ bash -c cd '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-3.L28WDh/fresh' && node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js check ticket
+warning: Step review is a parallel step, and the project is no git repository with a commit. A parallel step gives each branch a worktree, which needs a git repository with a commit.
+warning: The project is no git repository with a commit, so sous copies the script .sous/scripts/tests.sh from the project folder.
+(exit 0)

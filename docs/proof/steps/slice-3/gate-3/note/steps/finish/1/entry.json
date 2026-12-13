@@ -1,0 +1,9 @@
+{
+  "kind": "script",
+  "startedAt": "2026-12-12T12:11:16.163Z",
+  "from": "gate.2",
+  "turns": 0,
+  "endedAt": "2026-12-12T12:11:16.172Z",
+  "exit": "done",
+  "to": "done"
+}

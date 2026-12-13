@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js tell 20261212-071047-489c PAPAYA-3049
+Sent to decide.1.
+(exit 0)

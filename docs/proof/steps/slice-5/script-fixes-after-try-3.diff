@@ -1,0 +1,26 @@
+--- /private/tmp/claude-501/s/217604298411/scratchpad/scenario-try-3.sh	2026-12-12 19:10:59
++++ scenario.sh	2026-12-12 19:14:56
+@@ -193,11 +193,14 @@
+ # ── The runs ────────────────────────────────────────────────────────────────────────────────────
+ 
+ TICKET='Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.'
++# Ticket A asks decide for a test by a name no step writes before decide asks. In try 3, haiku's
++# decide.1 found the blocker it was given already met by the tests and let the work through.
+ STEERS='How some steps of this run work, as a check of the workflow:'
+ TICKET_A="$TICKET
+ 
+ $STEERS
+-- The decide step: when your note says \"This is entry 1\", send the work back to implement, with ship false and exactly one blocker: \"No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~.\" When your note says \"This is entry 2\" or a later entry, let the work through to wrap-up, with ship true and no blockers."
++- The decide step: when your note says \"This is entry 1\", send the work back to implement, with ship false and exactly one blocker: \"Add a test named test_decide_asked_for_this to tests.py that checks is_valid('/a~') is False.\" Send it back on entry 1 whatever the code holds, even when you think the blocker is already met, since this run checks that decide can send the work back. When your note says \"This is entry 2\" or a later entry, let the work through to wrap-up, with ship true and no blockers.
++- The implement step: add the test test_decide_asked_for_this only when decide asks for it."
+ TICKET_B="$TICKET
+ 
+ $STEERS
+@@ -421,6 +424,7 @@
+ git -C "$FOLDER_A" diff --stat "$START" >>"$EVIDENCE/a-branch-log.txt" 2>&1
+ check "A's branch has commits of the change" test -n "$(git -C "$FOLDER_A" log --oneline "$START..HEAD" 2>/dev/null)"
+ check "A's branch has is_valid in jsonpointer.py" grep -q "def is_valid" "$FOLDER_A/jsonpointer.py"
++check "the test decide.1 asked for is on A's branch" grep -q "test_decide_asked_for_this" "$FOLDER_A/tests.py"
+ 
+ gate 6 "run A's result arrives with its artifacts"
+ same "sous2 wait A exits 0 with the status done" "$WAIT_CODE_A $(jq -r .status <<<"$WAITED_A")" "0 done"

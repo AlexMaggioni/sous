@@ -1,0 +1,157 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "5e057ab6-4c80-4c9f-98fe-9fa36f31343f",
+          "context": true,
+          "cost": 0.0069265099999999994
+        },
+        "implement": {
+          "id": "4edd6e23-5053-4934-8a43-602c6cbb20f4",
+          "context": true,
+          "cost": 0.01135564
+        },
+        "decide": {
+          "id": "253cf56e-0a5c-4ccd-b13a-83a5727e7527",
+          "context": true,
+          "cost": 0.0370681
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261213-013247-a3b2/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with IsValidTests in tests.py (test_decide_asked_for_this included). The full suite passes, 109 tests OK. The branch also carries the unrelated sous setup files from the init commit. Reviewers should check the regex in _RE_VALID_POINTER first.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "77ae7af1-67bc-430f-9492-33e6f61de9d4",
+          "context": true,
+          "cost": 0.00587614
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 6b55431 (is_valid): No blockers. is_valid (jsonpointer.py:128-154) matches the plan: non-str returns False, '' returns True, and otherwise re.fullmatch of /([^~]|~[01])* decides. The regex alternatives are disjoint, so there is no backtracking risk. I checked edge cases (~, ~0, ~1, ~2, ~~1, trailing ~, newline, non-ASCII, empty) against JsonPointer's own escape validation (jsonpointer.py:192-199): they agree. python3 -m unittest runs 108 tests, OK. No project files were changed. Findings are in .sous/out/20261213-013247-a3b2/review.1_correctness_correctness.1/findings.md. Decide-step note: I did not add test_decide_asked_for_this; that is for decide and implement to settle.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "cf71070b-2588-41be-b26b-86f5dd2ab256",
+          "context": true,
+          "cost": 0.006288129999999999
+        }
+      },
+      "ended": {
+        "message": "Test review of commit 6b55431 (is_valid). No blockers. The suite passes: 108 tests OK, and the doctests run through load_tests. Every behavior in the plan is covered: empty string, the leading \"/\" rule, the ~0/~1 rule, newline as an ordinary character, non-str inputs never raising, and agreement with JsonPointer. Nits only: escapes followed by a digit (e.g. '/a~10', '/~00') are untested, though they return the correct True. Findings are saved at .sous/out/20261213-013247-a3b2/review.1_tests_tests.1/findings.md. No project files were changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "a7ad2659-8a91-43c5-8a06-46037c360a43",
+          "context": true,
+          "cost": 0.00622354
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commits 6b55431 and f715879: no blockers. is_valid matches plan step 1: non-str input returns False, '' returns True, and the pattern /([^~]|~[01])*  is matched in full with fullmatch, so it never raises. Probes: '/a\\n' True, '/a~/b' False, '/a/b~' False, '/a~10' True. Tests: 109 unittest tests OK; 32 doctests pass. tests.py has IsValidTests with test_decide_asked_for_this. No project files changed. Findings are in .sous/out/20261213-013247-a3b2/review.2_correctness_correctness.1/findings.md.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "e952875a-3e1e-4d9c-b48c-30ae41d6e943",
+          "context": true,
+          "cost": 0.00644094
+        }
+      },
+      "ended": {
+        "message": "Tests review of the last commits (6b55431, f715879) is done. No blockers. The suite runs 109 tests, OK, and includes the is_valid doctests. Every behavior in the plan is covered except one minor gap: test_agrees_with_jsonpointer cross-checks only '/a~1b' and '/~0~1' against JsonPointer, not the other valid cases. This is not a blocker, since test_valid already pins their results. Findings are in .sous/out/20261213-013247-a3b2/review.2_tests_tests.1/findings.md. No project file was changed.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "3aa8c979-bfdd-4e91-b13a-8355207c386e",
+          "cost": 0.006471060000000001
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261213-013247-a3b2/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with IsValidTests in tests.py (test_decide_asked_for_this included). The full suite passes, 109 tests OK. The branch also carries the unrelated sous setup files from the init commit. Reviewers should check the regex in _RE_VALID_POINTER first.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-1-correctness",
+        "branch": "sous/20261213-013247-a3b2-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-1-tests",
+        "branch": "sous/20261213-013247-a3b2-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-2-correctness",
+        "branch": "sous/20261213-013247-a3b2-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-2-tests",
+        "branch": "sous/20261213-013247-a3b2-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 35,
+      "at": "2026-12-13T01:34:53.921Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

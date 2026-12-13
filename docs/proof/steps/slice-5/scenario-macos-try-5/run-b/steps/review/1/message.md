@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-193622-9a5f-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193622-9a5f-review-1-correctness. It said:
+
+Correctness review of commit 540c4e1 (is_valid): no blockers. The findings are in review.1_correctness_correctness.1/findings.md. The regex matches the rule, non-str input returns False without raising, and the stub matches. The suite passes: 107 tests, run with PYTHONDONTWRITEBYTECODE=1. I changed no project file.
+
+The branch tests worked on the git branch sous/20261212-193622-9a5f-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193622-9a5f-review-1-tests. It said:
+
+Test review of commit 540c4e1 is done. No blockers: every behavior in the plan has a test in IsValidTests (empty string, leading slash, each ~ followed by 0 or 1, non-str input returning False, bool return via assertIs) and the doctests run through load_tests. Non-blocking notes: the stub has no test (outside the plan's behaviors), and newlines and trailing slashes are accepted without a test pinning that. Details are in .sous/out/20261212-193622-9a5f/review.1_tests_tests.1/findings.md. No project file was changed.

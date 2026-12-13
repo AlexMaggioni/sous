@@ -1,0 +1,36 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "first": 1,
+        "middle": 1,
+        "last": 1
+      },
+      "extra": {},
+      "sessions": {
+        "first": {
+          "id": "5fd9ad3a-6ab6-4e82-98bb-321c97baf33b",
+          "cost": 0.0034193400000000003
+        },
+        "last": {
+          "id": "ce95ef4e-5418-4562-9091-f25d8d7752e2",
+          "cost": 0.0028898800000000005
+        }
+      },
+      "ended": {
+        "message": "stdin: RELAY-1213310741\ndrawn: SCRIPT-2244026142",
+        "entry": "last.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 7,
+      "at": "2026-12-12T11:44:36.955Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "acc1edc8-5521-4891-bb7c-99bf6f60dc8a",
+          "context": true,
+          "cost": 0.013855250000000001
+        },
+        "implement": {
+          "id": "c909390e-537f-4208-a928-2ea1ea007182",
+          "context": true,
+          "cost": 0.013928460000000002
+        },
+        "decide": {
+          "id": "24c4ca00-2af2-4b26-8b12-f328e42ede27",
+          "context": true,
+          "cost": 0.07480999999999999
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261212-215048-eaec/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with IsValidTests in tests.py (includes test_decide_asked_for_this). All 108 tests pass under unittest. Note: .sous/scripts/tests.sh still only runs git diff --check.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "9e3fa709-eb0b-4b97-b9ed-dcd0ced3d3d8",
+          "context": true,
+          "cost": 0.0074115200000000004
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 1d1bc6c (is_valid): no blockers. Findings are in .sous/out/20261212-215048-eaec/review.1_correctness_correctness.1/findings.md.\n\nChecked: the regex is fullmatch on str, so is_valid never raises. Non-str input returns False. '' is valid, a leading \"/\" is required, and every \"~\" must be followed by 0 or 1. Matching is linear. python3 -m unittest gives 107 tests, all OK.\n\nDeviation: the plan listed \"/a\\n\" as invalid. The ticket makes a newline an ordinary character, so the code and test treat it as valid. This matches the ticket.\n\nNo project file was changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "13d6ad3e-6f27-476d-a125-0405d95492be",
+          "context": true,
+          "cost": 0.008800849999999999
+        }
+      },
+      "ended": {
+        "message": "Review of the tests for is_valid (commit 1d1bc6c). Findings are in .sous/out/20261212-215048-eaec/review.1_tests_tests.1/findings.md. No project file was changed.\n\nBlockers (both are rule behaviors the code gets right but no test pins):\n1. tests.py:707-711 (test_invalid_pointers): no case where a valid escape is followed by a bad \"~\", such as \"/a~0~\". The code returns False.\n2. tests.py:707-711 (test_invalid_pointers): no case with two \"~\" in a row, such as \"/a~~0\". The code returns False.\n\nNot blockers: \"/a\\n\" is valid per the ticket rule (the plan said invalid; the deviation is noted). test_decide_asked_for_this is not a plan behavior, and \"/a~\" is already covered. All other plan behaviors have tests.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "f60dc39e-1cdb-44b1-b4f3-0a8ad14dc5ee",
+          "context": true,
+          "cost": 0.00808271
+        }
+      },
+      "ended": {
+        "message": "Correctness review of 1d1bc6c and 2380f3e: no blockers. Findings are saved in .sous/out/20261212-215048-eaec/review.2_correctness_correctness.1/findings.md.\n\nis_valid meets the ticket. Empty string, \"/\"-prefixed strings with every \"~\" followed by 0 or 1 return True. Everything else returns False, including non-str input, and it never raises. The regex has disjoint alternatives, so it is linear. python3 -m unittest passes 108 tests. No file was changed.\n\nOne warning, not a blocker: the plan says \"/a\\n\" is rejected because fullmatch rejects a trailing newline. That is false. [^~] matches \"\\n\", so is_valid(\"/a\\n\") is True. The code and tests.py:717 follow the ticket, which allows any character except an unescaped \"~\", so only the plan's rationale is wrong.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "9d233520-5d9f-4f7f-a562-1b7b98a3a024",
+          "context": true,
+          "cost": 0.009399890000000001
+        }
+      },
+      "ended": {
+        "message": "Tests review of is_valid (commits 1d1bc6c, 2380f3e) is saved to .sous/out/20261212-215048-eaec/review.2_tests_tests.1/findings.md. No blockers. Every behavior in plan/plan.md is covered: the valid and invalid pointer lists, and non-str input returning False without raising. One discrepancy needs a decision: test_valid_pointers asserts \"/a\\n\" is valid, but the plan lists it as invalid and the code comment says a trailing newline does not pass. The code does accept it, and the ticket's wording also accepts it, so the plan and the comment look outdated. No file was changed.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "78d09e26-39e3-4d60-a792-6d999bbdf58b",
+          "cost": 0.007202
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261212-215048-eaec/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with IsValidTests in tests.py (includes test_decide_asked_for_this). All 108 tests pass under unittest. Note: .sous/scripts/tests.sh still only runs git diff --check.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-eaec-review-1-correctness",
+        "branch": "sous/20261212-215048-eaec-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-eaec-review-1-tests",
+        "branch": "sous/20261212-215048-eaec-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-eaec-review-2-correctness",
+        "branch": "sous/20261212-215048-eaec-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-eaec-review-2-tests",
+        "branch": "sous/20261212-215048-eaec-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 35,
+      "at": "2026-12-13T02:53:18.907Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

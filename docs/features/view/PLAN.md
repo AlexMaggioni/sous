@@ -1,5 +1,7 @@
 # The new sous page: goal, plan and process
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 This file is the brief for building the page `sous serve` opens. It holds what the owner decided,
 the libraries, the process to follow, the stages and the gates that say the work is done. Read it
 before each stage. When the code and this file disagree, check the code, then fix this file.

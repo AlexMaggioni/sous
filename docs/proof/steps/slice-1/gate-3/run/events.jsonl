@@ -1,0 +1,9 @@
+{"seq":1,"at":"2026-12-11T23:13:58.175Z","kind":"entered","frame":"","entry":"implement.1","step":"implement","stepKind":"agent"}
+{"seq":2,"at":"2026-12-11T23:14:03.489Z","kind":"handoff","frame":"","entry":"implement.1","exit":"review","to":"review","message":"Done: work, entry 1.","artifacts":[]}
+{"seq":3,"at":"2026-12-11T23:14:04.312Z","kind":"entered","frame":"","entry":"review.1","step":"review","stepKind":"agent","from":"implement.1","exit":"review"}
+{"seq":4,"at":"2026-12-11T23:14:07.108Z","kind":"handoff","frame":"","entry":"review.1","exit":"implement","to":"implement","message":"Add one more line.","artifacts":[]}
+{"seq":5,"at":"2026-12-11T23:14:08.817Z","kind":"entered","frame":"","entry":"implement.2","step":"implement","stepKind":"agent","from":"review.1","exit":"implement"}
+{"seq":6,"at":"2026-12-11T23:14:10.517Z","kind":"handoff","frame":"","entry":"implement.2","exit":"review","to":"review","message":"Done: work, entry 2.","artifacts":[]}
+{"seq":7,"at":"2026-12-11T23:14:11.161Z","kind":"entered","frame":"","entry":"review.2","step":"review","stepKind":"agent","from":"implement.2","exit":"review"}
+{"seq":8,"at":"2026-12-11T23:14:14.731Z","kind":"handoff","frame":"","entry":"review.2","exit":"done","to":"done","message":"SHIPPED after entry 2.","artifacts":[]}
+{"seq":9,"at":"2026-12-11T23:14:17.690Z","kind":"status","frame":"","status":"done"}

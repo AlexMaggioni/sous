@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-185819-d8d0-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/home/worktrees/20261212-185819-d8d0-review-1-correctness. It said:
+
+Correctness review of commit 94a1087 (is_valid in jsonpointer.py, IsValidTests in tests.py): no blockers. Findings are in .sous/out/20261212-185819-d8d0/review.1_correctness_correctness.1/findings.md. I checked the code against plan/plan.md. is_valid agrees with JsonPointer() construction on edge cases (empty string, bare "/", newlines, trailing "~", "~~", "~01", non-ASCII), and it returns False for non-strings without raising. python3 -m unittest ran 108 tests, all OK. No project file was changed.
+
+The branch tests worked on the git branch sous/20261212-185819-d8d0-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/home/worktrees/20261212-185819-d8d0-review-1-tests. It said:
+
+Test review of 94a1087 (is_valid) is done. No blockers: every behavior in plan/plan.md has a test. IsValidTests covers valid pointers, invalid pointers, non-strings returning False without raising, and agreement with the JsonPointer constructor. The is_valid doctests run through load_tests. Minor gaps, not blockers: no test for a str subclass, and no test for '/a~1' ending in ~1 with no following segment. Findings are in .sous/out/20261212-185819-d8d0/review.1_tests_tests.1/findings.md. No project file was changed.

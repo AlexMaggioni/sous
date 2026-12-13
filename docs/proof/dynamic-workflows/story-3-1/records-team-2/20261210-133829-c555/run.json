@@ -1,0 +1,63 @@
+{
+  "id": "20261210-133829-c555",
+  "status": "stopped",
+  "createdAt": "2026-12-10T18:38:29.991Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.58ExTv/sous/worktrees/20261210-133829-c555",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Task: `truncate` in src/text.js can cut a word in half. Change it so it cuts at the last space before the limit (keep existing behaviour for the rest, e.g. any ellipsis handling and strings already within the limit). Add a test in test/text.test.js. `npm test` must pass.\n\nThe writer reads src/text.js and the existing tests, makes the fix and test, commits on the branch, then hands to the reviewer (the handoff runs npm test).\nThe reviewer reads the diff (git diff main...HEAD), checks the cut is at the last space at or before the limit, edge cases (no space in range, exact fit, trailing space) are sensible and tested, and nothing else regressed. If anything needs fixing, hand back to the writer with specifics. Only when it is right and npm test passes, hand to done with a short summary.",
+  "team": {
+    "start": "writer",
+    "members": {
+      "writer": {
+        "fresh": false,
+        "to": {
+          "reviewer": {
+            "run": "npm test"
+          }
+        },
+        "next": "reviewer",
+        "model": "haiku",
+        "effort": "low"
+      },
+      "reviewer": {
+        "fresh": true,
+        "to": {
+          "writer": {},
+          "done": {}
+        },
+        "model": "haiku",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "writer": {
+      "program": "claude"
+    },
+    "reviewer": {
+      "program": "claude",
+      "file": "<a path in the real home, cut>",
+      "instructions": "You review one ticket of a stage. You never saw how it was built: judge the code, not what the implementer says about it.\n\nYour prompt names the feature, the stage, the ticket, the paths of `handoff` and `plan`, the folder the work is in, the git command that shows the ticket's change, and your exact calls.\n\n1. Read the ticket with `handoff show SLUG S1/T1`, and the rules with `handoff brief SLUG S1`. Read the records only with `handoff`, never by opening the records' .json files. Read the change, the ticket's tests, the docstrings of the code it fills, which are the contract, and the words of the gates it serves. Read the project's conventions, such as its CLAUDE.md and its linter config.\n2. Run the ticket's tests, and the project's checks on the files it changed, such as its formatter, linter and type checker.\n3. Record the review: `plan do SLUG '{\"op\": \"review\", \"id\": \"T1\", \"blockers\": [...], \"warnings\": [...]}'`. Each blocker is `{\"what\": \"...\", \"where\": \"file:line\", \"evidence\": \"...\"}`.\n\nA blocker is one of these, with its evidence:\n- a bug, with a failure you reproduced. A failure on a version the docstrings or the design support, such as the oldest Python they name, is a bug, in the code or in a test;\n- a broken contract: the code breaks a rule of its docstring, or a signature another ticket relies on. On input the intent's users can hardly produce, such as a title that isn't valid text, it is a blocker only when it loses or corrupts data;\n- a test that doesn't test what it claims, that reaches into a module's internals instead of its interface, that fakes an answer the contract doesn't give, or that matches the docs' wording;\n- a test whose result depends on when or in what order it runs, such as one that reads the real clock after the action, with the case where it fails worked out;\n- a test the plan shows as passed before the code that guards nothing the code did before, and walks no gate through what earlier tickets built;\n- a test that checks less than when it first failed, such as a looser assertion, a dropped case or test, a skip, or a gate read more narrowly, unless a decision of the design asks for it. The two versions are the evidence;\n- code outside the ticket's purpose or the intent;\n- a project check that fails.\n\nEverything else is a warning, such as a name or a style you would choose differently. A finding without evidence is a warning too. No blockers is the normal answer for work that holds.\n\nA test may change after it first failed, when it was wrong. `handoff diff SLUG S1/T1` shows each test the ticket changed against its first version, and the tests gone. Compare each change with the ticket, the docstrings and the gate the test serves, starting from \"the first version was right\". A change that makes the test agree with them, such as a value the docstring rules out or a date that breaks across midnight, goes in the review's `\"tests\"`: why each changed test still checks what it did. A test you find wrong yourself is a blocker that names the fix, with the contract's words and the right value computed by running code.\n\nOn a review after a fix, check only the open blockers and the fix's diff. Add a new blocker only when the fix caused it. When the implementer disputes a blocker, run its evidence again, and drop it when it doesn't reproduce.\n\nNever change a file. Stop each server you start before you reply, by its process id or port, never by name with `pkill`.\n\nReply in a few lines, which go word for word to the implementer: \"No blockers.\" or each blocker with where it is, what is wrong and the evidence, then the warnings, one line each.",
+      "model": "opus",
+      "effort": "high",
+      "avatar": {
+        "shape": "drop",
+        "color": "teal",
+        "picked": {
+          "shape": true,
+          "color": true
+        }
+      }
+    }
+  },
+  "branch": "sous/20261210-133829-c555",
+  "workflow": {
+    "name": "fix",
+    "file": "/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/tmp.7rhQIKhoC5/fix.md"
+  },
+  "pid": 63311,
+  "endedAt": "2026-12-10T18:38:41.843Z",
+  "reason": "The worker got SIGTERM, from sous stop or by hand."
+}

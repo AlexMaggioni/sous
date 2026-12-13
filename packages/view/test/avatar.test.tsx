@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { expect, test } from "vitest";
-import type { Color, Shape } from "../src/api/contract.ts";
+import type { Color, Shape } from "@sous-run/sdk";
 import { AvatarSvg, type AvatarKind } from "../src/ui/avatar.tsx";
 
 // E's avSvg from mocks/e-graph-chat/app.js, word for word but for esc, which a letter never needs.
@@ -51,12 +51,12 @@ const E_AVATARS: [string, Shape, Color][] = [
 
 test.each(E_AVATARS)("%s's avatar, a %s in %s, draws E's svg with its letter at 24", (name, shape, color) => {
   const letter = name.charAt(0).toUpperCase();
-  const { container } = render(<AvatarSvg spec={{ shape, color, picked: { shape: false, color: false } }} letter={letter} size={24} />);
+  const { container } = render(<AvatarSvg spec={{ shape, color }} letter={letter} size={24} />);
   expectSame(container.firstElementChild, avSvg({ shape, color }, letter, 24));
 });
 
 test.each(E_AVATARS)("%s's avatar at 16 draws its %s in %s with no letter", (name, shape, color) => {
-  const { container } = render(<AvatarSvg spec={{ shape, color, picked: { shape: true, color: true } }} letter={name.charAt(0).toUpperCase()} size={16} />);
+  const { container } = render(<AvatarSvg spec={{ shape, color }} letter={name.charAt(0).toUpperCase()} size={16} />);
   expectSame(container.firstElementChild, avSvg({ shape, color }, "", 16));
   expect(container.querySelector("text")).toBeNull();
 });
@@ -67,6 +67,6 @@ test.each(["you", "done", "setup", "helper", "all"] as const)("the %s kind draws
 });
 
 test("an avatar with no size is 24 wide, as E's default", () => {
-  const { container } = render(<AvatarSvg spec={{ shape: "hex", color: "lavender", picked: { shape: false, color: false } }} letter="R" />);
+  const { container } = render(<AvatarSvg spec={{ shape: "hex", color: "lavender" }} letter="R" />);
   expectSame(container.firstElementChild, avSvg({ shape: "hex", color: "lavender" }, "R", 24));
 });

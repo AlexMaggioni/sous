@@ -1,5 +1,7 @@
 # Schedules and the `sous:` line: design
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 This file makes `PLAN.md` exact. `PLAN.md` holds the owner's decisions, the stages and the gates.
 This file holds the behavior, the file formats, the messages and the code each stage changes. Each
 choice made here has a number in the decision log at the end, and `PLAN.md` lists the numbers.

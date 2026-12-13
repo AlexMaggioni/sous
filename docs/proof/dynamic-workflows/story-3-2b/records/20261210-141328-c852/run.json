@@ -1,0 +1,50 @@
+{
+  "id": "20261210-141328-c852",
+  "status": "done",
+  "createdAt": "2026-12-10T19:13:28.584Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.94t2lK/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.94t2lK/sous/worktrees/20261210-141328-c852",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Make test/cache.test.js pass: write src/cache.js. Run node test/cache.test.js. Commit on your branch. Hand to done with what you changed, in three lines at most.",
+  "team": {
+    "start": "builder",
+    "members": {
+      "builder": {
+        "agent": "builder",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done"
+      }
+    }
+  },
+  "agents": {
+    "builder": {
+      "program": "claude",
+      "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.94t2lK/project/.claude/agents/builder.md",
+      "instructions": "You are a builder. Your prompt names a failing test. Write the code that makes it pass, run the test with node, commit your work on your branch with git add and git commit, and then hand to done.",
+      "model": "haiku",
+      "effort": "low",
+      "avatar": {
+        "shape": "circle",
+        "color": "teal",
+        "picked": {
+          "shape": true,
+          "color": true
+        }
+      }
+    }
+  },
+  "branch": "sous/20261210-141328-c852",
+  "parent": {
+    "run": "20261210-141320-bd06",
+    "member": "agent",
+    "name": "builder",
+    "why": "Builder try 1 of 3 for src/cache.js."
+  },
+  "pid": 27447,
+  "endedAt": "2026-12-10T19:13:37.907Z",
+  "result": "Added src/cache.js: lru(size) returns a Map-backed cache with get/set that evicts the least recently used key past size.\nnode test/cache.test.js passes. Committed as 4ec3225 on sous/20261210-141328-c852."
+}

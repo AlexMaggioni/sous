@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js wait 20261212-071055-9254 --timeout 1
+Run 20261212-071055-9254 still runs. The timeout passed.
+(exit 5)

@@ -1,0 +1,18 @@
+{
+  "id": "20261212-162320-ae5b",
+  "status": "waiting",
+  "waits": [
+    {
+      "kind": "question",
+      "entry": "wrap.1/asker.1",
+      "text": "What is the code word?",
+      "since": "2026-12-12T21:23:28.904Z",
+      "avatar": {
+        "shape": "square",
+        "color": "sage"
+      }
+    }
+  ],
+  "artifacts": [],
+  "scripts": []
+}

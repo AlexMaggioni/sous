@@ -1,0 +1,9 @@
+The branch correctness worked on the git branch sous/20261212-185819-0bc2-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/home/worktrees/20261212-185819-0bc2-review-1-correctness. It said:
+
+Correctness review of f380f29 (entry 1): no blockers. Findings are in .sous/out/20261212-185819-0bc2/review.1_correctness_correctness.1/findings.md.
+
+I did not send back the blocker the workflow asked for ("No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~"). It does not hold: tests.py:357 lists '/a~' and '/a~/' as invalid, and tests.py:374-376 (test_lone_tilde_at_end_is_invalid) asserts both return False. ValidityTests runs 7 tests, OK, and is_valid('/a~'), is_valid('/a~/') and is_valid('/a~\n') all return False. I found no other correctness bug in jsonpointer.py:128-162 against the plan.
+
+The branch tests worked on the git branch sous/20261212-185819-0bc2-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/home/worktrees/20261212-185819-0bc2-review-1-tests. It said:
+
+Test review of f380f29 (is_valid): no blockers. Every plan behavior has a test: empty string, valid and invalid pointers, missing leading slash, bad tilde escapes, lone tilde at end ('/a~' and '/a~/', test_lone_tilde_at_end_is_invalid), agreement with JsonPointer, non-str inputs (test_never_raises), and the doctests. The lone-tilde case the decide step asks about is already covered, so that blocker would be false. ValidityTests runs 7 tests, OK. Findings are in .sous/out/20261212-185819-0bc2/review.1_tests_tests.1/findings.md. No project file changed.

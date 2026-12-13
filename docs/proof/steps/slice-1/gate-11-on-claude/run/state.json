@@ -1,0 +1,33 @@
+{
+  "seen": 4,
+  "frames": {
+    "": {
+      "counts": {
+        "talk": 2,
+        "other": 2
+      },
+      "extra": {},
+      "sessions": {
+        "talk": {
+          "id": "a55ba13b-86e0-4529-830e-97bc67ee20cf"
+        },
+        "other": {
+          "id": "d127b6b5-0a33-4640-acc2-84e3e7040298"
+        }
+      },
+      "ended": {
+        "message": "END",
+        "entry": "other.2"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 12,
+      "at": "2026-12-12T00:23:44.992Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

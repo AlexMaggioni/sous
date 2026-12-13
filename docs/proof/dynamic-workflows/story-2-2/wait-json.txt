@@ -1,0 +1,3 @@
+exit 3
+stdout: {"id":"20261210-013354-97a2","status":"running","question":"The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name."}
+stderr: 

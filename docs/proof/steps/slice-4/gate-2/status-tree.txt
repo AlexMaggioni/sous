@@ -1,0 +1,15 @@
+20261212-162320-ae5b  waiting  qouter
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-2.BlpH6W/home/worktrees/20261212-162320-ae5b (branch sous/20261212-162320-ae5b)
+
+  wrap  waiting  (wrap.1 waiting)
+    asker  waiting  (wrap.1/asker.1 waiting)
+  after  idle
+
+wrap.1/asker.1 asks: What is the code word?
+  sous2 tell 20261212-162320-ae5b wrap.1/asker.1 "<answer>"
+
+last events:
+  #1  entered wrap.1
+  #2  entered wrap.1/asker.1
+  #3  question from wrap.1/asker.1 to person
+  #4  status waiting

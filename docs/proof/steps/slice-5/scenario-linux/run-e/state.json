@@ -1,0 +1,38 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "b0a49c40-73ac-4bb0-b7a9-0f09cf64911f",
+          "context": true,
+          "cost": 0.00681903
+        },
+        "implement": {
+          "id": "63ca219f-3889-4c48-9f33-b1aa5a1dff7a",
+          "context": true,
+          "cost": 0.0061483
+        }
+      },
+      "ended": {
+        "message": "Implemented is_valid(pointer) in jsonpointer.py, following the approved plan. It returns False for non-str input and for strings that are not \"\" or do not start with \"/\", and it returns False when any \"~\" is not followed by 0 or 1. It never raises: the body is wrapped in try/except Exception. I also added the matching stub to jsonpointer-stubs/__init__.pyi. In tests.py I added IsValidTests with valid, invalid and non-string cases, and imported is_valid.\n\nVerification: `python3 -munittest` ran 107 tests, all OK. Doctests in jsonpointer.py passed (33 of 33). `git diff --check` is clean.\n\nCommitted on sous/20261213-013250-842e as 65dac87 (\"Add is_valid() to check JSON pointer strings\"). The plan said not to commit, but the task asked for a commit, so I followed the task.",
+        "entry": "implement.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 10,
+      "at": "2026-12-13T01:33:21.715Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

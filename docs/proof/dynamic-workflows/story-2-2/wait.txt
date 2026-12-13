@@ -1,0 +1,3 @@
+exit 3
+stdout: The helper writing color.txt asks: which color should color.txt hold? Please reply with the color name.
+stderr: 

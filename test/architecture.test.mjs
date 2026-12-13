@@ -28,24 +28,37 @@ const ts = createRequire(import.meta.url)("typescript");
  *  @sous-run. The fork's scope, @automatalabs, must be gone. */
 const SCOPE = "@sous-run";
 
-/** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
- *  runs a session on Claude Code or Codex. view is the page that sous serve sends. */
-const PACKAGES = ["cli", "harnesses", "view"];
+/** The only packages. cli is the sous command, which calls the server through the sdk and runs
+ *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
+ *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
+ *  its client. view is the page the server sends, which reads the runs through the sdk. */
+const PACKAGES = ["cli", "engine", "harnesses", "sdk", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
 
 /**
  * What each package may import besides node's own modules and its own files. Ours are named
- * without the scope. cli reaches the programs only through the harnesses' public entry, and the
- * harnesses import nothing of ours.
+ * without the scope. engine reaches the programs only through the harnesses' public entry, and
+ * the harnesses and sdk import nothing of ours. `names` lists the only names a package may
+ * import from one of ours. A package of ours is imported by its name, or by a subpath its
+ * package.json exports.
  */
 const MAY_IMPORT = {
-  // cli imports only view's types, from view's contract.
-  cli: { ours: ["harnesses", "view"], outside: ["yaml", "smol-toml"] },
+  // cli calls the server through the sdk's client. It imports from engine only serve, to run the
+  // server in sous serve, and what serve takes and gives.
+  cli: {
+    ours: ["sdk", "engine"],
+    outside: [],
+    names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
+  },
+  // engine takes the types of its API from sdk.
+  engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
+  sdk: { ours: [], outside: [] },
+  // view takes the contract of the server's API and its client from sdk.
   view: {
-    ours: [],
+    ours: ["sdk"],
     outside: [
       "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
       "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
@@ -80,12 +93,14 @@ const HOMES = [
   {
     idea: "making a git worktree",
     pattern: /["'`]worktree["'`]\s*,\s*["'`]add["'`]|worktree add/,
-    home: ["packages/cli/src/place.ts"],
+    home: ["packages/engine/src/place.ts"],
   },
   {
+    // cli may not import the harnesses, so its home.ts finds the folders each program loads
+    // skills from for sous skill, as the harnesses do.
     idea: "naming a program's login or folder variable",
     pattern: /\b(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CODEX_HOME)\b/,
-    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/"],
+    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/", "packages/cli/src/home.ts"],
   },
   {
     idea: "starting codex",
@@ -102,6 +117,8 @@ const HOMES = [
     pattern: /\bhomedir\(/,
     home: [
       "packages/cli/src/home.ts",
+      "packages/engine/src/home.ts",
+      "packages/sdk/src/node.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -113,7 +130,8 @@ const HOMES = [
     pattern: /\bprocess\.env\b/,
     home: [
       "packages/cli/src/home.ts",
-      "packages/cli/src/command.ts",
+      "packages/engine/src/home.ts",
+      "packages/sdk/src/node.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
@@ -122,8 +140,9 @@ const HOMES = [
   },
 ];
 
-/** The harnesses export only what cli calls. */
-const CALLERS = { harnesses: "cli" };
+/** A package listed here exports only what its callers import, together. The harnesses export
+ *  only what engine calls. */
+const CALLERS = { harnesses: ["engine"] };
 
 /** The node modules that touch the machine: files, processes, the system, the network and vm. */
 const MACHINE = /^(node:)?(fs|fs\/promises|child_process|os|vm|net|http|https|worker_threads)$/;
@@ -138,20 +157,30 @@ const TOUCHES_MACHINE = [
   "packages/harnesses/src/codex/rpc.ts",
   "packages/harnesses/src/codex/run.ts",
   "packages/harnesses/src/lookup.ts",
-  "packages/cli/src/agents.ts",
-  "packages/cli/src/catalog.ts",
-  "packages/cli/src/main.ts",
-  "packages/cli/src/command.ts",
-  "packages/cli/src/endpoint.ts",
-  "packages/cli/src/env.ts",
   "packages/cli/src/home.ts",
-  "packages/cli/src/place.ts",
+  "packages/cli/src/join.ts",
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
-  "packages/cli/src/service.ts",
   "packages/cli/src/skill.ts",
-  "packages/cli/src/store.ts",
-  "packages/cli/src/workflow.ts",
+  "packages/engine/src/endpoint.ts",
+  "packages/engine/src/entries.ts",
+  "packages/engine/src/env.ts",
+  "packages/engine/src/events.ts",
+  "packages/engine/src/home.ts",
+  "packages/engine/src/lock.ts",
+  "packages/engine/src/agents.ts",
+  "packages/engine/src/project.ts",
+  "packages/engine/src/place.ts",
+  "packages/engine/src/runs.ts",
+  "packages/engine/src/scripts.ts",
+  "packages/engine/src/store.ts",
+  "packages/engine/src/catalog.ts",
+  "packages/engine/src/doctor.ts",
+  "packages/engine/src/init.ts",
+  "packages/engine/src/join.ts",
+  "packages/engine/src/notify.ts",
+  "packages/engine/src/server.ts",
+  "packages/sdk/src/node.ts",
 ];
 
 /**
@@ -187,8 +216,9 @@ const BREAKS = {
   cycles: [],
   homes: [],
   reach: [],
-  // The harnesses entry exports the types the old engine used. The switch kept harnesses as it was.
-  exports: { "harnesses exports names cli never imports": 12 },
+  // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The
+  // engine names three, createHarness, Harness and McpServer, and uses the rest without naming them.
+  exports: { "harnesses exports names engine never imports": 11 },
   contract: [],
   tests: [],
   scripts: [],
@@ -288,6 +318,14 @@ function npmName(spec) {
   return spec.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
+/** Whether our package `ours` exports the subpath of `spec`, such as ./node of @sous-run/sdk/node. */
+function exportsSubpath(ours, spec) {
+  const file = join(ROOT, "packages", ours, "package.json");
+  if (!existsSync(file)) return false;
+  const exports = JSON.parse(readFileSync(file, "utf8")).exports ?? {};
+  return Object.hasOwn(exports, `./${spec.split("/").slice(2).join("/")}`);
+}
+
 /** Our package a specifier names, without the scope, or undefined. */
 function oursName(spec) {
   const match = /^@(sous-run|automatalabs)\/([^/]+)/.exec(spec);
@@ -324,7 +362,7 @@ function packageBreaks({ dirs }) {
 function importBreaks({ files, dirs, tests }) {
   const found = new Set();
   for (const { dir, role: name, file, path } of files) {
-    for (const { spec } of importsOf(file)) {
+    for (const { spec, names, star } of importsOf(file)) {
       for (const never of NEVER_IMPORT) {
         if (spec === never || spec.startsWith(never.endsWith("/") ? never : `${never}/`)) found.add(`${dir} imports ${never.endsWith("/") ? `${never}*` : never}`);
       }
@@ -344,8 +382,11 @@ function importBreaks({ files, dirs, tests }) {
       const ours = oursName(spec);
       if (ours) {
         if (ours === name) continue;
+        const only = MAY_IMPORT[name].names?.[ours];
         if (!MAY_IMPORT[name].ours.includes(ours)) found.add(`${name} imports ${ours}`);
-        else if (spec.split("/").length > 2) found.add(`${name} imports ${spec}, past the public entry`);
+        else if (spec.split("/").length > 2 && !exportsSubpath(ours, spec)) found.add(`${name} imports ${spec}, past the public entry`);
+        else if (only && star) found.add(`${path} imports all of ${spec}`);
+        else if (only) for (const one of names.filter((n) => !only.includes(n))) found.add(`${name} imports ${one} from ${ours}`);
         continue;
       }
       if (!MAY_IMPORT[name].outside.includes(npmName(spec))) found.add(`${name} imports ${npmName(spec)}`);
@@ -487,22 +528,23 @@ function exportedNames(dir) {
 
 function exportBreaks({ files, dirs }) {
   const found = {};
-  for (const [pkg, caller] of Object.entries(CALLERS)) {
+  for (const [pkg, callers] of Object.entries(CALLERS)) {
     const dir = dirs.find((d) => role(d) === pkg);
     if (!dir) continue;
     const used = new Set();
-    let star = false;
+    const star = new Set();
     for (const f of files) {
-      if (f.role !== caller) continue;
+      if (!callers.includes(f.role)) continue;
       for (const { spec, names, star: all } of importsOf(f.file)) {
         if (oursName(spec) !== pkg) continue;
         names.forEach((n) => used.add(n));
-        star ||= all;
+        if (all) star.add(f.role);
       }
     }
-    const unused = star ? [] : exportedNames(dir).filter((n) => !used.has(n));
-    if (star) found[`${caller} imports all of ${pkg} at once`] = 1;
-    if (unused.length) found[`${pkg} exports names ${caller} never imports`] = unused.length;
+    const unused = star.size ? [] : exportedNames(dir).filter((n) => !used.has(n));
+    for (const caller of star) found[`${caller} imports all of ${pkg} at once`] = 1;
+    const who = callers.length === 1 ? `${callers[0]} never imports` : `${callers.slice(0, -1).join(", ")} and ${callers.at(-1)} never import`;
+    if (unused.length) found[`${pkg} exports names ${who}`] = unused.length;
   }
   return found;
 }
@@ -712,12 +754,12 @@ test("no source file imports itself at run time through others", () => compareLi
 test("only the files the table lists touch the machine", () => assert.equal(now.machine.join("\n"), "", now.machine.join("\n")));
 test("each idea lives in its one home", () => compareList("homes"));
 test("no file reaches at run time what the table keeps from it", () => compareList("reach"));
-test("each package exports only what its caller imports", () => {
+test("each package exports only what its callers import", () => {
   const lines = [];
   for (const key of new Set([...Object.keys(BREAKS.exports), ...Object.keys(now.exports)])) {
     const was = BREAKS.exports[key] ?? 0;
     const is = now.exports[key] ?? 0;
-    if (is > was) lines.push(`${key}: ${is}, more than the ${was} listed. Export only what the caller imports.`);
+    if (is > was) lines.push(`${key}: ${is}, more than the ${was} listed. Export only what the callers import.`);
     if (is < was) lines.push(`${key}: ${is}, fewer than the ${was} listed. Lower BREAKS.exports.`);
   }
   assert.equal(lines.join("\n"), "", lines.join("\n"));

@@ -1,0 +1,6 @@
+name: child
+inputs:
+  need: { type: string, required: true }
+steps:
+  - id: only
+    prompt: "Use {{need}}."

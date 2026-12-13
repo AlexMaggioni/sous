@@ -1,0 +1,52 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "wrap": 1,
+        "after": 1
+      },
+      "extra": {},
+      "sessions": {
+        "after": {
+          "id": "397423d7-517d-4553-b363-c6832b8666bb",
+          "cost": 0.0038139300000000005
+        }
+      },
+      "ended": {
+        "message": "AFTER saw CODE-1205131722",
+        "entry": "after.1"
+      }
+    },
+    "wrap.1": {
+      "counts": {
+        "first": 1,
+        "second": 1
+      },
+      "extra": {},
+      "sessions": {
+        "first": {
+          "id": "89279ebd-cdc0-4c73-9722-f0c452fea306",
+          "cost": 0.00394046
+        },
+        "second": {
+          "id": "25c009da-5b59-4185-bb2c-ae8ed1f51a12",
+          "cost": 0.00164236
+        }
+      },
+      "ended": {
+        "message": "SECOND-DONE: the code is saved in result.txt. Note: the first shell run of nap.sh was cut off before it returned, so I did not run it again. The code CODE-1205131722 was written directly to result.txt as step 2 instructed.",
+        "entry": "wrap.1/second.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 10,
+      "at": "2026-12-12T21:23:51.925Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "build": 1
+      },
+      "extra": {},
+      "sessions": {
+        "build": {
+          "id": "cf270957-1550-46b4-9b53-2b8353c5a3da"
+        }
+      },
+      "current": {
+        "path": "build.1",
+        "step": "build",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "running": true
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 2,
+      "at": "2026-12-11T23:14:22.864Z",
+      "kind": "script",
+      "frame": "",
+      "entry": "build.1",
+      "phase": "handoff",
+      "command": ".sous/scripts/check.sh",
+      "code": 1,
+      "ms": 220
+    }
+  ]
+}

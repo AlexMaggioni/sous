@@ -1,0 +1,9 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js doctor
+git: ok
+Node.js: ok
+Claude Code: ok
+Codex: ok
+Home: ok
+Server: ok
+Skill: The sous2 skill is not installed for Claude Code. The sous2 skill is not installed for Codex. Run sous2 skill install.
+(exit 1)

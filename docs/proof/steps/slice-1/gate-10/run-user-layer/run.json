@@ -1,0 +1,61 @@
+{
+  "format": "steps-1",
+  "id": "20261211-191855-4227",
+  "status": "done",
+  "createdAt": "2026-12-12T00:18:55.124Z",
+  "title": "bare2",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10.Na0EmW/project2",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10.Na0EmW/home/worktrees/20261211-191855-4227",
+  "place": "worktree",
+  "branch": "sous/20261211-191855-4227",
+  "workflow": {
+    "name": "bare2",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10.Na0EmW/project2/.sous/workflows/bare2.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "bare2",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "s-user",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff with the message \"USER-LAYER\". Do nothing else.",
+        "session": "s-user",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "hex",
+            "color": "slate"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "707256b4f3108d5e8f20e4a0b5e4b72131ea905a",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-10.Na0EmW/home/worktrees/20261211-191855-4227",
+      "branch": "sous/20261211-191855-4227"
+    }
+  ],
+  "pid": 42868,
+  "endedAt": "2026-12-12T00:19:01.432Z",
+  "result": "USER-LAYER"
+}

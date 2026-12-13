@@ -1,5 +1,7 @@
 # Teams: a simpler sous
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 Status: the `sous` command since the switch on 2026-12-04. Steps 1 to 4 are built, and so is
 step 5 but for its real run on a real repository. That run of `implement-ticket` and the week of
 use, two of the proofs that choice 2 of 2026-12-03 names, are still to do.
@@ -121,6 +123,7 @@ Member options:
 |---|---|
 | `agent` | the agent file to use, when it is not the member's name |
 | `model`, `effort` | for this member's session. `--set implementer.effort=high` changes it for a run, at `sous run` or `sous resume`, from the member's next turn |
+| `harness` | `claude` or `codex`, the program a member with no agent file runs on. `--set implementer.harness=codex` changes it for a run at `sous run`. An agent file names its own program, so `sous check` names a `harness` line on its member as a problem |
 | `fresh` | each handoff to this member starts a new session, so a reviewer never reads its own last review |
 | `place` | `worktree` gives the member a worktree of its own |
 | `to` | the routes: a list of names, or a map from name to route options |
@@ -150,7 +153,8 @@ own. The page shows a command as one line under the handoff it guards.
 Two tools, on every member:
 
 - `handoff(to, message)`: pass the work on, ask the person, or finish.
-- `start(name, prompt)`: start a helper. Its handoff comes back as a message.
+- `start(name, prompt, inputs, set, place, why)`: start a helper. Its handoff comes back as a
+  message.
 
 The words sous adds to a session shrink to the two tools, the member's routes, and the path of the
 notes file. A leading slash command or skill in a message works as typed.
@@ -184,9 +188,9 @@ a receiver marks a message read once, so a kill between the two delivers it once
 This removes `sous rerun --reuse`, the `--latest` and `--same` choice, and the frozen-value and
 stale-result bugs. `sous rerun` starts the same workflow again from nothing.
 
-A run keeps its workflow text from the start. Since the file holds no code but its commands,
-approval covers the commands only: sous asks the person once for a workflow whose commands an
-agent wrote or changed.
+A run keeps its workflow text from the start. A route's command runs with the person's environment
+and `.sous/secrets.env`, whoever wrote the file. sous asks for no approval, since a member's shell
+can run any command.
 
 ## What the person sees
 
@@ -209,7 +213,7 @@ work lit.
 | Command | Does |
 |---|---|
 | `sous run` | start a run, in one of the three sizes |
-| `sous status [run]` | what needs you, what runs, what finished. With a run: its thread, short |
+| `sous status [run] [--tree]` | what needs you, what runs, what finished. With a run: its thread, short. With `--tree` and a run: the run and its helpers at every depth, one line each |
 | `sous log <run> [-f]` | the thread in full |
 | `sous tell <run> [member] <message>` | send a message. It answers a question, sends work back, or steers a running agent |
 | `sous approve <run>` | approve a route that waits |
@@ -218,6 +222,7 @@ work lit.
 | `sous resume <run>` | go on |
 | `sous discard <run>` | delete the run's folder and branches |
 | `sous check <workflow>` | read a workflow file and name what is wrong |
+| `sous catalog` | the harnesses ready here with their models, and the workflows and agents a run here can use |
 | `sous workflows` | the saved workflows |
 | `sous serve` | the page |
 | `sous doctor` | check the installed programs, and with `--live` run a real turn that runs a shell command and lists the member's tools |
@@ -398,7 +403,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 6. **Leaving a joined session.** Join marks the member's questions to the person answered and sets
    the member to go on, also when it had handed off. It starts a worker only when the run waited
    for the person. A stopped run goes on at `sous2 resume`.
-7. **Only the person's messages are steered into a running turn.** A message from a member waits
+7. **Every `sous tell` is steered into a running turn, whoever sends it.** A tell from a member's
+   shell records its sender in `by`, and the receiver sees who sent it. A handoff's message waits
    for the receiver's next turn, as in step 1.
 8. **A tell to a done run is refused.** A tell to a stopped, failed or interrupted run is written
    and waits for `sous2 resume`.
@@ -409,9 +415,11 @@ The design was silent on these, and step 2 took the simplest choice that fits th
 11. **Every run has a notes file**, since every member's system words name it. When a hands-off
     run refused a question and the file is empty, the result says `(The notes file is empty.)`
     under `Notes:`.
-12. **`--set` writes the team member's model or effort.** It checks an effort against the
-    program's list: low, medium, high, xhigh and max for Claude Code, and none, minimal, low,
-    medium, high and xhigh for Codex. It does not check a model name.
+12. **`--set` writes the team member's model, effort or harness.** The form with no member sets a
+    run of one member. It checks an effort against the program's list: low, medium, high, xhigh
+    and max for Claude Code, and none, minimal, low, medium, high and xhigh for Codex. It checks a
+    model against the list the program gives. A name that starts with `claude-` passes, and a list
+    sous cannot read skips the check. `sous resume --set` refuses harness.
 13. **The wait for a usage limit.** The member goes on 5 seconds after the reset. When the reset
     time has passed it waits 60 seconds, and with no reset time 30 minutes. Status shows the time
     in ISO form.
@@ -508,39 +516,46 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     runs.** Before, one finished sender was enough. Now the brief, which follows setup's handoff,
     waits with it until setup's turn ends.
 12. **A helper's name stands for a saved workflow, then an agent, then a plain session.** The
-    workflow is looked up in the starter's project, then in the home. Its brief comes first and
-    the prompt after it, and its inputs take their defaults, since `start` gives none. A workflow
-    with problems, such as a required input, does not start, and the reply names the problems.
+    workflow is looked up in the starter's project, then in the home. A name that ends in `.md` is
+    the path of a workflow file, from the member's folder, and the helper takes the file's `name`
+    key, else the file's name without `.md`. Its brief comes first and the prompt after it, and
+    `start` gives its inputs in `inputs`. A workflow may go without the prompt. A workflow with
+    problems, such as a required input, does not start, and the reply names the problems.
     Otherwise the helper is one member, named after its agent, that hands to `done`, with the
-    prompt as its brief.
+    prompt as its brief, and it takes no inputs.
 13. **A helper's name takes letters, digits, dashes and underscores,** and `person` and `done` are
-    refused. When a member or another helper of the run has the name, the helper gets the name with
-    `-2`, then `-3` and on. The reply to `start` gives the name, and the helper's message comes
-    from it.
+    refused. A workflow file whose name breaks the rule does not start. When a member or another
+    helper of the run has the name, the helper gets the name with `-2`, then `-3` and on. The reply
+    to `start` gives the name, and the helper's message comes from it.
 14. **A helper is a run of its own.** The starter's record lists it under `helpers`, with its id,
     its name and the member that started it, and the helper's record names its `parent`. Its brief
     is a message from the person, and its words say that its handoff to `done` goes to the member
-    that started it. It keeps its starter's `--hands-off`, overseer and `--env-file`. A helper may
-    start helpers of its own.
+    that started it. It keeps its starter's `--hands-off` and `--env-file`, and gets no overseer. A
+    handoff to the person from one of its members goes to the member that started it, unless the
+    route needs approval. A helper may start helpers of its own.
 15. **A helper works in its starter's folder and shares the notes file there.** Only a workflow
     that says `place: worktree` gives it a new worktree, branched from the HEAD of that folder, so
     the starter's uncommitted work is not in it. A workflow that names no place works in the
     folder, though a run of it from the command line gets a worktree. A helper's new worktree gets
-    the project's copies and setup, as any run's does.
+    the project's copies and setup, as any run's does. `place` on `start` wins over the workflow's
+    place.
 16. **The starter's worker delivers a helper's ending.** A helper that ends done sends its result,
     and one that fails sends `The helper <name> failed: <reason>`, as a message from the helper to
-    the member that started it. A stopped helper sends nothing until it is resumed and ends. sous2
-    keeps the end time of the ending it sent, so each ending arrives once, and a helper that ends
-    again after a resume sends its new ending.
-17. **A helper is pending until its ending arrives,** also while it waits for the person, is
-    stopped or is interrupted. A helper whose run was discarded is not. When a member's turn ends
-    with no handoff and no message waits for it, a pending helper makes the member wait for the
-    helper's message instead of getting `Continue, or hand off when you are done.` With no helper
-    pending, rule 3 holds.
+    the member that started it. A helper stopped alone, by `sous stop <helper>` or the page, sends
+    `The helper <name> was stopped before it sent a result.`, which the stop writes. A helper
+    stopped with its starter sends nothing until it is resumed and ends. sous2 keeps the end time
+    of the ending it sent, so each ending arrives once, and a helper that ends again after a resume
+    sends its new ending.
+17. **A helper is pending until its ending arrives,** also while it waits for the person or its
+    starter, is stopped with its starter, or is interrupted. A helper stopped alone is not pending
+    once its stop went to its starter. A helper whose run was discarded is not. When a member's
+    turn ends with no handoff and no message waits for it, a pending helper makes the member wait
+    for the helper's message instead of getting `Continue, or hand off when you are done.` With no
+    helper pending, rule 3 holds.
 18. **A run with a pending helper stays running,** also while one of its members waits for the
-    person, since its worker delivers the helper's ending. `sous2 wait` on it goes on waiting until
-    no helper is pending. The status list puts a run first when any run of its tree waits for the
-    person.
+    person, since its worker delivers the helper's ending. `sous wait` on it exits 3 as soon as a
+    question waits for the person anywhere in its tree, and otherwise waits until no helper is
+    pending. The status list puts a run first when any run of its tree waits for the person.
 19. **`start` works only inside the member's turn and before its handoff.** A helper whose worker
     could not start has a failed run, which the reply reports, so its ending is not sent again.
     This holds also when the launch broke off after it made the helper's run and before it started
@@ -549,7 +564,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     endings any more. Their reason is the one of any stop.
 21. **`stop`, `resume` and `discard` of a run go down its helpers.** `stop` stops the run, then its
     helpers, and prints a line for each. `resume` resumes the run with its `--set`, then each
-    helper that is stopped or interrupted. A helper that cannot go on is a line on stderr and exit
+    helper that is stopped or interrupted. A resume of the tree skips a helper stopped alone. Only
+    `sous resume <helper>` brings it back. A helper that cannot go on is a line on stderr and exit
     code 1, while the run goes on. `discard` refuses while any run of the tree runs, then deletes
     the helpers, the deepest first, each with its worktree, then the run. A helper's own id works
     with each command and acts on that helper and its own helpers.
@@ -557,7 +573,8 @@ The design was silent on these, and step 2 took the simplest choice that fits th
     helper's line is indented two spaces for each level, with its name before what it says. A
     helper whose starter was discarded is listed at the top. `sous2 status <run>` lists the run's
     helpers with their status, and a helper's own status names its starter. `--json` stays a flat
-    list of every run, each record with its `helpers` and `parent`.
+    list of every run, each record with its `helpers` and `parent`. `sous status --tree <run>`
+    prints the run and its tree, one line each, with each member's harness, model and effort.
 23. **A member with `place: worktree` gets the branch `sous2/<run>-<member>`,** in a worktree of
     that name in the home's worktrees folder. sous2 makes it from the HEAD of the run's folder when
     the member's first turn starts, so it has what the members before it committed, and not their

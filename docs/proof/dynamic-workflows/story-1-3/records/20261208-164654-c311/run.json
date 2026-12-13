@@ -1,0 +1,41 @@
+{
+  "id": "20261208-164654-c311",
+  "status": "done",
+  "createdAt": "2026-12-08T21:46:54.518Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.xv9SIl/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.xv9SIl/sous/worktrees/20261208-164644-a067",
+  "place": "folder",
+  "inputs": {},
+  "brief": "Write a four-line poem about caches. Read no files and run no commands. Hand the poem to done with a handoff, and state in the message which model you ran on.",
+  "team": {
+    "start": "poet",
+    "members": {
+      "poet": {
+        "agent": "poet",
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "harness": "codex",
+        "model": "gpt-6-luna",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "poet": {
+      "program": "codex"
+    }
+  },
+  "handsOff": true,
+  "parent": {
+    "run": "20261208-164644-a067",
+    "member": "agent",
+    "name": "poet",
+    "why": "The person asked for a Codex helper to write a four-line poem about caches. Sous has no gpt-5, so this uses gpt-6-luna."
+  },
+  "pid": 47934,
+  "endedAt": "2026-12-08T21:47:02.773Z",
+  "result": "A cache keeps yesterday near,\nSo tomorrow loads in a blink;\nWarm pages wait in quiet tiers,\nWhile old echoes fade at the brink.\n\nModel: GPT-6."
+}

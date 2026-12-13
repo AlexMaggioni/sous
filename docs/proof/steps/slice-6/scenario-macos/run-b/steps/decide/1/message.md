@@ -1,0 +1,1 @@
+Both reviews found no blockers. Ship is true. The tests review listed three optional gaps (a newline in a pointer, a str subclass, '/~00'), which do not block. verdict.json is saved.

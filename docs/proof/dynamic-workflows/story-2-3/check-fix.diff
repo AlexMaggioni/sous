@@ -1,0 +1,17 @@
+--- check-2.mjs (before)	2026-12-10 01:41:52
++++ check-2.mjs (after)
+@@ -317,7 +317,13 @@
+     ok(harnesses.has("claude") && harnesses.has("codex"), `the helpers ran on Claude Code and on Codex: ${[...harnesses].join(", ")}`);
+     const tells = shellCalls(lead, "agent").filter((c) => /\bsous tell\b/.test(c.command));
+     for (const c of tells) info(`the lead's shell, turn ${c.turn}: ${JSON.stringify(c.command)} -> ${JSON.stringify(c.result.trim())}`);
+-    ok(tells.length >= hs.length, `the lead ran sous tell ${tells.length} times from its shell`);
++    // One shell call may hold several tells, so each helper needs a call that tells its run and
++    // prints its "Sent to" line.
++    for (const h of hs) {
++      const name = memberSettings(h.record)[0].name;
++      const own = tells.filter((c) => c.command.includes(`sous tell ${h.id}`) && c.result.includes(`Sent to ${name}.`));
++      ok(own.length >= 1, `the lead ran sous tell ${h.id} from its shell, in turn ${own[0]?.turn}, and it printed "Sent to ${name}."`);
++    }
+     ranAsRecorded(lead);
+   },
+ 

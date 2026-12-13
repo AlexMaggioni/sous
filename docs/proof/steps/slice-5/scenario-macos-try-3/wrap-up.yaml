@@ -1,0 +1,11 @@
+name: wrap-up
+description: Run the tests one last time and write the summary of a delivered ticket.
+inputs:
+  ticket: { type: string, required: true }
+steps:
+  - id: last-tests
+    script: .sous/scripts/tests.sh
+  - id: summary
+    prompt: Write the summary of what this run changed for the ticket "{{ticket}}", from the git log of this branch.
+    outputs:
+      summary.md: What changed, how it was tested, and what the reviewer should look at first.

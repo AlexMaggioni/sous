@@ -1,0 +1,24 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "nap": 1
+      },
+      "extra": {},
+      "sessions": {
+        "nap": {
+          "id": "2f3349b1-6f9d-4261-9278-882a4ee74107"
+        }
+      },
+      "current": {
+        "path": "nap.1",
+        "step": "nap",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "running": true
+      }
+    }
+  }
+}

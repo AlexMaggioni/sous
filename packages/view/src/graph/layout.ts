@@ -1,7 +1,6 @@
-import type { HelperRow, TeamGraph } from "../api/contract.ts";
-
 // The team's layout: a port of E's graph() in mocks/e-graph-chat/app.js, top to bottom. The numbers
-// are E's (DESIGN section 11, graph/layout.ts).
+// are E's (DESIGN section 11, graph/layout.ts). The run view lays out the steps of each frame with
+// it too, with a size for each step that opens in place and a loop for an exit to its own step.
 
 /** A box on the graph, in E's coordinates: the column's left edge is 0, the first member's top is 0. */
 export interface LayoutNode {
@@ -51,17 +50,36 @@ export interface TeamLayout {
 }
 
 /** The helpers the graph draws: those of depth 1, beside the member that started them. */
-export type LayoutHelper = Pick<HelperRow, "id" | "name" | "member" | "depth">;
+export interface LayoutHelper {
+  id: string;
+  name: string;
+  /** The member that started it. */
+  member: string;
+  depth: number;
+}
+
+/** What the layout reads of a team: its members in order, setup first, its routes, and who asked the person. */
+export interface LayoutTeamInput {
+  members: string[];
+  asked: string[];
+  routes: ReadonlyArray<{ from: string; to: string }>;
+}
+
+/** The size of a member's box, for a member that is not E's 212 by 70. */
+export type LayoutSizes = Readonly<Record<string, { w: number; h: number }>>;
 
 /**
  * E's graph(): the team's members in a column, setup first and done last. A forward and back pair
  * between neighbors sits 14 each side of the middle. A route that skips back takes a lane on the
- * left, one that skips ahead a lane on the right, 30 apart. Helpers of depth 1 and "you" sit in a
- * column on the right, beside their member. A member in team.asked with no route to the person
- * gets an ask edge there. labels gives each route's label width by its key, from>to, since the
- * width sets the lanes; a key it lacks has no label width.
+ * left, one that skips ahead a lane on the right, 30 apart, or further out when the label on the
+ * lane needs the room to keep clear of the boxes and the labels nearer in. Helpers of depth 1 and
+ * "you" sit in a column on the right, beside their member. A member in team.asked with no route to
+ * the person gets an ask edge there. labels gives each route's label width by its key, from>to,
+ * since the width sets the lanes; a key it lacks has no label width. sizes gives a member a box of
+ * its own size, centered on the column, and the lanes keep clear of it. A route from a member to
+ * itself loops out on the right.
  */
-export function layoutTeam(team: TeamGraph, labels: Readonly<Record<string, number>>, helpers: readonly LayoutHelper[]): TeamLayout {
+export function layoutTeam(team: LayoutTeamInput, labels: Readonly<Record<string, number>>, helpers: readonly LayoutHelper[], sizes: LayoutSizes = {}): TeamLayout {
   const order = team.members.includes(SETUP) ? [SETUP, ...team.members.filter((n) => n !== SETUP)] : [...team.members];
   const columns = [...order, DONE];
   const idx = (n: string) => columns.indexOf(n);
@@ -97,16 +115,16 @@ export function layoutTeam(team: TeamGraph, labels: Readonly<Record<string, numb
   const nodes = new Map<string, Box>();
   let y = 0;
   columns.forEach((n, i) => {
-    const w = n === SETUP ? 180 : n === DONE ? 88 : NW;
-    const h = n === SETUP ? 52 : n === DONE ? 34 : 70;
+    const w = sizes[n]?.w ?? (n === SETUP ? 180 : n === DONE ? 88 : NW);
+    const h = sizes[n]?.h ?? (n === SETUP ? 52 : n === DONE ? 34 : 70);
     nodes.set(n, { x: (NW - w) / 2, y, w, h, cy: y + h / 2, kind: n === DONE ? "done" : "member", name: n });
     y += h + (i < columns.length - 1 ? GAP : 0);
   });
   let bottom = y;
   const cx = NW / 2;
-  let minX = 0;
-  let maxX = NW;
-  let gapMaxX = NW;
+  let minX = Math.min(0, ...[...nodes.values()].map((n) => n.x));
+  let maxX = Math.max(NW, ...[...nodes.values()].map((n) => n.x + n.w));
+  let gapMaxX = maxX;
   const drawn: Edge[] = [];
   const lefts: Edge[] = [];
   const rights: Edge[] = [];
@@ -142,33 +160,44 @@ export function layoutTeam(team: TeamGraph, labels: Readonly<Record<string, numb
     } else (ib < ia ? lefts : rights).push(e);
   }
   // A route that skips back a member curves out on the left; one that skips ahead, on the right.
-  let lane = Math.min(0, minX) - 26;
+  // Its label sits on its lane, so the lane goes out far enough that the label keeps ROOM clear
+  // of the column, of the near labels and of the lanes and labels before it.
+  let edge = Math.min(0, minX);
+  let lane = edge - 26;
   for (const e of lefts) {
     const a = nodes.get(e.from)!;
     const b = nodes.get(e.to)!;
+    lane = Math.min(lane, edge - ROOM - e.lw / 2);
     const c = (lane - 0.125 * (a.x + b.x)) / 0.75;
     e.kind = "back";
     e.d = `M${a.x} ${a.cy} C${c} ${a.cy} ${c} ${b.cy} ${b.x - 2} ${b.cy}`;
     e.lx = lane;
     e.ly = (a.cy + b.cy) / 2;
     e.lane = lane;
+    edge = lane - e.lw / 2;
     minX = Math.min(minX, lane - (e.lw ? e.lw / 2 + 4 : 0) - 6);
     drawn.push(e);
     lane -= 30;
   }
-  let rlane = gapMaxX + 26;
-  let laneMaxX = NW;
+  let redge = gapMaxX;
+  let rlane = redge + 26;
+  let laneMaxX = maxX;
   for (const e of rights) {
     const a = nodes.get(e.from)!;
     const b = nodes.get(e.to)!;
     const xa = a.x + a.w;
     const xb = b.x + b.w;
+    rlane = Math.max(rlane, redge + ROOM + e.lw / 2);
     const c = (rlane - 0.125 * (xa + xb)) / 0.75;
+    // A loop leaves the box a little above its middle and comes back a little below.
+    const ya = e.from === e.to ? a.cy - 12 : a.cy;
+    const yb = e.from === e.to ? b.cy + 12 : b.cy;
     e.kind = "ahead";
-    e.d = `M${xa} ${a.cy} C${c} ${a.cy} ${c} ${b.cy} ${xb + 2} ${b.cy}`;
+    e.d = `M${xa} ${ya} C${c} ${ya} ${c} ${yb} ${xb + 2} ${yb}`;
     e.lx = rlane;
     e.ly = (a.cy + b.cy) / 2;
     e.lane = rlane;
+    redge = rlane + e.lw / 2;
     laneMaxX = Math.max(laneMaxX, rlane + (e.lw ? e.lw / 2 : 0) + 6);
     drawn.push(e);
     rlane += 30;
@@ -240,6 +269,8 @@ const GAP = 60;
 const IH = 36;
 const SP = 12;
 const PAD = 28;
+/** The space between a lane's label and the boxes, labels and lanes nearer the column. */
+const ROOM = 8;
 
 const routeKey = (a: string, b: string) => `${a}>${b}`;
 const helperId = (h: LayoutHelper) => `helper:${h.id}`;

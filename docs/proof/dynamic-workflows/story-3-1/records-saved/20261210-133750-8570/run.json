@@ -1,0 +1,31 @@
+{
+  "id": "20261210-133750-8570",
+  "status": "stopped",
+  "createdAt": "2026-12-10T18:37:50.660Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.o4cYVp/sous/worktrees/20261210-133750-8570",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Write the CHANGELOG.md entry for version 0.4.0 of this project, from the git commits since the v0.3.0 tag (use git log v0.3.0..HEAD; if the tag doesn't exist, find the v0.3.0 release commit and say what you used). Add the entry at the top of CHANGELOG.md (create the file if missing), grouped by Added/Changed/Fixed, following any existing format. Commit the change on your branch. Hand to done with a 3-line summary.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261210-133750-8570",
+  "pid": 56773,
+  "endedAt": "2026-12-10T18:37:58.405Z",
+  "reason": "The worker got SIGTERM, from sous stop or by hand."
+}

@@ -1,0 +1,234 @@
+// The typed client of the sous API (design 10.3). createClient({ url, token }) gives one method per
+// call of design 9.3. It has no dependency and uses nothing of Node.js, so it works in a browser
+// too. A call that fails throws a SousError with the status and the server's sentence.
+
+import type { AgentView, Catalog, McpView, ProjectQuery, SkillView, WorkflowView } from "./catalog.js";
+import type {
+  ApproveRequest,
+  ArtifactQuery,
+  ArtifactView,
+  CheckRequest,
+  CheckResult,
+  Discarded,
+  Doctor,
+  Empty,
+  EventsQuery,
+  EventView,
+  Health,
+  HoldAnswer,
+  HoldRequest,
+  InitRequest,
+  InitResult,
+  Join,
+  JoinApps,
+  JoinQuery,
+  OpenRequest,
+  Project,
+  ReleaseRequest,
+  ResumeRequest,
+  RunRow,
+  RunsQuery,
+  RunView,
+  Started,
+  StartRequest,
+  TellRequest,
+  TranscriptLine,
+  TranscriptQuery,
+} from "./contract.js";
+
+/** What the client gives fetch. */
+export interface FetchInit {
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+/** What the client reads of fetch's answer. */
+export interface FetchResponse {
+  status: number;
+  ok: boolean;
+  headers: { get(name: string): string | null };
+  text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/** The fetch the client calls: the global one of Node.js and of browsers, or a test's. */
+export type Fetch = (url: string, init: FetchInit) => Promise<FetchResponse>;
+
+/** What createClient takes. */
+export interface ClientOptions {
+  /** The server's address, such as http://127.0.0.1:4318, from server.json. */
+  url: string;
+  /** The server's token, from server.json or the page's <meta name="sous-token">. */
+  token: string;
+  /** Left out, the global fetch. */
+  fetch?: Fetch;
+}
+
+/** A call the server refused or failed, with its HTTP status and the server's sentence. */
+export class SousError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "SousError";
+  }
+}
+
+/** How runs.wait polls. */
+export interface WaitOptions {
+  /** The ms between two reads of the run. Left out, 1000. */
+  every?: number;
+  /** The most ms to wait. Left out, no limit. When it passes, wait throws. */
+  timeout?: number;
+}
+
+/**
+ * An artifact's content, with the type the server gave it. A browser makes a data URL of it with
+ * `new Blob([data], { type })` and FileReader, and Node.js reads it with `Buffer.from(data)`.
+ */
+export interface ArtifactData {
+  type: string;
+  data: ArrayBuffer;
+}
+
+/** The calls of the catalog: the catalog itself, and one of each kind for the page. */
+export interface CatalogCalls {
+  (query?: ProjectQuery): Promise<Catalog>;
+  workflow(name: string, query?: ProjectQuery): Promise<WorkflowView>;
+  agent(name: string, query?: ProjectQuery): Promise<AgentView>;
+  skill(name: string, query?: ProjectQuery): Promise<SkillView>;
+  mcp(name: string, query?: ProjectQuery): Promise<McpView>;
+}
+
+/** The client: one method per call of design 9.3. */
+export interface Client {
+  health(): Promise<Health>;
+  runs: {
+    start(request: StartRequest): Promise<Started>;
+    list(query?: RunsQuery): Promise<RunRow[]>;
+    get(id: string): Promise<RunView>;
+    events(id: string, query?: EventsQuery): Promise<EventView[]>;
+    /** Reads the run until it no longer runs, or until something in it waits for the person, and gives it. */
+    wait(id: string, options?: WaitOptions): Promise<RunView>;
+    tell(id: string, request: TellRequest): Promise<Empty>;
+    approve(id: string, request?: ApproveRequest): Promise<Empty>;
+    stop(id: string): Promise<Empty>;
+    resume(id: string, request?: ResumeRequest): Promise<Empty>;
+    discard(id: string): Promise<Discarded>;
+    transcript(id: string, query: TranscriptQuery): Promise<TranscriptLine[]>;
+    join(id: string, query?: JoinQuery): Promise<Join>;
+    hold(id: string, request: HoldRequest): Promise<HoldAnswer>;
+    release(id: string, request: ReleaseRequest): Promise<Empty>;
+    open(id: string, request: OpenRequest): Promise<Empty>;
+  };
+  artifacts: {
+    list(id: string): Promise<ArtifactView[]>;
+    read(id: string, query: ArtifactQuery): Promise<ArtifactData>;
+  };
+  catalog: CatalogCalls;
+  check(request: CheckRequest): Promise<CheckResult>;
+  doctor(): Promise<Doctor>;
+  init(request: InitRequest): Promise<InitResult>;
+  projects(): Promise<Project[]>;
+  /** The terminal apps that runs.open can open on this machine. */
+  joinApps(): Promise<JoinApps>;
+}
+
+/** A query string from the fields that are set, with its "?", or "" for none. */
+function queryOf(query: object | undefined): string {
+  const pairs = Object.entries(query ?? {}).filter(([, value]) => value !== undefined);
+  return pairs.length ? `?${pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`).join("&")}` : "";
+}
+
+/** The path of a call on run `id`. */
+const runPath = (id: string, call = "") => `/runs/${encodeURIComponent(id)}${call ? `/${call}` : ""}`;
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** A client of the server at `url`. */
+export function createClient(options: ClientOptions): Client {
+  const base = options.url.replace(/\/+$/, "");
+  const fetcher: Fetch = options.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
+
+  /** Sends one call and gives its answer, or throws a SousError. */
+  async function send(method: string, path: string, body?: unknown): Promise<FetchResponse> {
+    const headers: Record<string, string> = { authorization: `Bearer ${options.token}` };
+    const init: FetchInit = { method, headers };
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      init.body = JSON.stringify(body);
+    }
+    const response = await fetcher(`${base}/api/v1${path}`, init);
+    if (response.ok) return response;
+    const text = await response.text();
+    let sentence = text || `The server answered ${response.status}.`;
+    try {
+      const error = (JSON.parse(text) as { error?: unknown }).error;
+      if (typeof error === "string") sentence = error;
+    } catch {
+      // The answer is not JSON, so its text is the sentence.
+    }
+    throw new SousError(response.status, sentence);
+  }
+
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => JSON.parse(await (await send(method, path, body)).text()) as T;
+  const get = <T>(path: string) => call<T>("GET", path);
+  const post = <T>(path: string, body: unknown = {}) => call<T>("POST", path, body);
+
+  const runs: Client["runs"] = {
+    start: (request) => post("/runs", request),
+    list: (query) => get(`/runs${queryOf(query)}`),
+    get: (id) => get(runPath(id)),
+    events: (id, query) => get(`${runPath(id, "events")}${queryOf(query)}`),
+    async wait(id, { every = 1000, timeout } = {}) {
+      const end = timeout === undefined ? Infinity : Date.now() + timeout;
+      for (;;) {
+        const run = await runs.get(id);
+        if (run.status !== "running" || run.waits.length) return run;
+        if (Date.now() + every > end) throw new Error(`Run ${id} still runs after ${timeout} ms.`);
+        await sleep(every);
+      }
+    },
+    tell: (id, request) => post(runPath(id, "tell"), request),
+    approve: (id, request = {}) => post(runPath(id, "approve"), request),
+    stop: (id) => post(runPath(id, "stop")),
+    resume: (id, request = {}) => post(runPath(id, "resume"), request),
+    discard: (id) => call("DELETE", runPath(id)),
+    transcript: (id, query) => get(`${runPath(id, "transcript")}${queryOf(query)}`),
+    join: (id, query) => get(`${runPath(id, "join")}${queryOf(query)}`),
+    hold: (id, request) => post(runPath(id, "hold"), request),
+    release: (id, request) => call("DELETE", runPath(id, "hold"), request),
+    open: (id, request) => post(runPath(id, "open"), request),
+  };
+
+  const detail =
+    <T>(kind: string) =>
+    (name: string, query?: ProjectQuery) =>
+      get<T>(`/${kind}/${encodeURIComponent(name)}${queryOf(query)}`);
+  const catalog: CatalogCalls = Object.assign((query?: ProjectQuery) => get<Catalog>(`/catalog${queryOf(query)}`), {
+    workflow: detail<WorkflowView>("workflows"),
+    agent: detail<AgentView>("agents"),
+    skill: detail<SkillView>("skills"),
+    mcp: detail<McpView>("mcp"),
+  });
+
+  return {
+    health: () => get("/health"),
+    runs,
+    artifacts: {
+      list: (id) => get(runPath(id, "artifacts")),
+      async read(id, query) {
+        const response = await send("GET", `${runPath(id, "artifact")}${queryOf(query)}`);
+        return { type: response.headers.get("content-type") ?? "application/octet-stream", data: await response.arrayBuffer() };
+      },
+    },
+    catalog,
+    check: (request) => post("/check", request),
+    doctor: () => get("/doctor"),
+    init: (request) => post("/init", request),
+    projects: () => get("/projects"),
+    joinApps: () => get("/join-apps"),
+  };
+}

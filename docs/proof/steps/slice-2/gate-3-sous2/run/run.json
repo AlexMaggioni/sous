@@ -1,0 +1,83 @@
+{
+  "format": "steps-1",
+  "id": "20261212-064610-2122",
+  "status": "done",
+  "createdAt": "2026-12-12T11:46:10.491Z",
+  "title": "verdict",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-3-sous2.DkrjAj/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-3-sous2.DkrjAj/home/worktrees/20261212-064610-2122",
+  "place": "worktree",
+  "branch": "sous/20261212-064610-2122",
+  "workflow": {
+    "name": "verdict",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-3-sous2.DkrjAj/project/.sous/workflows/verdict.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "verdict",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "decide",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "This is a test of sous's schema check. Do these in order, all in this one turn, without ending your turn in between:\n1. Save verdict.json in the folder this message names, with exactly this content: {\"ship\": \"yes\", \"count\": 0}\n2. Call the tool handoff with the message \"first try\". It is refused.\n3. Read the reply. It names what is wrong with the file. Change the file so it matches the JSON Schema this message gives.\n4. Call the tool handoff again with the message \"second try\".\n",
+        "session": "decide",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "square",
+            "color": "sage"
+          }
+        },
+        "outputs": [
+          {
+            "file": "verdict.json",
+            "description": "The verdict.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "ship",
+                "count"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ship": {
+                  "type": "boolean"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "c7471dd93035c69ef198499218f28a479a9185a4",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-3-sous2.DkrjAj/home/worktrees/20261212-064610-2122",
+      "branch": "sous/20261212-064610-2122"
+    }
+  ],
+  "pid": 43671,
+  "endedAt": "2026-12-12T11:46:20.250Z",
+  "result": "second try"
+}

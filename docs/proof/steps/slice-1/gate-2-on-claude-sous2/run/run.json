@@ -1,0 +1,106 @@
+{
+  "format": "steps-1",
+  "id": "20261212-064426-b783",
+  "status": "done",
+  "createdAt": "2026-12-12T11:44:26.309Z",
+  "title": "relay",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-2-on-claude-sous2.JXOEgR/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-2-on-claude-sous2.JXOEgR/home/worktrees/20261212-064426-b783",
+  "place": "worktree",
+  "branch": "sous/20261212-064426-b783",
+  "workflow": {
+    "name": "relay",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-2-on-claude-sous2.JXOEgR/project/.sous/workflows/relay.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "relay",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "first",
+        "exits": [
+          {
+            "name": "middle",
+            "to": "middle"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff with the message \"RELAY-1213310741\". Do nothing else.",
+        "session": "first",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "sand"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "script",
+        "id": "middle",
+        "exits": [
+          {
+            "name": "last",
+            "to": "last"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "printf \"stdin: \"; cat; echo; echo \"drawn: SCRIPT-$RANDOM$RANDOM\""
+        },
+        "outputs": []
+      },
+      {
+        "kind": "agent",
+        "id": "last",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Call the tool handoff once. Its message is the whole output of the script step that this step received, copied word for word. Do nothing else.",
+        "session": "last",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "lavender"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "fc2678b92aea0b1ad1f53a7d44941f96c12cd15c",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-2-on-claude-sous2.JXOEgR/home/worktrees/20261212-064426-b783",
+      "branch": "sous/20261212-064426-b783"
+    }
+  ],
+  "pid": 4364,
+  "endedAt": "2026-12-12T11:44:36.955Z",
+  "result": "stdin: RELAY-1213310741\ndrawn: SCRIPT-2244026142"
+}

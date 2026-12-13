@@ -1,0 +1,3 @@
+     COST run 20261210-141319-3f36 agent: Claude Code sonnet low, $0.0930
+     COST run 20261210-141324-0d1c migrator: Claude Code haiku low, $0.0054
+     COST total: $0.0984 on Claude Code

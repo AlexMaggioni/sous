@@ -1,0 +1,12 @@
+{"seq":1,"at":"2026-12-12T11:45:36.691Z","kind":"entered","frame":"","entry":"talk.1","step":"talk","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:45:39.675Z","kind":"question","frame":"","entry":"talk.1","text":"Which color?","to":"person"}
+{"seq":3,"at":"2026-12-12T11:45:43.890Z","kind":"status","frame":"","status":"waiting"}
+{"seq":4,"at":"2026-12-12T11:45:44.268Z","kind":"answer","frame":"","entry":"talk.1","text":"TEAL","by":"person"}
+{"seq":5,"at":"2026-12-12T11:45:49.413Z","kind":"handoff","frame":"","entry":"talk.1","exit":"other","to":"other","message":"COLOR: TEAL","artifacts":[]}
+{"seq":6,"at":"2026-12-12T11:45:52.289Z","kind":"entered","frame":"","entry":"other.1","step":"other","stepKind":"agent","from":"talk.1","exit":"other"}
+{"seq":7,"at":"2026-12-12T11:45:55.153Z","kind":"handoff","frame":"","entry":"other.1","exit":"talk","to":"talk","message":"BACK","artifacts":[]}
+{"seq":8,"at":"2026-12-12T11:45:56.776Z","kind":"entered","frame":"","entry":"talk.2","step":"talk","stepKind":"agent","from":"other.1","exit":"talk"}
+{"seq":9,"at":"2026-12-12T11:45:57.614Z","kind":"handoff","frame":"","entry":"talk.2","exit":"other","to":"other","message":"AGAIN","artifacts":[]}
+{"seq":10,"at":"2026-12-12T11:45:59.856Z","kind":"entered","frame":"","entry":"other.2","step":"other","stepKind":"agent","from":"talk.2","exit":"other"}
+{"seq":11,"at":"2026-12-12T11:46:00.593Z","kind":"handoff","frame":"","entry":"other.2","exit":"done","to":"done","message":"END","artifacts":[]}
+{"seq":12,"at":"2026-12-12T11:46:03.890Z","kind":"status","frame":"","status":"done"}

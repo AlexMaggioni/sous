@@ -1,0 +1,62 @@
+gate-6-sous2, 2026-12-12 06:44:38 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6-sous2.sGQpm6, port 56939
+harness: claude
+--   run 20261212-064438-5657: publish --hands-off
+ok   run.json says hands-off: true
+--   wait 20261212-064438-5657 exited 3, status waiting
+{"status":"waiting","waits":[{"kind":"approval","entry":"check.1","text":"Read the draft. Ship it, or send it back with a note.","since":"2026-12-12T11:44:42.956Z","exits":[{"name":"ship","to":"publish","taken":0},{"name":"revise","to":"draft","when":"The draft needs changes. The note says which.","taken":0}],"artifacts":[]}]}
+ok   the hands-off run waits at the approval: waiting
+ok   wait exit code: 3
+ok   what it waits for: check.1
+20261212-064438-5657  waiting  publish
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-6-sous2.sGQpm6/home/worktrees/20261212-064438-5657 (branch sous/20261212-064438-5657)
+
+  draft  done  (draft.1 done)
+  check  waiting  (check.1 waiting)
+  publish  idle
+
+check.1 needs approval: Read the draft. Ship it, or send it back with a note. Exits: ship, revise.
+  sous2 approve 20261212-064438-5657 check.1 [--exit ship|revise] [--note "<text>"]
+
+last events:
+  #1  entered draft.1
+  #2  handoff from draft.1 to check, exit check
+  #3  entered check.1 from draft.1, exit check
+  #4  approval at check.1, exits ship, revise
+  #5  status waiting
+ok   status shows the approval's text
+ok   status shows the exit ship
+ok   status shows the exit revise
+== approve --exit revise --note REVISE-NOTE-26657
+Chose the exit revise at check.1.
+ok   approve exit code: 0
+--   wait 20261212-064438-5657 exited 3, status waiting
+ok   the run waits at the approval again: waiting
+ok   what it waits for now: check.2
+== approve --exit ship --note SHIP-NOTE-10678
+Chose the exit ship at check.2.
+ok   approve exit code: 0
+--   wait 20261212-064438-5657 exited 0, status done
+--   kept the files of 20261212-064438-5657 in gate-6-sous2/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries, in order: draft.1 check.1 draft.2 check.2 publish.1 
+ok   the exits the person picked: check.1>revise check.2>ship 
+ok   draft.2 received the choice
+ok   draft.2 received the note
+ok   draft.2's message carries the note
+ok   publish.1 received the choice
+ok   publish.1 received the note
+ok   publish.1 did not get the first note
+ok   the run's result is the second note
+{"seq":4,"at":"2026-12-12T11:44:42.956Z","kind":"approval","frame":"","entry":"check.1","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":5,"at":"2026-12-12T11:44:44.546Z","kind":"status","frame":"","status":"waiting"}
+{"seq":6,"at":"2026-12-12T11:44:45.037Z","kind":"approved","frame":"","entry":"check.1","exit":"revise","note":"REVISE-NOTE-26657"}
+{"seq":10,"at":"2026-12-12T11:44:50.346Z","kind":"approval","frame":"","entry":"check.2","text":"Read the draft. Ship it, or send it back with a note.","exits":["ship","revise"],"inputs":[]}
+{"seq":11,"at":"2026-12-12T11:44:52.342Z","kind":"status","frame":"","status":"waiting"}
+{"seq":12,"at":"2026-12-12T11:44:52.674Z","kind":"approved","frame":"","entry":"check.2","exit":"ship","note":"SHIP-NOTE-10678"}
+{"seq":15,"at":"2026-12-12T11:44:59.453Z","kind":"status","frame":"","status":"done"}
+
+gate-6-sous2 passed: 22 checks
+--   stopped the server 12208 at http://127.0.0.1:56939

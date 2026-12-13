@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HistoryEntry, Step, StepEvents } from "../../src/index.js";
+import type { HistoryEntry, Step, StepEvents } from "../../src/types.js";
 import { fakeCase } from "./fake-case.js";
 import type { CallLine } from "./fake-calls.js";
 

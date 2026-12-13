@@ -1,0 +1,37 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "implement": 2,
+        "review": 2
+      },
+      "extra": {},
+      "sessions": {
+        "implement": {
+          "id": "283ce6ce-937c-448d-8684-87879b33c0a0",
+          "context": true,
+          "cost": 0.00487669
+        },
+        "review": {
+          "id": "824cf243-0119-40bb-badd-ef83832ffbe0",
+          "context": true,
+          "cost": 0.00285673
+        }
+      },
+      "ended": {
+        "message": "SHIPPED after entry 2.",
+        "entry": "review.2"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 9,
+      "at": "2026-12-12T11:44:49.631Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

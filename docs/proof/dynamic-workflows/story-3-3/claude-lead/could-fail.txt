@@ -1,0 +1,95 @@
+$ node check-3.mjs tell ... <the records with the break: by>
+     ok   the lead's run 20261210-132156-4686 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run is done
+     the lead called start 1 times:
+       turn 1: {"name":"counter","set":["harness=claude","model=haiku","effort=low"],"why":"Slow line writer to test mid-run messaging.","prompt":"Write 12 numbered lines to the file lines.txt in your current folder, one line p..."} -> Started the helper counter, run 20261210-132206-86fa: a plain session on Claude Code, haiku, low, since no workflow or agent is named counter. It shares your fo
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-132206-86fa is a helper in the lead's record, named counter
+     ok   run 20261210-132206-86fa's parent is agent of run 20261210-132156-4686
+     ok   run 20261210-132206-86fa was made at 2026-12-10T18:22:06.676Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Slow line writer to test mid-run messaging."
+     ok   the lead started one helper: counter, run 20261210-132206-86fa
+     ok   the helper's member counter runs on claude, haiku, low
+     the lead's shell, turn 1: "sous tell 20261210-132206-86fa \"After line 12, also write the line EXTRA-TOLD as the last line of lines.txt.\"" -> "Sent to counter."
+     ok   the lead ran sous tell on the helper in its shell 1 time(s)
+     FAIL the helper's thread has 0 message(s) whose by names agent of run 20261210-132156-4686
+     FAIL it came while the helper worked: after its first transcript line at 2026-12-10T18:22:06.808Z and before it ended at 2026-12-10T18:23:12.065Z
+     FAIL the helper read it: its thread has a read line for #undefined
+     the helper's transcript shows no user text with it
+     ok   the helper did what the message said: lines.txt has 13 lines, the last "EXTRA-TOLD"
+     the lead runs on Claude Code, so no Codex log or review applies to this attempt
+     ok   Claude Code kept the session 9c495e6e-703a-4fe0-a939-45027e346d90 of agent, run 20261210-132156-4686
+     ok   its 6 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 07637218-d4bb-4e63-bbb1-aafed1f2ae13 of counter, run 20261210-132206-86fa
+     ok   its 18 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+WENT_THROUGH=no
+exit 1
+
+$ node check-3.mjs tell ... <the records with the break: read>
+     ok   the lead's run 20261210-132156-4686 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run is done
+     the lead called start 1 times:
+       turn 1: {"name":"counter","set":["harness=claude","model=haiku","effort=low"],"why":"Slow line writer to test mid-run messaging.","prompt":"Write 12 numbered lines to the file lines.txt in your current folder, one line p..."} -> Started the helper counter, run 20261210-132206-86fa: a plain session on Claude Code, haiku, low, since no workflow or agent is named counter. It shares your fo
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-132206-86fa is a helper in the lead's record, named counter
+     ok   run 20261210-132206-86fa's parent is agent of run 20261210-132156-4686
+     ok   run 20261210-132206-86fa was made at 2026-12-10T18:22:06.676Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Slow line writer to test mid-run messaging."
+     ok   the lead started one helper: counter, run 20261210-132206-86fa
+     ok   the helper's member counter runs on claude, haiku, low
+     the lead's shell, turn 1: "sous tell 20261210-132206-86fa \"After line 12, also write the line EXTRA-TOLD as the last line of lines.txt.\"" -> "Sent to counter."
+     ok   the lead ran sous tell on the helper in its shell 1 time(s)
+     the helper's thread #2 at 2026-12-10T18:22:21.992Z: from person to counter, by {"run":"20261210-132156-4686","member":"agent"}: "After line 12, also write the line EXTRA-TOLD as the last line of lines.txt."
+     ok   the helper's thread has 1 message(s) whose by names agent of run 20261210-132156-4686
+     ok   it came while the helper worked: after its first transcript line at 2026-12-10T18:22:06.808Z and before it ended at 2026-12-10T18:23:12.065Z
+     FAIL the helper read it: its thread has a read line for #2
+     the helper's transcript took the text in turn 1 at 2026-12-10T18:22:24.481Z
+     ok   the helper did what the message said: lines.txt has 13 lines, the last "EXTRA-TOLD"
+     the lead runs on Claude Code, so no Codex log or review applies to this attempt
+     ok   Claude Code kept the session 9c495e6e-703a-4fe0-a939-45027e346d90 of agent, run 20261210-132156-4686
+     ok   its 6 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 07637218-d4bb-4e63-bbb1-aafed1f2ae13 of counter, run 20261210-132206-86fa
+     ok   its 18 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+WENT_THROUGH=no
+exit 1
+
+$ node check-3.mjs tell ... <the records with the break: extra>
+     ok   the lead's run 20261210-132156-4686 came from a prompt, not a workflow file
+     workflow files in the project and the sous home before and after the run: none
+     ok   the lead, agent, runs on claude, sonnet, low
+     ok   the lead's run is done
+     the lead called start 1 times:
+       turn 1: {"name":"counter","set":["harness=claude","model=haiku","effort=low"],"why":"Slow line writer to test mid-run messaging.","prompt":"Write 12 numbered lines to the file lines.txt in your current folder, one line p..."} -> Started the helper counter, run 20261210-132206-86fa: a plain session on Claude Code, haiku, low, since no workflow or agent is named counter. It shares your fo
+     ok   the lead's record has 1 helpers, one per start that worked (1)
+     ok   the reply's run 20261210-132206-86fa is a helper in the lead's record, named counter
+     ok   run 20261210-132206-86fa's parent is agent of run 20261210-132156-4686
+     ok   run 20261210-132206-86fa was made at 2026-12-10T18:22:06.676Z, after the lead's call in its turn 1
+     ok   parent.why is the call's why: "Slow line writer to test mid-run messaging."
+     ok   the lead started one helper: counter, run 20261210-132206-86fa
+     ok   the helper's member counter runs on claude, haiku, low
+     the lead's shell, turn 1: "sous tell 20261210-132206-86fa \"After line 12, also write the line EXTRA-TOLD as the last line of lines.txt.\"" -> "Sent to counter."
+     ok   the lead ran sous tell on the helper in its shell 1 time(s)
+     the helper's thread #2 at 2026-12-10T18:22:21.992Z: from person to counter, by {"run":"20261210-132156-4686","member":"agent"}: "After line 12, also write the line EXTRA-TOLD as the last line of lines.txt."
+     ok   the helper's thread has 1 message(s) whose by names agent of run 20261210-132156-4686
+     ok   it came while the helper worked: after its first transcript line at 2026-12-10T18:22:06.808Z and before it ended at 2026-12-10T18:23:12.065Z
+     ok   the helper read it: its thread has a read line for #2 at 2026-12-10T18:22:24.482Z
+     the helper's transcript took the text in turn 1 at 2026-12-10T18:22:24.481Z
+     FAIL the helper did what the message said: lines.txt has 12 lines, the last "line 12"
+     the lead runs on Claude Code, so no Codex log or review applies to this attempt
+     ok   Claude Code kept the session 9c495e6e-703a-4fe0-a939-45027e346d90 of agent, run 20261210-132156-4686
+     ok   its 6 answers came from claude-sonnet-5-5; the record says sonnet at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+     ok   Claude Code kept the session 07637218-d4bb-4e63-bbb1-aafed1f2ae13 of counter, run 20261210-132206-86fa
+     ok   its 18 answers came from claude-haiku-5-5; the record says haiku at low
+     ok   no answer in it called the advisor, which answers on a model of its own
+WENT_THROUGH=no
+exit 1
+

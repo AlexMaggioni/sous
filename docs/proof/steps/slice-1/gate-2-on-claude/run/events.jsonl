@@ -1,0 +1,7 @@
+{"seq":1,"at":"2026-12-11T23:13:29.824Z","kind":"entered","frame":"","entry":"first.1","step":"first","stepKind":"agent"}
+{"seq":2,"at":"2026-12-11T23:13:34.264Z","kind":"handoff","frame":"","entry":"first.1","exit":"middle","to":"middle","message":"RELAY-806729697","artifacts":[]}
+{"seq":3,"at":"2026-12-11T23:13:35.669Z","kind":"entered","frame":"","entry":"middle.1","step":"middle","stepKind":"script","from":"first.1","exit":"middle"}
+{"seq":4,"at":"2026-12-11T23:13:35.678Z","kind":"script","frame":"","entry":"middle.1","phase":"step","command":"printf \"stdin: \"; cat; echo; echo \"drawn: SCRIPT-$RANDOM$RANDOM\"","code":0,"ms":6}
+{"seq":5,"at":"2026-12-11T23:13:35.679Z","kind":"entered","frame":"","entry":"last.1","step":"last","stepKind":"agent","from":"middle.1","exit":"last"}
+{"seq":6,"at":"2026-12-11T23:13:39.264Z","kind":"handoff","frame":"","entry":"last.1","exit":"done","to":"done","message":"stdin: RELAY-806729697\ndrawn: SCRIPT-1901022144","artifacts":[]}
+{"seq":7,"at":"2026-12-11T23:13:42.211Z","kind":"status","frame":"","status":"done"}

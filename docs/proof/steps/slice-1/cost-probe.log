@@ -1,0 +1,4 @@
+cost-probe, 2026-12-11 19:23:12 EST
+first call:  {"session_id":"f48a2170-b325-4d6f-8953-15b41c74001c","total_cost_usd":0.0027358900000000004,"usage":{"input_tokens":2,"output_tokens":5,"cache_read_input_tokens":12539,"cache_creation_input_tokens":13039}}
+second call: {"session_id":"f48a2170-b325-4d6f-8953-15b41c74001c","total_cost_usd":0.0044945900000000006,"usage":{"input_tokens":2,"output_tokens":5,"cache_read_input_tokens":18100,"cache_creation_input_tokens":7875}}
+The second call cost less than the first, and Claude Code reported 0.0044945900000000006 after 0.0027358900000000004: its total after a resume holds the session's earlier cost.

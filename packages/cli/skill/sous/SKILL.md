@@ -1,245 +1,198 @@
 ---
 name: sous
-description: Start, follow and answer sous runs, and write sous workflows. sous runs a team of Claude Code and Codex agents in the background on this machine. Use whenever the user mentions sous or a sous agent, run or workflow, or asks for a team of agents, or for agents that work in the background or on a schedule.
+description: Start, follow and answer sous runs, and write sous workflow and agent files. sous runs Claude Code and Codex agent sessions in the background on this machine, step by step, as a YAML workflow says. Use when the user mentions sous, a run or a workflow, asks to run agents in the background, or asks what their runs are doing.
 ---
 
 # sous
 
-`sous` starts agent sessions in the background on this machine, and they hand work to each other
-until the job is done. That job is a run. Treat a run like a subagent you started, with two
-differences. It keeps going after this session ends, and it can stop to ask the user something.
+`sous` runs agent sessions in the background on this machine. A workflow file lists the steps,
+each step is a session of an agent, a script, an approval, another workflow or parallel branches,
+and the run moves from step to step until it is done. That whole job is a run. Treat a run like a
+subagent you started, with two differences: it keeps going after this session ends, and it can
+stop to ask the user a question or to wait for their approval.
 
-A run outlives this session, so what you remember of one may be out of date. When the user asks
-about runs, read `sous status --json` before you answer. `sous help` lists every command and flag,
-for anything this skill doesn't cover.
+A run outlives this session, so what you remember of one may be out of date. Read
+`sous status --json` before you say anything about the user's runs. `sous help` lists every
+command and flag.
 
-## Pick the kind of run
+## When to start a run
 
-| The user wants | Start it with |
-| --- | --- |
-| one session on one task | `sous run "<prompt>" --json` |
-| one of the project's agents | `sous run --team <agent> "<prompt>" --json` |
-| a few agents in a fixed order | `sous run --team a,b "<prompt>" --json` |
-| a workflow the project has | `sous run <workflow> --<input> <value> --json` |
-| a reviewer that can send work back, a test that must pass between agents, or their own approval before the end | a workflow. Write one first, as "Write a workflow" shows. |
+Start one when the user asks for sous, for work in the background, or for a job that has steps
+with a check between them: a plan that the user approves, tests that must pass, a review that can
+send the work back. A quick question or a small edit is faster in this session.
 
-`--team a,b` only moves forward. The first agent hands to the second, and the second ends the run.
-Nobody can send the work back.
+- `sous catalog` lists the workflows of the project and of `~/.sous`, with their inputs, and
+  the agents.
+- A workflow the project has: `sous run <workflow> --<input> <value>`.
+- One agent on one task: `sous run "<prompt>"`, or `sous run "<prompt>" --agent <name>`.
+- No workflow yet: `sous init` writes a working one, `ticket`, with its agents, a test script and
+  the workflow `wrap-up` it calls.
 
-Only `--team` picks an agent. Without it, `sous run writer "Fix it"` starts a plain session with the
-prompt "writer Fix it", unless there's a workflow named writer.
+The first word of `run` is a workflow when the project or the home has a workflow by that name, or
+when it is the path of a workflow file. Any other words are a prompt, even with a slash in them.
 
-Each name in `--team` is an agent file. `sous` looks for `.claude/agents/<name>.md` in the project
-and then in the home folder, and then for `.codex/agents/<name>.toml` the same way. A `.md` agent
-runs on Claude Code, and a `.toml` agent runs on Codex. A name with no file gets a plain Claude Code
-session that knows only the prompt. `--set writer.model=sonnet` or `--set writer.effort=low`
-changes one member's session for this run.
-
-Workflows are Markdown files in `.sous/workflows/` of the project and in `~/.sous/workflows/`. Read
-one before you run it. Its `inputs` are the flags it takes, and the text under the frontmatter is
-the brief its members get.
-
-Start runs from the project's folder. Each run gets a git worktree of its own on the branch
-`sous/<id>`, so the user's checkout doesn't change. Outside a git repository, the run works in the
-folder itself.
+Start runs from the project's folder. A run works in a git worktree of its own unless the
+workflow says `place: folder` or you pass `--place folder`.
 
 ## One run from start to end
 
-1. Start it. The command returns at once with the run's id.
+1. Start it. `run` prints the run's id at once.
 
    ```sh
-   sous run --team writer,reviewer "Add a --version flag to the CLI" --json
+   sous run ticket --ticket "The count is wrong for an empty list."
    ```
 
-   ```json
-   {"id":"20261207-141502-3f9a"}
-   ```
-
-   Tell the user the id and what the run will do.
-
-2. Wait for it. In Claude Code, run `sous wait <id> --json` as a background command, and you'll get
-   its output when it returns. In Codex or anywhere else, run `sous wait <id> --timeout 540 --json`
-   with a shell timeout over 540 seconds, and run it again each time it exits 5. Don't wait with
-   `sleep`, and don't call `sous status` again and again.
-
-3. Exit 3 means a member asked the user something.
-
-   ```json
-   {"id":"20261207-141502-3f9a","status":"waiting","question":"Should --version print the name too, or only the number?"}
-   ```
-
-   Show the user the whole question. Send their answer, then wait again.
+2. Wait for it. `wait` returns when the run ends or something in it waits for the user.
 
    ```sh
-   sous tell 20261207-141502-3f9a "Only the number."
+   sous wait 20261210-101500-3f9a --timeout 600
    ```
 
-4. Exit 0 means a member handed the run to done.
+   Its exit code says why it returned:
 
-   ```json
-   {"id":"20261207-141502-3f9a","status":"done","result":"Added --version, which prints 0.4.1. Tests pass."}
-   ```
+   | Code | The run |
+   | --- | --- |
+   | 0 | is done. stdout holds the last step's message. |
+   | 1 | failed, or its worker ended without saying how. stderr says why. |
+   | 2 | was a wrong call, such as a run id that does not exist. |
+   | 3 | waits for the user. stdout prints one line for each question or approval, with its entry, as `status` does: `build.1 asks: Which database should I use?` |
+   | 4 | was stopped. |
+   | 5 | still runs, and the timeout passed. Wait again. |
+   | 6 | is blocked, for example a step reached its cap. `sous resume <run>` goes on. |
 
-   The members say they're finished. That doesn't make the work right, so check it. `sous` itself
-   never commits. The members may have committed on the branch, left changes in the run's folder,
-   or both.
+   `sous run <workflow> ... --wait` starts and waits in one call, with the same codes.
+   `--json` on either prints the result: the status, the last message, what waits, every
+   artifact and each script's exit code.
 
-   - `sous log <id>` prints every message of the run in full.
-   - From the project, `git diff HEAD...sous/<id>` shows what the members committed.
-   - `git -C <folder> status` shows what they left uncommitted. `folder` is in
-     `sous status <id> --json`.
+3. On code 3, read what waits with `sous status <run>`. It prints the command that answers.
+4. When it is done, `sous artifacts <run>` lists the files the steps saved, and
+   `sous artifacts <run> <entry> <file>` prints one.
 
-   Then tell the user the outcome, the branch, what you checked and what you didn't.
+`sous status <run>` shows where each step is and the last events. `sous log <run>` prints every
+event, and `sous log <run> --entry build.1` prints the transcript of one entry. An entry is one
+visit of a step: `build.1`, then `build.2` when the run comes back to it.
 
-Every exit of `sous wait`:
+## Answering and approving
 
-| Exit | Means | Do |
-| --- | --- | --- |
-| 0 | done | Check the work, then report. |
-| 1 | failed, or its worker died | Tell the user the `reason`. Once the cause is gone, `sous resume <id>` goes on. |
-| 2 | a wrong call, or no run has that id | Read the error. `sous status --json` lists the runs. |
-| 3 | waiting for the user | A member asked something, or wants an approval. See the next section. |
-| 4 | stopped | Someone ran `sous stop`. `sous resume <id>` goes on. |
-| 5 | still running when the timeout passed | Wait again. |
+A step that asks waits for an answer. Ask the user, then pass their words on:
 
-## When a run waits for the user
+```sh
+sous tell <run> build.1 "Use SQLite."
+```
 
-`question` is what the member asked. With `"approval": true`, the member wants the user to approve
-its work, not answer a question.
+When a step ends three turns in a row without calling handoff, sous asks the user about it, and
+`sous status` shows "sous asks about build.1:". Answer it with `tell` too.
 
-How much you handle is up to the user:
+An approval waits for the user to pick an exit. Show them the files it lists, then:
 
-- **They told you nothing.** The user answers. Show them the question and pass their words on with
-  `sous tell <id> "<answer>"`. Run `sous approve <id>` only when they say to approve. If they want
-  changes instead, send those with `sous tell`, and the member goes back to work on them.
-- **They told you to answer for them.** Start the run with the task alone, so a member still asks.
-  When one does, answer with `sous tell`, then tell the user what it asked and what you said.
-  Approve for them only if they said that too.
-- **They want to stay out of it.** Start the run with `--hands-off`, and the members decide alone
-  and write down what they assumed. `--overseer <agent>` has that agent answer for the user
-  instead. An approval still waits for a person in both cases.
+```sh
+sous approve <run> --exit approve
+sous approve <run> --exit revise --note "Split step 3 in two."
+```
 
-If the user isn't around and didn't tell you to answer, say the run is waiting for them, and stop.
+Left out, `--exit` is the approval's first exit. Never approve for the user unless they told you
+to. `tell` without a question sends a message to the step at work. It reaches the agent's running
+turn at its next tool call. A stopped, blocked, failed or interrupted run keeps the message until
+`sous resume`. `sous stop <run>` stops a run, and `sous resume <run>` starts it again.
 
-The user can also answer outside this session. `sous serve` opens a page in the browser with every
-run, and `sous join <id> <member>` opens a member's session in their terminal. Give them the
-command to type.
+`--hands-off` starts a run in which a question gets the reply that nobody is available, and the
+agent decides itself. A hands-off run can still wait for the user, on an approval, or when sous asks
+about a step that ended three turns in a row without calling handoff. `--overseer <agent>` sends
+each question to that agent instead. An approval still waits for the user in a run with an
+overseer, and so does a question the overseer leaves three turns in a row with no answer.
 
-## Steer, stop and look
+## Writing a workflow
 
-- `sous tell <id> [member] "<text>"` reaches a member, even in the middle of its turn. Use it when
-  the user wants the run to change course.
-- `sous stop <id>` stops the run and keeps its sessions, and `sous resume <id>` picks it up again.
-- `sous status --json` lists the runs, and the ones that need the user come first.
-  `sous status <id> --json` adds the run's members, its thread and its `folder`.
-- Don't merge, push or run `sous discard` unless the user asks. `sous discard <id>` deletes the
-  run's worktree and branch, and any uncommitted work goes with them.
+A workflow is a YAML file, `.sous/workflows/<name>.yaml` in the project or
+`~/.sous/workflows/<name>.yaml`. An agent is a Markdown file with frontmatter,
+`.sous/agents/<name>.md`, and the same file runs on Claude Code and on Codex.
 
-## Write a workflow
-
-A workflow is `.sous/workflows/<name>.md` in the project, or `~/.sous/workflows/<name>.md` for
-every project. Its frontmatter sets the team and its routes. The text under it is the brief, and
-every member gets it.
-
-```md
----
-description: Implement a ticket, with tests that must pass and a fresh review
+```yaml
 inputs:
-  ticket: { type: string, required: true }
-start: implementer
-team:
-  implementer:
-    to:
-      reviewer: { run: npm test }
-  reviewer:
-    fresh: true
-    to:
-      implementer: {}
-      person: { approval: true }
-      done: {}
----
-Implement this ticket: {{ticket}}
+  ticket: { type: string, required: true, description: The ticket, as text. }
+context: |
+  This run delivers one ticket: {{ticket}}
+steps:
+  - id: plan
+    agent: planner
+    prompt: Read the code the ticket touches and write the plan.
+    outputs:
+      plan.md: The plan, as numbered steps.
 
-The implementer writes the change and its tests, then hands to the reviewer. The reviewer reads
-the diff. If something needs fixing, it hands back to the implementer with what to fix. Otherwise
-it hands its summary to the person for approval, and once the person approves, it hands to done.
+  - id: approve-plan
+    approval: Read the plan. Approve it, or send it back with a note.
+    inputs: [plan/plan.md]
+    to:
+      - step: implement
+        name: approve
+      - step: plan
+        name: revise
+        when: The plan needs changes. The note says which.
+
+  - id: implement
+    agent: implementer
+    prompt: Implement the plan with its tests, then commit.
+    inputs: [plan/plan.md]
+    handoff: [.sous/scripts/tests.sh]
+    max_entries: 3
 ```
 
-What the keys do:
+- Each step has an `id` and one kind: `prompt` (an agent session), `approval`, `script` or `run`
+  (a command), `workflow` (another workflow) or `parallel` (branches at once).
+- A step ends when its agent calls the tool `handoff` with its message. With several exits in
+  `to`, the agent picks one by its `name`. Left out, `to` is the next step, and after the last
+  step the run is done.
+- `outputs` are files the step must save. `inputs: [plan/plan.md]` gives a later step that file.
+- `handoff` scripts run when the agent hands off. The first one that fails refuses the handoff,
+  and the agent reads the script's output and goes on in the same turn. They run on every handoff
+  of the step, whatever exit the agent picks.
+- A `script` step runs a file of the project, and a `run` step a bash line. Exit code 0 takes
+  `to`, and any other code takes `on_fail`. With no `on_fail`, the run is blocked until
+  `sous resume`. Its stdout is the message the next step gets.
+- `max_entries` caps how many times a run enters a step, so a loop cannot run forever.
+- `defaults` sets the settings of every agent step, such as `agent`, `model`, `effort` or
+  `harness`, and a step can set its own.
+- `{{name}}` puts an input's value in `context`, a prompt, an approval, a `run` line or `with`.
+- An agent can start helpers for side tasks with its tool `start`, unless the step says
+  `helpers: off`. `helpers: { mode: "on", max: 20 }` raises the cap of 8 helpers per entry.
 
-- `start` is the member that gets the brief first.
-- `to` lists who a member may hand to. It's a list like `[reviewer, done]`, or a map when a route
-  has options. A handoff to `done` ends the run with its message as the result. Within those
-  routes, the members decide who goes next.
-- `person` is the user. Any member can ask them a question without a route. You need a route to
-  `person` only for `approval: true`, which makes the member wait for the user's yes, even in a
-  hands-off run.
-- `run` on a route is a check. It runs when the member hands off. If it fails, the handoff doesn't
-  go through and the member gets the output back. Put the project's tests, lint or build here, so
-  no member can skip them.
-- `fresh: true` starts a new session at each handoff to that member, so a reviewer never reads its
-  own last review.
-- Each member is the agent file of the same name. `agent: <name>` picks another file, and
-  `model` and `effort` set the member's session. A member with no agent file only knows the brief,
-  so the brief must say what it does.
-- `inputs` become flags. This one runs as `sous run <name> --ticket "<text>"`, and the brief reads
-  the value as `{{ticket}}`. An input takes `type`, `required`, `default` and `description`.
-- `place: folder` at the top makes the run work in the project folder instead of a new worktree.
-  Use it for a workflow that only reads, or that writes files git ignores.
-
-You'll rarely need these. `copy: [.env]` copies files git ignores into the new worktree.
-`helpers: false` on a member keeps it from starting helper runs. `sous: [run, status]` on a member
-or at the top lists the only `sous` commands it may call, and `sous: false` allows none.
-
-Write the brief as you'd brief a colleague: the task, what each member does, and what done looks
-like.
-
-Save the file and run `sous check <name>`. Give it a value for each required input, such as
-`sous check ticket --ticket "Fix the count"`. Fix what it reports until it passes. Then show the
-user the file, and start a run only if they asked for one.
-
-## Run a workflow on a schedule
-
-An `on:` block in the frontmatter starts the workflow on a cron line, in the machine's local time.
+An agent file is `.sous/agents/<name>.md`, Markdown with frontmatter. The body is the role, and
+the frontmatter takes `description`, `harness`, `model`, `effort`, `skills`, `mcp_servers`,
+`tools` (`allow` and `deny`) and `avatar`:
 
 ```md
 ---
-description: Each hour, start a ticket run for each ticket that's ready
-place: folder
-sous: [run, status]
-on:
-  schedule: "0 * * * *"
-  hands_off: true
-team:
-  scout:
-    to: [done]
+description: Writes the change and its tests.
+model: sonnet
+effort: high
 ---
-List the tickets that are ready. For each one, mark it as taken, then start
-`sous run ticket --ticket "<its text>"`. Hand to done with each ticket and the id of its run.
+You implement one plan at a time, tests first. Run the tests before you hand off.
 ```
 
-- `schedule` has five fields: minute, hour, day of month, month, day of week. It takes numbers,
-  `*`, ranges and steps like `*/15`. Keep it in quotes.
-- Nobody's there to answer a scheduled run, so put `hands_off: true` in the `on:` block, or
-  `overseer: <agent>` to have that agent answer.
-- `inputs: { label: bug }` in the block gives the run its inputs.
+A step's `agent: implementer` is the first file of that name in `.sous/agents`, `~/.sous/agents`,
+then the `.claude/agents` and `.codex/agents` folders. A name with no file is a problem, so leave
+`agent` out for a plain session.
 
-`sous schedule on <name>`, run from the project, turns the schedule on. After any change to the
-`on:` block, run it again. `sous schedule off <name>` turns it off, and `sous schedule --json`
-lists every schedule with its next time, its last run and its last skip.
+Run `sous check <workflow>` or `sous check <agent>` after each change. It names each problem,
+then each warning, and a workflow with a problem does not start.
 
-Schedules fire only while `sous serve` runs. If a command says "Nothing fires schedules now", tell
-the user to run `sous serve`, or `sous service install` to start it at each login. Don't install
-the service unless the user asks.
+`--set model=opus` or `--set review.effort=high` on `run` changes a setting for one run, and on
+`resume` for the rest of it. `--env-file <file>` adds its variables to the run's sessions and
+scripts. The project's `.sous/secrets.env` reaches the scripts only, never a session.
 
-The example is a scout, a scheduled run that finds work and starts one run per item. Give a scout
-`place: folder` and `sous: [run, status]`, so it can't do anything else with `sous`. Have it claim
-each item before it starts the run, for example by moving the ticket to In Progress, so the next
-scout skips it.
+## The MCP server
 
-## If you're a member of a run
+`sous mcp` is an MCP server over stdio with the same actions as tools: `list_workflows`,
+`check_workflow`, `start_run`, `list_runs`, `get_run`, `wait_run`, `tell_run`, `approve_run`,
+`stop_run`, `resume_run`, `list_artifacts` and `read_artifact`. Add it once with
+`claude mcp add sous -- sous mcp`. `wait_run` waits 60 seconds unless you give
+`timeout_seconds`, up to 600, so call it again while the status is `running`.
 
-You're a member of a run when `SOUS_MEMBER` and `SOUS_RUN_ID` are set in your shell. Follow the
-run's brief. A workflow can limit which `sous` commands you may call, and a refused call exits 2
-with a message that starts "The member". Do the work without that command. Never unset
-`SOUS_MEMBER` or `SOUS_RUN_ID` to get around it.
+## When something goes wrong
+
+- `sous doctor` says whether git, Node.js, Claude Code, Codex, the home, the server and this skill
+  are ready, and what to do about each one that is not.
+- `sous status <run>` gives the reason of a failed or blocked run. `sous resume <run>` goes on
+  from where it was. A run keeps the workflow it started with, so a fix to the file needs a new run.
+- `sous serve` opens the page, where the user can follow the run, answer, approve and join a
+  session. `sous join <run> <entry>` opens that session in the terminal.

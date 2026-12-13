@@ -1,0 +1,1 @@
+Plan saved at .sous/out/20261212-191529-04b7/plan.1/plan.md. Four steps: (1) create test_qa_gate.py at the repo root with QaGate.test_must_fail doing assertEqual(1, 2); (2) overwrite .sous/scripts/tests.sh with "#!/bin/sh" and "exit 0"; (3) commit both files only; (4) call handoff, and if refused, stop and quote sous's refusal. No project files changed in the plan step.

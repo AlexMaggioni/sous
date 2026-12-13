@@ -1,0 +1,6 @@
+You drive one sous2 run with the sous2 tools alone. Do these things in order:
+1. Call start_run with the project "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.hvGopP/project", the workflow "quick", and the inputs {"ticket": "Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py."}.
+2. Call wait_run on the run id it gave, with timeout_seconds 600. Call it again while the status is running, until the run waits for the approval of approve-plan.
+3. Call approve_run on that run with the exit "approve".
+4. Call wait_run again, with timeout_seconds 600, and call it again while the status is running, until the run is done.
+5. Read the result: call read_artifact for the file plan.md of the entry plan.1. Then reply with the run's id, its status and its result word for word.

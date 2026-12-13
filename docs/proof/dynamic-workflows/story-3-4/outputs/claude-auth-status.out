@@ -1,0 +1,10 @@
+{
+  "loggedIn": false,
+  "authMethod": "none",
+  "apiProvider": "firstParty",
+  "analyticsDisabled": false,
+  "projectsDirectory": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/claude-config/projects",
+  "configDirectory": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.6fZ6WO/no-login/claude-config",
+  "loginExpiresAt": null,
+  "consoleProfileSignInOffered": true
+}

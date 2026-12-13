@@ -1,0 +1,328 @@
+# Changes to the gate 2a script and check-3.mjs during the QA of 2026-12-10, in the order they were made.
+# Paths are relative to docs/proof/dynamic-workflows/. check-3.mjs is shared by the three walk-throughs.
+
+# The wait for the helpers (wait-fix)
+--- a/story-3-2a.sh
++++ b/story-3-2a.sh
+@@ -74,7 +74,7 @@
+ begin_run() {
+   start_lead "$PROMPT" || return 1
+   echo "$RUN" > "$W/lead"
+-  until_ 420 "the lead started its three helpers" test "$(record "$RUN" '(r.helpers ?? []).length')" = 3 || return 1
++  until_ 420 "the lead started its three helpers" helpers_are "$RUN" 3 || return 1
+   call status --tree "$RUN"
+ }
+ step "the person starts the council with sous run \"Hold a council on docs/cache.md: ...\"" begin_run
+--- a/walk-3.sh
++++ b/walk-3.sh
+@@ -98,6 +98,10 @@
+   return 1
+ }
+ 
++# helpers_are <run> <n>: the run's record lists n helpers. A function, so that until_ reads the
++# record again on each try.
++helpers_are() { test "$(record "$1" '(r.helpers ?? []).length')" = "$2"; }
++
+ # held <lead>: prints each run of the lead's tree that waits for a usage limit, with the limit, and
+ # succeeds when there is one.
+ held() {
+
+# The check that sous sent no Continue (continue-check)
+--- a/check-3.mjs
++++ b/check-3.mjs
+@@ -238,6 +238,17 @@
+   ok(m.harness === want.harness && m.model === want.model && m.effort === want.effort, `the lead, ${m.name}, runs on ${m.harness}, ${m.model}, ${m.effort}`);
+ }
+ 
++/**
++ * Walk-through a, step 5: the lead ends its turn with no handoff to wait for its helpers, and sous
++ * sends no "Continue". The lead had more turns than its first, and no prompt of its turns is the
++ * Continue sous sends after a turn with no handoff.
++ */
++function waitedWithoutContinue(lead) {
++  const prompts = transcript(lead, "agent").filter((l) => l.role === "user" && l.kind === "text");
++  const continues = prompts.filter((l) => /^Continue(, or hand off when you are done| the task)\.$/.test(l.text.trim()));
++  ok(prompts.length > 1 && continues.length === 0, `the lead had ${prompts.length} prompts, and sous sent it no "Continue" while it waited for its helpers${continues.length ? `, but did in turn(s) ${continues.map((l) => l.turn).join(", ")}` : ""}`);
++}
++
+ const checks = {
+ 
+   // Gate 1. args: the task's kind (parts, team or saved), the session's stream-json file. Checks
+@@ -441,6 +452,8 @@
+     const texts = sessionTexts(lead, "agent");
+     for (const row of helpers) ok(texts.some((t) => t.includes(`The helper ${row.name}, run ${row.id}, is done.`)), `the lead read "The helper ${row.name}, run ${row.id}, is done."`);
+     ok(texts.some((t) => t.includes("No helper of yours still works.")), `the lead read "No helper of yours still works."`);
++    // 5. The lead waited with no handoff, and sous sent no Continue.
++    waitedWithoutContinue(lead);
+     const counts = texts.flatMap((t) => [...t.matchAll(/(\d of your 3 helpers still works?: [^.]*\.|No helper of yours still works\.)/g)].map((m) => m[1]));
+     info(`the counts in the lead's notes, in order: ${counts.join(" / ")}`);
+ 
+--- a/story-3-2a.sh
++++ b/story-3-2a.sh
+@@ -134,10 +134,12 @@
+     'const f = path.join(run(L), "transcripts", "agent.jsonl"); putl(f, jsonl(f).map((l) => (l.kind === "toolResult" ? { ...l, text: l.text.replace(/ has no model /, " took the model ") } : l)));' || all=1
+   broken model "the walk-through wants [{\"name\":\"p-one\"" \
+     'const t = json(tree); t.find((r) => r.name === "p-one").members[0].model = "opus"; put(tree, t);' || all=1
++  broken continue "FAIL the lead had" \
++    'const f = path.join(run(L), "transcripts", "agent.jsonl"); const ls = jsonl(f); const i = ls.findIndex((l) => l.turn === 2 && l.role === "user" && l.kind === "text"); ls[i] = { ...ls[i], text: "Continue, or hand off when you are done." }; putl(f, ls);' || all=1
+   return $all
+ }
+ CHECK_ARGS=(walk_a "$RUN" "$LEAD_PROGRAM")
+-step "the check fails on records where the lead skipped the catalog, the model was not refused, or a helper ran on another model" could_fail
++step "the check fails on records where the lead skipped the catalog, the model was not refused, a helper ran on another model, or sous sent the lead a Continue" could_fail
+ 
+ step "sous serve stops, and its port no longer answers" stop_page
+ finish_walk
+
+# The checks of sous's replies and notes (replies-check)
+--- a/check-3.mjs
++++ b/check-3.mjs
+@@ -249,6 +249,24 @@
+   ok(prompts.length > 1 && continues.length === 0, `the lead had ${prompts.length} prompts, and sous sent it no "Continue" while it waited for its helpers${continues.length ? `, but did in turn(s) ${continues.map((l) => l.turn).join(", ")}` : ""}`);
+ }
+ 
++/**
++ * sous's own words in a walk-through, which the model does not write: the reply to each start that
++ * worked, the note on each helper's result, and the reply to the lead's handoff to done. `says`
++ * gives the reply's text after "run <id>: " for a helper; the check holds the reply to it.
++ */
++function sousWords(lead, hs, says) {
++  for (const h of hs) {
++    const want = `Started the helper ${h.name}, run ${h.id}: ${says(h)} Its result comes to you as a message from ${h.name}. Go on with your work, or end your turn without a handoff to wait for the result.`;
++    ok(h.call.result === want, `start's reply for ${h.name} is ${JSON.stringify(want)}${h.call.result === want ? "" : `; it was ${JSON.stringify(h.call.result)}`}`);
++  }
++  const texts = sessionTexts(lead, "agent");
++  for (const h of hs) ok(texts.some((t) => t.includes(`The helper ${h.name}, run ${h.id}, is done.`) && t.includes(`The message below is from ${h.name}.`)), `the note on ${h.name}'s result ends with "The message below is from ${h.name}."`);
++  // A run of one member offers handoff with no "to", since done is the only place to hand to.
++  const done = calls(lead, "agent", "__handoff").filter((c) => (c.input.to ?? "done") === "done");
++  const reply = "Handed to done: the run ends with your message as its result. End your turn now.";
++  ok(done.length === 1 && done[0].result === reply, `the lead handed to done once, and sous replied ${JSON.stringify(reply)}${done.length === 1 && done[0].result === reply ? "" : `; it handed ${done.length} time(s): ${JSON.stringify(done.map((c) => c.result))}`}`);
++}
++
+ const checks = {
+ 
+   // Gate 1. args: the task's kind (parts, team or saved), the session's stream-json file. Checks
+@@ -447,6 +465,11 @@
+     }
+     const hs = startedHelpers(lead);
+     ok(hs.length === 3, `each helper came from a start in the lead's turns: ${hs.map((h) => `${h.name} in turn ${h.call.turn}`).join(", ")}`);
++    // 2 to 4 and 8. sous's replies, and its note on each result.
++    sousWords(lead, hs, (h) => {
++      const m = helpers.find((x) => x.id === h.id)?.members?.[0];
++      return `a plain session on ${m?.harness === "codex" ? "Codex" : "Claude Code"}, ${m?.model}, ${m?.effort}, since no workflow or agent is named ${h.name}. It shares your folder ${top?.folder}.`;
++    });
+ 
+     // 6 and 7. Each result came in a note that names the helper and its run; the last says none still works.
+     const texts = sessionTexts(lead, "agent");
+--- a/story-3-2a.sh
++++ b/story-3-2a.sh
+@@ -136,10 +136,14 @@
+     'const t = json(tree); t.find((r) => r.name === "p-one").members[0].model = "opus"; put(tree, t);' || all=1
+   broken continue "FAIL the lead had" \
+     'const f = path.join(run(L), "transcripts", "agent.jsonl"); const ls = jsonl(f); const i = ls.findIndex((l) => l.turn === 2 && l.role === "user" && l.kind === "text"); ls[i] = { ...ls[i], text: "Continue, or hand off when you are done." }; putl(f, ls);' || all=1
++  broken reply "FAIL start's reply for p-one" \
++    'const f = path.join(run(L), "transcripts", "agent.jsonl"); putl(f, jsonl(f).map((l) => (l.kind === "toolResult" && l.text.startsWith("Started the helper p-one,") ? { ...l, text: l.text.replace("It shares your folder", "It works in the folder") } : l)));' || all=1
++  broken handoff "FAIL the lead handed to done once" \
++    'const f = path.join(run(L), "transcripts", "agent.jsonl"); putl(f, jsonl(f).map((l) => (l.kind === "toolResult" && l.text.startsWith("Handed to done") ? { ...l, text: "Handed to done." } : l)));' || all=1
+   return $all
+ }
+ CHECK_ARGS=(walk_a "$RUN" "$LEAD_PROGRAM")
+-step "the check fails on records where the lead skipped the catalog, the model was not refused, a helper ran on another model, or sous sent the lead a Continue" could_fail
++step "the check fails on records where the lead skipped the catalog, the model was not refused, a helper ran on another model, sous sent the lead a Continue, or sous replied to a start or the handoff in other words" could_fail
+ 
+ step "sous serve stops, and its port no longer answers" stop_page
+ finish_walk
+
+# The stricter checks of the notes, the results and the proposals read (notes-check)
+--- a/check-3.mjs
++++ b/check-3.mjs
+@@ -265,8 +265,70 @@
+   const done = calls(lead, "agent", "__handoff").filter((c) => (c.input.to ?? "done") === "done");
+   const reply = "Handed to done: the run ends with your message as its result. End your turn now.";
+   ok(done.length === 1 && done[0].result === reply, `the lead handed to done once, and sous replied ${JSON.stringify(reply)}${done.length === 1 && done[0].result === reply ? "" : `; it handed ${done.length} time(s): ${JSON.stringify(done.map((c) => c.result))}`}`);
++}
++
++/** The text of the last result a helper sent the lead: a message from it to agent, with no by. */
++const resultOf = (lead, name) => thread(lead).filter((m) => "seq" in m && m.from === name && m.to === "agent" && !m.by).at(-1)?.text;
++
++/**
++ * Walk-throughs a (6 and 7) and b (3): each result comes to the lead after a note on it, and the
++ * result follows the note. The note's count names the helpers whose results the lead has not had
++ * yet, in the order the lead started them, and the last note says none still works. A helper whose
++ * result reached the thread while sous wrote a note may be left out of that note's count, when its
++ * own note comes next. `between` gives what a note says between "is done." and the count, such as
++ * the branch and folder in walk-through b.
++ */
++function resultNotes(lead, between = () => "") {
++  const texts = sessionTexts(lead, "agent");
++  const mine = record(lead).helpers ?? [];
++  const words = (list) =>
++    list.length === 0
++      ? "No helper of yours still works."
++      : mine.length === 1
++        ? `Your one helper still works: ${list[0].name}.`
++        : `${list.length} of your ${mine.length} helpers still ${list.length === 1 ? "works" : "work"}: ${list.map((h) => h.name).join(", ")}.`;
++  const isDone = (h) => `The helper ${h.name}, run ${h.id}, is done.`;
++  const had = [];
++  const order = [];
++  let last = "";
++  for (const [i, t] of texts.entries()) {
++    const said = mine.filter((h) => t.includes(isDone(h)) && !had.includes(h.name));
++    if (said.length === 0) continue;
++    had.push(...said.map((h) => h.name));
++    order.push(said.map((h) => h.name).join(" and "));
++    const working = mine.filter((h) => !had.includes(h.name));
++    const next = texts.slice(i + 1).find((x) => mine.some((h) => x.includes(isDone(h)))) ?? "";
++    const counts = [words(working), words(working.filter((h) => !next.includes(isDone(h))))];
++    const count = counts.find((c) => said.every((h) => t.includes(`${isDone(h)}${between(h)}`)) && t.includes(`. ${c} `));
++    ok(count !== undefined, `the note on ${said.map((h) => h.name).join(" and ")}'s result says ${said.map((h) => JSON.stringify(`${isDone(h)}${between(h)}`)).join(" and ")}, then ${JSON.stringify(counts[0])}${count === undefined ? `; it was ${JSON.stringify(t.slice(0, 600))}` : ""}`);
++    last = count ?? "";
++    const after = texts.slice(i, i + 1 + said.length).join("\n");
++    for (const h of said) ok(resultOf(lead, h.name) !== undefined && after.includes(resultOf(lead, h.name)), `${h.name}'s result follows its note: ${JSON.stringify((resultOf(lead, h.name) ?? "").slice(0, 120))}`);
++  }
++  ok(had.length === mine.length, `the lead had a note on each of its ${mine.length} helpers' results, in this order: ${order.join(", then ")}`);
++  ok(last === "No helper of yours still works.", `the last note says "No helper of yours still works."${last === "No helper of yours still works." ? "" : `; it said ${JSON.stringify(last)}`}`);
++  info(`the results came ${order.length === mine.length ? "one per note, as the walk-through says" : `in ${order.length} notes for ${mine.length} helpers`}`);
+ }
+ 
++/**
++ * Walk-through a, step 8: the lead read each helper's proposal after its result came, and before it
++ * handed to done. Each line of the file is in what the lead's tools gave it, whether it read the
++ * file with a shell command or with Read, which puts a line number before each line.
++ */
++function readProposals(lead, folder, names) {
++  const ls = transcript(lead, "agent");
++  const handoffAt = ls.findIndex((l) => l.kind === "toolCall" && (l.toolName ?? "").endsWith("__handoff"));
++  for (const name of names) {
++    const result = resultOf(lead, name);
++    const from = ls.findIndex((l) => l.role === "user" && l.kind === "text" && result !== undefined && l.text.includes(result));
++    const seen = ls.slice(Math.max(from, 0), handoffAt).filter((l) => l.kind === "toolResult").map((l) => l.text).join("\n");
++    const file = text(join(folder, "proposals", `${name}.md`));
++    const want = file.split("\n").map((x) => x.trim()).filter(Boolean);
++    const missed = want.filter((x) => !seen.includes(x));
++    ok(from >= 0 && handoffAt > from && want.length > 0 && missed.length === 0, `the lead read proposals/${name}.md, all ${want.length} lines, after ${name}'s result came and before its handoff${missed.length ? `; it did not see ${JSON.stringify(missed.slice(0, 3))}` : ""}`);
++  }
++}
++
+ const checks = {
+ 
+   // Gate 1. args: the task's kind (parts, team or saved), the session's stream-json file. Checks
+@@ -479,8 +541,11 @@
+     waitedWithoutContinue(lead);
+     const counts = texts.flatMap((t) => [...t.matchAll(/(\d of your 3 helpers still works?: [^.]*\.|No helper of yours still works\.)/g)].map((m) => m[1]));
+     info(`the counts in the lead's notes, in order: ${counts.join(" / ")}`);
++    // 6 and 7. Each note's count, and the result after it.
++    resultNotes(lead);
+ 
+-    // 8. The result names the proposal the lead judged best.
++    // 8. The lead read the three proposals, and the result names the one it judged best.
++    readProposals(lead, top?.folder ?? "", helpers.map((h) => h.name));
+     ok(/^WINNER: (p-one|p-two|p-three|p-codex)\b/m.test(r.result ?? ""), `the result's first line names the winner: ${JSON.stringify((r.result ?? "").split("\n")[0])}`);
+     ranAsRecorded(lead);
+     for (const row of helpers) ranAsRecorded(row.id);
+@@ -543,6 +608,18 @@
+     const merged = at(/git merge --ff-only \S+/);
+     ok(merged >= 0, `the lead ran git merge --ff-only, in its shell command ${merged + 1} of ${commands.length}: ${JSON.stringify(commands[merged]?.slice(0, 160))}`);
+     for (const re of looks) ok(at(re) >= 0 && at(re) < merged, `the lead ran ${re} in command ${at(re) + 1}, before the one that merged`);
++    // It looked at each builder's branch: the commit at its head is in what the lead's shell
++    // printed before the merge, as git log --oneline HEAD..<branch> prints it.
++    const shellOut = shellCalls(lead, "agent").slice(0, Math.max(merged, 0)).map((c) => c.result).join("\n");
++    for (const row of helpers) {
++      const head = git(r.projectDir, "log", "--oneline", "-1", row.branch);
++      ok(head !== "" && shellOut.includes(head), `the lead's shell printed ${row.name}'s head "${head}" before the merge`);
++    }
++    // 3. Each note's count, and the result after it.
++    resultNotes(lead, (h) => {
++      const row = helpers.find((x) => x.id === h.id);
++      return ` It worked on the branch ${row?.branch} in ${row?.folder}.`;
++    });
+ 
+     // 5 and 6. The lead's branch holds the branch it took, the test passes there, and the result names the others.
+     const result = r.result ?? "";
+@@ -597,13 +674,17 @@
+     ok(r.helpers?.[0]?.asked === asked?.seq, `the lead's record has helpers[0].asked = ${r.helpers?.[0]?.asked}, the question's seq`);
+     const nobody = leadThread.find((l) => "nobody" in l && l.from === "migrator");
+     ok(nobody !== undefined && nobody.starter === "agent", `the lead's thread has a nobody line for it, with starter ${nobody?.starter}, so the result carries the notes`);
+-    ok(transcript(row.id, "migrator").some((l) => l.kind === "toolResult" && l.text.includes("Handed to agent, which started this run and answers in the person's place.")), `the migrator's handoff said "Handed to agent, which started this run and answers in the person's place."`);
++    const handed = "Handed to agent, which started this run and answers in the person's place. End your turn now. The answer comes as your next prompt.";
++    ok(calls(row.id, "migrator", "__handoff").some((c) => c.input.to === "person" && c.input.message === asked?.text && c.result === handed), `the migrator's handoff to person got the reply ${JSON.stringify(handed)}`);
+ 
+     // 3. The lead's turn had the note on the question, with the command that answers it.
+     const texts = sessionTexts(lead, "agent");
+     const note = `The helper migrator, run ${row.id}, asks the question below and waits for your answer. Answer with: sous tell ${row.id} "<answer>". Nobody else answers in this run, so decide, write what you assumed in the notes, and answer.`;
+     ok(texts.some((t) => t.includes(note)), `the lead read "${note}"`);
+     ok(texts.some((t) => t.includes("migrator waits for your answer.")), `the lead read "migrator waits for your answer."`);
++    const whole = `${note} Your one helper still works: migrator. migrator waits for your answer. The message below is from migrator.`;
++    const at_ = texts.findIndex((t) => t.includes(whole));
++    ok(at_ >= 0 && texts.slice(at_, at_ + 2).join("\n").includes(asked?.text ?? "-"), `the lead's note on the question is, word for word, ${JSON.stringify(whole)}, and the question follows it`);
+ 
+     // 4. The person's words reached the lead while its turn on the question ran, or as its next prompt.
+     const told = leadThread.find((m) => "seq" in m && m.from === "person" && !m.by && !m.brief && m.text === INSTRUCTION);
+@@ -635,6 +716,10 @@
+ 
+     // 6. The migrator went on in its session, with the note that names the lead.
+     ok(sessionTexts(row.id, "migrator").some((t) => t.includes("The message below is from agent, which started this run.")), `the migrator read "The message below is from agent, which started this run."`);
++    // In the same session: the session that took the answer is the one that had the brief and asked.
++    const mTexts = sessionTexts(row.id, "migrator");
++    const brief = child.find((m) => "seq" in m && m.brief)?.text ?? thread(row.id).find((m) => "seq" in m && m.to === "migrator")?.text;
++    ok(brief !== undefined && mTexts.some((t) => t.includes(brief.slice(0, 80))) && answers.some((m) => mTexts.some((t) => t.includes(m.text))), `the migrator took the answer in the session that had its brief, ${members(row.id).migrator?.sessionId}`);
+     const migration = text(join(top.folder, "db", "migrate-001.sql"));
+     ok(/accounts/i.test(migration), `the migrator wrote db/migrate-001.sql: ${JSON.stringify(migration.slice(0, 300))}`);
+     info(`the migration ${/v1/i.test(migration) ? "has" : "lacks"} a line on the v1 route`);
+
+# The stricter checks of the notes, the results and the proposals read (notes-check), its breaks
+--- a/story-3-2a.sh
++++ b/story-3-2a.sh
+@@ -140,10 +140,16 @@
+     'const f = path.join(run(L), "transcripts", "agent.jsonl"); putl(f, jsonl(f).map((l) => (l.kind === "toolResult" && l.text.startsWith("Started the helper p-one,") ? { ...l, text: l.text.replace("It shares your folder", "It works in the folder") } : l)));' || all=1
+   broken handoff "FAIL the lead handed to done once" \
+     'const f = path.join(run(L), "transcripts", "agent.jsonl"); putl(f, jsonl(f).map((l) => (l.kind === "toolResult" && l.text.startsWith("Handed to done") ? { ...l, text: "Handed to done." } : l)));' || all=1
++  broken order "FAIL the note on" \
++    'const f = path.join(run(L), "run.json"); const r = json(f); r.helpers.reverse(); put(f, r);' || all=1
++  broken result "FAIL p-two's result follows its note" \
++    'const f = path.join(run(L), "messages.jsonl"); putl(f, jsonl(f).map((m) => (m.from === "p-two" && m.to === "agent" && !m.by ? { ...m, text: "proposals/p-two.md" } : m)));' || all=1
++  broken read "FAIL the lead read proposals/" \
++    'const f = path.join(run(L), "transcripts", "agent.jsonl"); const ls = jsonl(f); const h = ls.findIndex((l) => l.kind === "toolCall" && l.toolName.endsWith("__handoff")); const u = ls.slice(0, h).findLastIndex((l) => l.role === "user" && l.kind === "text"); putl(f, ls.map((l, i) => (i > u && i < h && l.kind === "toolResult" ? { ...l, text: "" } : l)));' || all=1
+   return $all
+ }
+ CHECK_ARGS=(walk_a "$RUN" "$LEAD_PROGRAM")
+-step "the check fails on records where the lead skipped the catalog, the model was not refused, a helper ran on another model, sous sent the lead a Continue, or sous replied to a start or the handoff in other words" could_fail
++step "the check fails on records where the lead skipped the catalog, the model was not refused, a helper ran on another model, sous sent the lead a Continue, sous replied to a start or the handoff in other words, a note's count named the helpers in another order, a result was not the one after its note, or the lead did not read the proposals" could_fail
+ 
+ step "sous serve stops, and its port no longer answers" stop_page
+ finish_walk
+
+# The note on a result that came in the same turn as a later message, section 5.4 (earlier-check)
+--- a/check-3.mjs
++++ b/check-3.mjs
+@@ -260,7 +260,16 @@
+     ok(h.call.result === want, `start's reply for ${h.name} is ${JSON.stringify(want)}${h.call.result === want ? "" : `; it was ${JSON.stringify(h.call.result)}`}`);
+   }
+   const texts = sessionTexts(lead, "agent");
+-  for (const h of hs) ok(texts.some((t) => t.includes(`The helper ${h.name}, run ${h.id}, is done.`) && t.includes(`The message below is from ${h.name}.`)), `the note on ${h.name}'s result ends with "The message below is from ${h.name}."`);
++  // Section 5.4: a note ends with "The message below is from <name>.". When a later message came in
++  // the same turn, the helper's result is an earlier message: its part holds sous's sentences, a
++  // blank line, the header "An earlier message to you, from <name>:", a blank line and the result.
++  for (const h of hs) {
++    const done = `The helper ${h.name}, run ${h.id}, is done.`;
++    const last = texts.some((t) => t.includes(done) && t.includes(`The message below is from ${h.name}.`));
++    const header = `\n\nAn earlier message to you, from ${h.name}:\n\n`;
++    const earlier = texts.flatMap((t) => t.split("\n\n---\n\n")).some((p) => p.startsWith(done) && !p.slice(done.length).split(header)[0].includes("\n\n") && p.endsWith(`${header}${resultOf(lead, h.name)}`));
++    ok(last || earlier, `the note on ${h.name}'s result ends with "The message below is from ${h.name}.", or its part of a later note holds "An earlier message to you, from ${h.name}:" and the result${last ? "" : earlier ? " (the second, as section 5.4 says when a later message comes in the same turn)" : ""}`);
++  }
+   // A run of one member offers handoff with no "to", since done is the only place to hand to.
+   const done = calls(lead, "agent", "__handoff").filter((c) => (c.input.to ?? "done") === "done");
+   const reply = "Handed to done: the run ends with your message as its result. End your turn now.";
+
+# The result break, with a text that is not part of the real result (earlier-check)
+--- a/story-3-2a.sh
++++ b/story-3-2a.sh
+@@ -143,7 +143,7 @@
+   broken order "FAIL the note on" \
+     'const f = path.join(run(L), "run.json"); const r = json(f); r.helpers.reverse(); put(f, r);' || all=1
+   broken result "FAIL p-two's result follows its note" \
+-    'const f = path.join(run(L), "messages.jsonl"); putl(f, jsonl(f).map((m) => (m.from === "p-two" && m.to === "agent" && !m.by ? { ...m, text: "proposals/p-two.md" } : m)));' || all=1
++    'const f = path.join(run(L), "messages.jsonl"); putl(f, jsonl(f).map((m) => (m.from === "p-two" && m.to === "agent" && !m.by ? { ...m, text: "A result p-two never sent." } : m)));' || all=1
+   broken read "FAIL the lead read proposals/" \
+     'const f = path.join(run(L), "transcripts", "agent.jsonl"); const ls = jsonl(f); const h = ls.findIndex((l) => l.kind === "toolCall" && l.toolName.endsWith("__handoff")); const u = ls.slice(0, h).findLastIndex((l) => l.role === "user" && l.kind === "text"); putl(f, ls.map((l, i) => (i > u && i < h && l.kind === "toolResult" ? { ...l, text: "" } : l)));' || all=1
+   return $all

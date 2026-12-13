@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_REFUSAL, addAsked, questionText } from "../ask.js";
 import { checkStep, StepFailure } from "../failure.js";
+import { withTimeout } from "../timeout.js";
 import { refusal } from "../tools.js";
 import type { Held, HeldProgram } from "../held.js";
 import type { Failure, HistoryEntry, Step, StepEvents, StepResult } from "../types.js";
@@ -36,16 +37,21 @@ const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.ur
 export async function openServer(path: string, env: Record<string, string | undefined>, cwd?: string, args: string[] = []): Promise<AppServer> {
   const server = new AppServer(path, env, cwd, args);
   try {
-    await server.request("initialize", {
-      clientInfo: { name: "sous", title: "sous", version: pkg.version },
-      capabilities: { experimentalApi: true, requestAttestation: false },
-    });
+    await handshake(server);
   } catch (error) {
     await server.close();
     throw error;
   }
-  server.notify("initialized");
   return server;
+}
+
+/** The handshake with a server that started: initialize, then the initialized notice. */
+export async function handshake(server: AppServer): Promise<void> {
+  await server.request("initialize", {
+    clientInfo: { name: "sous", title: "sous", version: pkg.version },
+    capabilities: { experimentalApi: true, requestAttestation: false },
+  });
+  server.notify("initialized");
 }
 
 // Codex names a thread it cannot load only in the message text.
@@ -563,11 +569,4 @@ async function readReset(path: string, step: Step): Promise<string | undefined> 
   } finally {
     await server?.close();
   }
-}
-
-/** The promise's value, or undefined after ms or on a failure. */
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));
-  return Promise.race([promise.catch(() => undefined), late]).finally(() => clearTimeout(timer));
 }

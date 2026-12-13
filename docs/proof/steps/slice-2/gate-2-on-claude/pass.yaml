@@ -1,0 +1,31 @@
+name: pass
+steps:
+  - id: save-1
+    harness: claude
+    model: haiku
+    effort: low
+    outputs:
+      code.md: The code word.
+    prompt: |
+      This is a test of how sous passes files. Save the file code.md in the folder this message names, with the one line CODE-2795324535. Then call the tool handoff with the message "Saved code.md." exactly. Do not write the line of the file in the message. Do nothing else.
+  - id: use-1
+    harness: claude
+    model: haiku
+    effort: low
+    prompt: |
+      This is a test of how sous passes files. Read each file listed under "Files you can read" in this message, from the path the list gives. Then call the tool handoff with a message that holds the line of each file, one per line, in the order of the list. Do nothing else.
+  - id: save-2
+    harness: claude
+    model: haiku
+    effort: low
+    outputs:
+      code.md: The code word.
+    prompt: |
+      This is a test of how sous passes files. Save the file code.md in the folder this message names, with the one line CODE-244198946. Then call the tool handoff with the message "Saved code.md." exactly. Do not write the line of the file in the message. Do nothing else.
+  - id: use-2
+    harness: claude
+    model: haiku
+    effort: low
+    inputs: [save-1/code.md]
+    prompt: |
+      This is a test of how sous passes files. Read each file listed under "Files you can read" in this message, from the path the list gives. Then call the tool handoff with a message that holds the line of each file, one per line, in the order of the list. Do nothing else.

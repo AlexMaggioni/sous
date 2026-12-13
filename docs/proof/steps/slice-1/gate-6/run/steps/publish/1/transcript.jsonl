@@ -1,0 +1,4 @@
+{"turn":1,"role":"user","kind":"text","text":"Call the tool handoff once and do nothing else. Its message is the note the person wrote at the approval step, word for word.\n","at":1797034411211}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"SHIP-NOTE-9327\"}","toolName":"mcp__sous__handoff","at":1797034414419}
+{"turn":1,"role":"tool","kind":"toolResult","text":"Handed off. This was the last step, so the run ends with your message as its result. End your turn now.","at":1797034414518}
+{"turn":1,"role":"assistant","kind":"text","text":"Handed off with the note from the approval step: SHIP-NOTE-9327. The run has ended.","at":1797034416317}

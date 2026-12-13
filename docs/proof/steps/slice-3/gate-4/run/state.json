@@ -1,0 +1,36 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "write": 1,
+        "gate": 1,
+        "finish": 1
+      },
+      "extra": {},
+      "sessions": {
+        "write": {
+          "id": "448b78da-ed47-4076-bd04-740e1640a661",
+          "cost": 0.004037440000000001
+        },
+        "finish": {
+          "id": "24bb2d03-a73c-4ab1-a167-f17924916139",
+          "cost": 0.0027620000000000006
+        }
+      },
+      "ended": {
+        "message": "Shipped",
+        "entry": "finish.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 9,
+      "at": "2026-12-12T11:50:17.254Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

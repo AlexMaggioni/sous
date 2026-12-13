@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-215048-e41f-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-e41f-review-1-correctness. It said:
+
+Correctness review of f0f1116 (is_valid in jsonpointer.py, IsValidTests in tests.py): no blockers. The regex with fullmatch and the isinstance check match the spec, and is_valid never raises. Edge cases checked by running the code: '/a\n' and '/ ~0' are True, '\n' is False. The JsonPointer constructor agrees on the leading-slash and escape rules, which the cross-check test covers. No project files were changed. Findings are in .sous/out/20261212-215048-e41f/review.1_correctness_correctness.1/findings.md.
+
+The branch tests worked on the git branch sous/20261212-215048-e41f-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-e41f-review-1-tests. It said:
+
+No blockers. Every behavior in plan/plan.md has a test in IsValidTests (tests.py, commit f0f1116): the valid list, the invalid list, non-string inputs returning False without raising, agreement with JsonPointer construction, and the is_valid doctests run through load_tests. Three optional gaps outside the plan are listed in findings.md: a newline inside a pointer, a str subclass, and '/~00'. No project file was changed. Findings are saved at .sous/out/20261212-215048-e41f/review.1_tests_tests.1/findings.md.

@@ -1,0 +1,5 @@
+f380f29 Add is_valid(pointer) to check JSON pointer syntax
+ jsonpointer-stubs/__init__.pyi |  1 +
+ jsonpointer.py                 | 37 +++++++++++++++++++++++++++++++++++++
+ tests.py                       | 40 +++++++++++++++++++++++++++++++++++++++-
+ 3 files changed, 77 insertions(+), 1 deletion(-)

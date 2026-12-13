@@ -1,0 +1,9 @@
+The branch correctness worked on the git branch sous/20261212-193621-296a-review-2-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193621-296a-review-2-correctness. It said:
+
+Correctness review, entry 1. One blocker, and it is a delivery gap, not a code bug. HEAD of this branch is 96cc806, which only adds .sous/ files, and the worktree is clean. jsonpointer.py, jsonpointer-stubs/__init__.pyi and tests.py have no is_valid on this branch, so the plan's steps 1 to 4 are not in the reviewed commits. The is_valid commits (be38176 ... ae6abac) sit on other branches, such as sous/20261212-193622-ee3f. I found no bug in 96cc806's files. ae6abac's is_valid was only read as far as its docstring and was not run. Details are in .sous/out/20261212-193621-296a/review.2_correctness_correctness.1/findings.md.
+
+The branch tests worked on the git branch sous/20261212-193621-296a-review-2-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193621-296a-review-2-tests. It said:
+
+Review of the tests branch is done. findings.md is saved at .sous/out/20261212-193621-296a/review.2_tests_tests.1/findings.md.
+
+No blockers. Every behavior in the plan has a test. The last commit (96cc806) adds only .sous files, so the is_valid tests are uncommitted in the implement worktree (tests.py lines 1160-1192). Minor gaps, none blocking: '/a/~' (a bad tilde in a later segment) is untested; '/~01' (valid escape followed by a literal 1) is untested; "never raises" is checked only for non-string types; test_decide_asked_for_this repeats the '/a~' case. No files changed.

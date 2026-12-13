@@ -1,0 +1,30 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "lead": 1
+      },
+      "extra": {},
+      "sessions": {
+        "lead": {
+          "id": "ae8d9cfc-09e6-4f48-9eb6-c23ddfaaacab",
+          "cost": 0.00407984
+        }
+      },
+      "current": {
+        "path": "lead.1",
+        "step": "lead",
+        "n": 1,
+        "inbox": [],
+        "turn": 1
+      }
+    }
+  },
+  "helpers": {
+    "lead.1/~scout": {
+      "why": "finds the code",
+      "waits": "approval"
+    }
+  }
+}

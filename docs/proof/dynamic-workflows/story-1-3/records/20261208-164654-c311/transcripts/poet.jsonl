@@ -1,0 +1,6 @@
+{"turn":1,"role":"user","kind":"text","text":"Write a four-line poem about caches. Read no files and run no commands. Hand the poem to done with a handoff, and state in the message which model you ran on.","at":1796766414712}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"A cache keeps yesterday near,\\nSo tomorrow loads in a blink;\\nWarm pages wait in quiet tiers,\\nWhile old echoes fade at the brink.\\n\\nModel: GPT-6.\"}","toolName":"mcp__sous__handoff","at":1796766419569}
+{"turn":1,"role":"tool","kind":"toolResult","text":"{\"content\":[{\"type\":\"text\",\"text\":\"Handed to done: the run ends with your message as its result. End your turn now.\"}],\"structuredContent\":null,\"_meta\":null}","at":1796766419572}
+{"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"A cache keeps yesterday near,\\nSo tomorrow loads in a blink;\\nWarm pages wait in quiet tiers,\\nWhile old echoes fade at the brink.\\n\\nModel: GPT-6.\"}","toolName":"mcp__sous__handoff","at":1796766421733}
+{"turn":1,"role":"tool","kind":"toolResult","text":"{\"content\":[{\"type\":\"text\",\"text\":\"You handed off already in this turn, and a turn hands off once. End your turn now.\"}],\"structuredContent\":null,\"_meta\":null}","isError":true,"at":1796766421740}
+{"turn":1,"role":"assistant","kind":"text","text":"","at":1796766422735}

@@ -1,0 +1,35 @@
+{
+  "name": "setstep",
+  "steps": [
+    {
+      "kind": "agent",
+      "id": "only",
+      "exits": [
+        {
+          "name": "done",
+          "to": "done"
+        }
+      ],
+      "inputs": [],
+      "prompt": "Call the tool handoff with the message \"SET-WON\". Do nothing else.",
+      "session": "only",
+      "fresh": false,
+      "settings": {
+        "harness": "claude",
+        "model": "haiku",
+        "effort": "low",
+        "avatar": {
+          "shape": "hex",
+          "color": "slate"
+        }
+      },
+      "outputs": [],
+      "handoff": [],
+      "helpers": {
+        "mode": "on",
+        "max": 8,
+        "depth": 2
+      }
+    }
+  ]
+}

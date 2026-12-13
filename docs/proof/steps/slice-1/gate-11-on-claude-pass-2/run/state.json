@@ -1,0 +1,35 @@
+{
+  "seen": 4,
+  "frames": {
+    "": {
+      "counts": {
+        "talk": 2,
+        "other": 2
+      },
+      "extra": {},
+      "sessions": {
+        "talk": {
+          "id": "a9ac8343-1778-43cf-a4da-ea5b3417e6be",
+          "cost": 0.007394900000000001
+        },
+        "other": {
+          "id": "3bf0aaa0-4330-4b35-8671-b3b120636309",
+          "cost": 0.00357489
+        }
+      },
+      "ended": {
+        "message": "END",
+        "entry": "other.2"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 12,
+      "at": "2026-12-12T02:08:10.051Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{"seq":1,"at":"2026-12-12T21:23:21.653Z","kind":"entered","frame":"","entry":"capped.1","step":"capped","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T21:23:31.146Z","kind":"helper","frame":"","entry":"capped.1","name":"scout1","what":"started","why":"Run the first scout helper for this step."}
+{"seq":3,"at":"2026-12-12T21:23:31.148Z","kind":"entered","frame":"capped.1/~scout1","entry":"capped.1/~scout1/main.1","step":"main","stepKind":"agent"}
+{"seq":4,"at":"2026-12-12T21:23:34.074Z","kind":"handoff","frame":"capped.1/~scout1","entry":"capped.1/~scout1/main.1","exit":"done","to":"done","message":"ONE","artifacts":[]}
+{"seq":5,"at":"2026-12-12T21:23:35.789Z","kind":"helper","frame":"","entry":"capped.1","name":"scout1","what":"ended"}
+{"seq":6,"at":"2026-12-12T21:23:37.258Z","kind":"handoff","frame":"","entry":"capped.1","exit":"done","to":"done","message":"scout1 said ONE","artifacts":[]}
+{"seq":7,"at":"2026-12-12T21:23:40.929Z","kind":"status","frame":"","status":"done"}

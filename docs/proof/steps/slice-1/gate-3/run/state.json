@@ -1,0 +1,35 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "implement": 2,
+        "review": 2
+      },
+      "extra": {},
+      "sessions": {
+        "implement": {
+          "id": "86a27d10-03c5-4a3f-8a9c-f170054f45a0",
+          "context": true
+        },
+        "review": {
+          "id": "7a20d82e-653f-4528-a12a-9b8affe65e8d",
+          "context": true
+        }
+      },
+      "ended": {
+        "message": "SHIPPED after entry 2.",
+        "entry": "review.2"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 9,
+      "at": "2026-12-11T23:14:17.690Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

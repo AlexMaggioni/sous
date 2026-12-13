@@ -1,0 +1,72 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "work": 1
+      },
+      "extra": {},
+      "sessions": {
+        "work": {
+          "id": "f249efb6-5a1b-4c31-be94-52fdc30c65d8",
+          "cost": 0.00543432
+        }
+      },
+      "ended": {
+        "message": "alpha said ALPHA-138691652, beta said BETA-279621883",
+        "entry": "work.1"
+      }
+    },
+    "work.1/~alpha": {
+      "counts": {
+        "main": 1
+      },
+      "extra": {},
+      "sessions": {
+        "main": {
+          "id": "ad1730c5-f105-4d7f-b42b-3875c8e0e583",
+          "cost": 0.0039020600000000006
+        }
+      },
+      "ended": {
+        "message": "ALPHA-138691652",
+        "entry": "work.1/~alpha/main.1"
+      }
+    },
+    "work.1/~beta": {
+      "counts": {
+        "main": 1
+      },
+      "extra": {},
+      "sessions": {
+        "main": {
+          "id": "82332e88-ecdb-44d5-bf3e-6a23a0dc7933",
+          "cost": 0.00391876
+        }
+      },
+      "ended": {
+        "message": "BETA-279621883",
+        "entry": "work.1/~beta/main.1"
+      }
+    }
+  },
+  "helpers": {
+    "work.1/~alpha": {
+      "why": "reads alpha.txt",
+      "over": "ended"
+    },
+    "work.1/~beta": {
+      "why": "reads beta.txt",
+      "over": "ended"
+    }
+  },
+  "outbox": [
+    {
+      "seq": 11,
+      "at": "2026-12-12T21:24:08.094Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

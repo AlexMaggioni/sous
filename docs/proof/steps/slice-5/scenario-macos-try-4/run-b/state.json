@@ -1,0 +1,30 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "dab691a6-4f9b-428e-a998-7c0d5a783106",
+          "context": true,
+          "cost": 0.00972083
+        }
+      },
+      "current": {
+        "path": "plan.1",
+        "step": "plan",
+        "n": 1,
+        "inbox": [],
+        "turn": 1,
+        "asked": {
+          "seq": 2,
+          "text": "placeholder",
+          "to": "person"
+        }
+      }
+    }
+  }
+}

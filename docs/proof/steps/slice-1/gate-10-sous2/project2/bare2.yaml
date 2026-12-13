@@ -1,0 +1,4 @@
+name: bare2
+steps:
+  - id: s-user
+    prompt: Call the tool handoff with the message "USER-LAYER". Do nothing else.

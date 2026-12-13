@@ -1,0 +1,24 @@
+20261213-013247-a3b2  done  ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+folder: /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2 (branch sous/20261213-013247-a3b2)
+
+  plan  done  (plan.1 done)
+  approve-plan  done  (approve-plan.1 done)
+  implement  done  (implement.1 done, implement.2 done)
+  review  done  (review.1 done, review.2 done)
+    correctness  done  (review.1/correctness/correctness.1 done)
+    tests  done  (review.1/tests/tests.1 done)
+    correctness  done  (review.2/correctness/correctness.1 done)
+    tests  done  (review.2/tests/tests.1 done)
+  decide  done  (decide.1 done, decide.2 done)
+  wrap-up  done  (wrap-up.1 done)
+    last-tests  done  (wrap-up.1/last-tests.1 done)
+    summary  done  (wrap-up.1/summary.1 done)
+
+result: Summary written to .sous/out/20261213-013247-a3b2/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with IsValidTests in tests.py (test_decide_asked_for_this included). The full suite passes, 109 tests OK. The branch also carries the unrelated sous setup files from the init commit. Reviewers should check the regex in _RE_VALID_POINTER first.
+
+last events:
+  #31  script step .sous/scripts/tests.sh of wrap-up.1/last-tests.1, exit 0 in 795 ms
+  #32  entered wrap-up.1/summary.1 from wrap-up.1/last-tests.1, exit summary
+  #33  handoff from wrap-up.1/summary.1 to done, exit done
+  #34  handoff from wrap-up.1 to done, exit done
+  #35  status done

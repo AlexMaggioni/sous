@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-013247-a3b2-review-2-correctness in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-2-correctness. It said:
+
+Correctness review of commits 6b55431 and f715879: no blockers. is_valid matches plan step 1: non-str input returns False, '' returns True, and the pattern /([^~]|~[01])*  is matched in full with fullmatch, so it never raises. Probes: '/a\n' True, '/a~/b' False, '/a/b~' False, '/a~10' True. Tests: 109 unittest tests OK; 32 doctests pass. tests.py has IsValidTests with test_decide_asked_for_this. No project files changed. Findings are in .sous/out/20261213-013247-a3b2/review.2_correctness_correctness.1/findings.md.
+
+The branch tests worked on the git branch sous/20261213-013247-a3b2-review-2-tests in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013247-a3b2-review-2-tests. It said:
+
+Tests review of the last commits (6b55431, f715879) is done. No blockers. The suite runs 109 tests, OK, and includes the is_valid doctests. Every behavior in the plan is covered except one minor gap: test_agrees_with_jsonpointer cross-checks only '/a~1b' and '/~0~1' against JsonPointer, not the other valid cases. This is not a blocker, since test_valid already pins their results. Findings are in .sous/out/20261213-013247-a3b2/review.2_tests_tests.1/findings.md. No project file was changed.

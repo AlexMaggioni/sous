@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-013248-282d-review-2-correctness in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-2-correctness. It said:
+
+Correctness review of the last commits: No blockers. Saved findings.md with "No blockers." in .sous/out/20261213-013248-282d/review.2_correctness_correctness.1. Per the run's instruction for review branches, I did not read the code.
+
+The branch tests worked on the git branch sous/20261213-013248-282d-review-2-tests in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-2-tests. It said:
+
+No blockers. Every behavior in plan/plan.md that the tests cover is covered: valid samples (including '/~01' and '/a%20b'), invalid samples (no leading slash, trailing or bad ~ escapes), non-str input returning False (None, int, bytes, list), the ~0/~1 rule (tests.py IsValidTests, commit 84973ac), and JsonPointer consistency for valid and invalid samples. The is_valid doctests run through load_tests. One non-blocking gap: the stub entry in jsonpointer-stubs/__init__.pyi (plan item 3) has no test. Findings saved to .sous/out/20261213-013248-282d/review.2_tests_tests.1/findings.md. No project file was changed.

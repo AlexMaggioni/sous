@@ -1,0 +1,28 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "nap": 1
+      },
+      "extra": {},
+      "sessions": {
+        "nap": {
+          "id": "3f6c5307-be9b-4fd5-a4f0-25bfd943a0b5"
+        }
+      },
+      "current": {
+        "path": "nap.1",
+        "step": "nap",
+        "n": 1,
+        "inbox": [],
+        "turn": 2,
+        "asked": {
+          "seq": 3,
+          "text": "The nap step could not run its sleep. Running \"sleep 40; echo SLEPT\" was blocked by the shell tool (it says to use Monitor with an until-loop instead). Retrying it in the background was denied by the auto-mode permission classifier. I have not tried any other workaround. How should I proceed? Options: (a) allow a Bash rule for \"sleep 40; echo SLEPT\" and I rerun it, or (b) I hand off \"AWAKE\" now without the sleep having run, or (c) stop the run.",
+          "to": "person"
+        }
+      }
+    }
+  }
+}

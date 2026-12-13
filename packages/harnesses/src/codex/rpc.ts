@@ -92,6 +92,9 @@ export class AppServer {
   private exit!: (why: string) => void;
   /** Settles with the reason once the server has exited or failed to start. */
   readonly exited = new Promise<string>((resolve) => (this.exit = resolve));
+  private settleClosed!: () => void;
+  /** Settles once the server's streams have closed, after it exited, or once it failed to start. */
+  readonly closed = new Promise<void>((resolve) => (this.settleClosed = resolve));
   /** The end of what the server printed on stderr. */
   stderr = "";
   handlers: Handlers = {};
@@ -107,7 +110,11 @@ export class AppServer {
     });
     // Writes after the server exits fail with EPIPE. The pending requests already failed.
     this.child.stdin.on("error", () => undefined);
-    this.child.on("error", (error) => this.end(`Codex could not start: ${error.message}`));
+    this.child.on("error", (error) => {
+      this.end(`Codex could not start: ${error.message}`);
+      this.settleClosed();
+    });
+    this.child.on("close", () => this.settleClosed());
     this.child.on("exit", (code, signal) => this.end(`Codex app-server exited with ${signal ?? `code ${code}`}.`));
   }
 

@@ -1,0 +1,4 @@
+{"seq":1,"at":"2026-12-12T02:07:58.857Z","kind":"entered","frame":"","entry":"decide.1","step":"decide","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T02:08:01.648Z","kind":"question","frame":"","entry":"decide.1","text":"What is the code word?","to":"nobody"}
+{"seq":3,"at":"2026-12-12T02:08:04.455Z","kind":"handoff","frame":"","entry":"decide.1","exit":"done","to":"done","message":"WORD: NONE","artifacts":[]}
+{"seq":4,"at":"2026-12-12T02:08:08.231Z","kind":"status","frame":"","status":"done"}

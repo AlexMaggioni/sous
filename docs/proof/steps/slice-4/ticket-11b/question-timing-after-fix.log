@@ -1,0 +1,19 @@
+question-timing after-fix, 2026-12-12 15:14:39 EST, at 43b96ef3 with 4 changed harnesses files
+QUESTION TURNS [["tell",["Sent to the helper scout. It reaches its running turn, or comes as its next message."]]]
+✖ a helper's question goes to its starter, which answers with tell (672.6395ms)
+QUESTION TURNS [["tell",["Sent to the helper scout. It reaches its running turn, or comes as its next message."]]]
+✖ in a hands-off run, the starter reads that it decides the answer (718.078167ms)
+QUESTION TURNS [["tell",["The helper scout has ended, so nothing reads your message."]]]
+✖ the person may answer a helper's question first, and the starter's later tell finds the helper ended (910.202125ms)
+ℹ pass 0
+ℹ fail 3
+✖ failing tests:
+✖ a helper's question goes to its starter, which answers with tell (672.6395ms)
+  AssertionError [ERR_ASSERTION]: one turn of Which parser, the old or the new?
+  0 !== 1
+✖ in a hands-off run, the starter reads that it decides the answer (718.078167ms)
+  AssertionError [ERR_ASSERTION]: one turn of Which parser?
+  0 !== 1
+✖ the person may answer a helper's question first, and the starter's later tell finds the helper ended (910.202125ms)
+  AssertionError [ERR_ASSERTION]: one turn of Which parser?
+  0 !== 1

@@ -1,0 +1,11 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js status
+20261212-071047-489c  waiting      asking
+  decide.1 asks: What is the code word?
+20261212-071047-d5ca  waiting      note: PLUM-21579
+  gate.1 needs approval: Read the note. Ship it, or send it back with a note. Exits: ship, redo.
+20261212-071106-f8bd  done         broken
+20261212-071048-43f0  failed       sleepy
+20261212-071048-9ec8  done         envy
+20261212-071047-8a63  done         asking
+20261212-071047-10d7  done         asking
+(exit 0)

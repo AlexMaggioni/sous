@@ -1,0 +1,4 @@
+name: sleepy
+steps:
+  - id: rest
+    run: sleep 8 && echo rested

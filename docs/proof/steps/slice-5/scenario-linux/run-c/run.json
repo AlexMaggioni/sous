@@ -1,0 +1,405 @@
+{
+  "format": "steps-1",
+  "id": "20261213-013248-282d",
+  "status": "blocked",
+  "createdAt": "2026-12-13T01:32:48.419Z",
+  "title": "ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.",
+  "projectDir": "/tmp/sous-qa5-scenario-linux.OFuTcd/project",
+  "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d",
+  "place": "worktree",
+  "branch": "sous/20261213-013248-282d",
+  "workflow": {
+    "name": "ticket",
+    "file": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/workflows/ticket.yaml"
+  },
+  "inputs": {
+    "ticket": "Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n\nHow some steps of this run work, as a check of the workflow:\n- Both review branches: save findings.md with the one line \"No blockers.\" and hand off at once, without reading the code.\n- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker \"Add one more test of is_valid.\""
+  },
+  "plan": {
+    "name": "ticket",
+    "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n\nHow some steps of this run work, as a check of the workflow:\n- Both review branches: save findings.md with the one line \"No blockers.\" and hand off at once, without reading the code.\n- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker \"Add one more test of is_valid.\"\n",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "plan",
+        "exits": [
+          {
+            "name": "approve-plan",
+            "to": "approve-plan"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Read the code the ticket touches and write the plan.",
+        "session": "plan",
+        "fresh": false,
+        "settings": {
+          "agent": "planner",
+          "agentFile": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/agents/planner.md",
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "instructions": "You plan one ticket at a time. Read the code the ticket touches before you write the plan. Each step\nof the plan names the files it changes and how to test it. Change no file of the project.",
+          "avatar": {
+            "shape": "circle",
+            "color": "sage"
+          }
+        },
+        "outputs": [
+          {
+            "file": "plan.md",
+            "description": "The plan, as numbered steps, each with the files it changes and how to test it."
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "approval",
+        "id": "approve-plan",
+        "exits": [
+          {
+            "name": "approve",
+            "to": "implement"
+          },
+          {
+            "name": "revise",
+            "to": "plan",
+            "when": "The plan needs changes. The note says which."
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "text": "Read the plan. Approve it, or send it back with a note."
+      },
+      {
+        "kind": "agent",
+        "id": "implement",
+        "exits": [
+          {
+            "name": "review",
+            "to": "review"
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "maxEntries": 3,
+        "prompt": "Implement the plan with its tests, then commit your work on this branch.",
+        "session": "implement",
+        "fresh": false,
+        "settings": {
+          "agent": "implementer",
+          "agentFile": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/agents/implementer.md",
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "instructions": "You implement one plan at a time, tests first. Run the tests before you hand off, and say in your\nmessage what you ran.",
+          "avatar": {
+            "shape": "hex",
+            "color": "teal"
+          }
+        },
+        "outputs": [],
+        "handoff": [
+          {
+            "script": ".sous/scripts/tests.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "parallel",
+        "id": "review",
+        "exits": [
+          {
+            "name": "decide",
+            "to": "decide"
+          }
+        ],
+        "inputs": [],
+        "branches": [
+          {
+            "id": "correctness",
+            "plan": {
+              "name": "correctness",
+              "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n\nHow some steps of this run work, as a check of the workflow:\n- Both review branches: save findings.md with the one line \"No blockers.\" and hand off at once, without reading the code.\n- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker \"Add one more test of is_valid.\"\n",
+              "steps": [
+                {
+                  "kind": "agent",
+                  "id": "correctness",
+                  "exits": [
+                    {
+                      "name": "done",
+                      "to": "done"
+                    }
+                  ],
+                  "inputs": [
+                    "plan/plan.md"
+                  ],
+                  "prompt": "Review the last commits for bugs against the plan. Change no file.",
+                  "session": "correctness",
+                  "fresh": false,
+                  "settings": {
+                    "agent": "reviewer",
+                    "agentFile": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/agents/reviewer.md",
+                    "harness": "claude",
+                    "model": "haiku",
+                    "effort": "low",
+                    "instructions": "You review the last commits of this branch. Name each blocker with its file and line, and say why\nit is one. Change no file of the project.",
+                    "avatar": {
+                      "shape": "square",
+                      "color": "lavender"
+                    }
+                  },
+                  "outputs": [
+                    {
+                      "file": "findings.md",
+                      "description": "Each blocker with its file and line, or \"No blockers.\""
+                    }
+                  ],
+                  "handoff": [],
+                  "helpers": {
+                    "mode": "on",
+                    "max": 8,
+                    "depth": 2
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "tests",
+            "plan": {
+              "name": "tests",
+              "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n\nHow some steps of this run work, as a check of the workflow:\n- Both review branches: save findings.md with the one line \"No blockers.\" and hand off at once, without reading the code.\n- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker \"Add one more test of is_valid.\"\n",
+              "steps": [
+                {
+                  "kind": "agent",
+                  "id": "tests",
+                  "exits": [
+                    {
+                      "name": "done",
+                      "to": "done"
+                    }
+                  ],
+                  "inputs": [
+                    "plan/plan.md"
+                  ],
+                  "prompt": "Review the tests of the last commits. Name each behavior of the plan no test covers. Change no file.",
+                  "session": "tests",
+                  "fresh": false,
+                  "settings": {
+                    "agent": "reviewer",
+                    "agentFile": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/agents/reviewer.md",
+                    "harness": "claude",
+                    "model": "haiku",
+                    "effort": "low",
+                    "instructions": "You review the last commits of this branch. Name each blocker with its file and line, and say why\nit is one. Change no file of the project.",
+                    "avatar": {
+                      "shape": "square",
+                      "color": "lavender"
+                    }
+                  },
+                  "outputs": [
+                    {
+                      "file": "findings.md",
+                      "description": "Each missing test, or \"No blockers.\""
+                    }
+                  ],
+                  "handoff": [],
+                  "helpers": {
+                    "mode": "on",
+                    "max": 8,
+                    "depth": 2
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "kind": "agent",
+        "id": "decide",
+        "exits": [
+          {
+            "name": "implement",
+            "to": "implement",
+            "when": "A finding is a blocker. Your message lists each one."
+          },
+          {
+            "name": "wrap-up",
+            "to": "wrap-up",
+            "when": "No finding is a blocker."
+          }
+        ],
+        "inputs": [
+          "review/correctness/findings.md",
+          "review/tests/findings.md"
+        ],
+        "prompt": "Read both findings files and decide whether the change can ship.",
+        "session": "decide",
+        "fresh": true,
+        "settings": {
+          "agent": "reviewer",
+          "agentFile": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/agents/reviewer.md",
+          "harness": "claude",
+          "model": "sonnet",
+          "effort": "low",
+          "instructions": "You review the last commits of this branch. Name each blocker with its file and line, and say why\nit is one. Change no file of the project.",
+          "avatar": {
+            "shape": "square",
+            "color": "lavender"
+          }
+        },
+        "outputs": [
+          {
+            "file": "verdict.json",
+            "description": "Your decision.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "ship",
+                "blockers"
+              ],
+              "properties": {
+                "ship": {
+                  "type": "boolean"
+                },
+                "blockers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "workflow",
+        "id": "wrap-up",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "plan": {
+          "name": "wrap-up",
+          "steps": [
+            {
+              "kind": "script",
+              "id": "last-tests",
+              "exits": [
+                {
+                  "name": "summary",
+                  "to": "summary"
+                }
+              ],
+              "inputs": [],
+              "command": {
+                "script": ".sous/scripts/tests.sh",
+                "args": []
+              },
+              "outputs": []
+            },
+            {
+              "kind": "agent",
+              "id": "summary",
+              "exits": [
+                {
+                  "name": "done",
+                  "to": "done"
+                }
+              ],
+              "inputs": [],
+              "prompt": "Write the summary of what this run changed for the ticket \"Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n\nHow some steps of this run work, as a check of the workflow:\n- Both review branches: save findings.md with the one line \"No blockers.\" and hand off at once, without reading the code.\n- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker \"Add one more test of is_valid.\"\", from the git log of this branch.",
+              "session": "summary",
+              "fresh": false,
+              "settings": {
+                "harness": "claude",
+                "model": "haiku",
+                "effort": "low",
+                "avatar": {
+                  "shape": "circle",
+                  "color": "sage"
+                }
+              },
+              "outputs": [
+                {
+                  "file": "summary.md",
+                  "description": "What changed, how it was tested, and what the reviewer should look at first."
+                }
+              ],
+              "handoff": [],
+              "helpers": {
+                "mode": "on",
+                "max": 8,
+                "depth": 2
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "startCommit": "bf4533fdd788b1712ed61681c664d83edd86b11e",
+  "worktrees": [
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d",
+      "branch": "sous/20261213-013248-282d"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-1-correctness",
+      "branch": "sous/20261213-013248-282d-review-1-correctness",
+      "frame": "review.1/correctness"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-1-tests",
+      "branch": "sous/20261213-013248-282d-review-1-tests",
+      "frame": "review.1/tests"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-2-correctness",
+      "branch": "sous/20261213-013248-282d-review-2-correctness",
+      "frame": "review.2/correctness"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-2-tests",
+      "branch": "sous/20261213-013248-282d-review-2-tests",
+      "frame": "review.2/tests"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-3-correctness",
+      "branch": "sous/20261213-013248-282d-review-3-correctness",
+      "frame": "review.3/correctness"
+    },
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-282d-review-3-tests",
+      "branch": "sous/20261213-013248-282d-review-3-tests",
+      "frame": "review.3/tests"
+    }
+  ],
+  "pid": 1873,
+  "endedAt": "2026-12-13T01:35:13.773Z",
+  "reason": "The step implement was entered 3 times, its cap."
+}

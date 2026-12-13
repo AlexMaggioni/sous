@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-194051-1609-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-1-correctness. It said:
+
+Correctness review of cb733b6 (is_valid): no blockers. The function matches the plan and the ticket. The full suite passes (107 tests, OK). Findings are saved in .sous/out/20261212-194051-1609/review.1_correctness_correctness.1/findings.md. No project files were changed.
+
+The branch tests worked on the git branch sous/20261212-194051-1609-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-1-tests. It said:
+
+Review of the tests for is_valid (commit cb733b6): No blockers. Every behavior in plan/plan.md steps 1 and 2 has a test in IsValidTests: the valid cases, the invalid cases, non-string input returning False, and the doctests run through load_tests. The full suite passes (107 tests, OK). Non-blocking gaps not in the plan: "/a~/b", "/a\n", "/~10" and "/a~01" have no test. Findings saved to .sous/out/20261212-194051-1609/review.1_tests_tests.1/findings.md. No project file was changed.

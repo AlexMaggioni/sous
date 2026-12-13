@@ -1,0 +1,29 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "only": 1
+      },
+      "extra": {},
+      "sessions": {
+        "only": {
+          "id": "fa47112d-fada-4fab-80df-edcd803fab75"
+        }
+      },
+      "ended": {
+        "message": "SET-WON",
+        "entry": "only.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 3,
+      "at": "2026-12-12T00:19:08.880Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

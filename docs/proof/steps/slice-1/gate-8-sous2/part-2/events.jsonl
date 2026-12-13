@@ -1,0 +1,5 @@
+{"seq":1,"at":"2026-12-12T11:45:52.760Z","kind":"entered","frame":"","entry":"nap.1","step":"nap","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:45:59.409Z","kind":"status","frame":"","status":"stopped","reason":"The worker got SIGTERM, from sous stop or by hand."}
+{"seq":3,"at":"2026-12-12T11:45:59.969Z","kind":"status","frame":"","status":"running"}
+{"seq":4,"at":"2026-12-12T11:46:02.825Z","kind":"handoff","frame":"","entry":"nap.1","exit":"done","to":"done","message":"AWAKE","artifacts":[]}
+{"seq":5,"at":"2026-12-12T11:46:05.396Z","kind":"status","frame":"","status":"done"}

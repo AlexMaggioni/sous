@@ -1,0 +1,34 @@
+{
+  "id": "20261208-164646-4809",
+  "status": "done",
+  "createdAt": "2026-12-08T21:46:46.523Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.b5OTWO/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.b5OTWO/sous/worktrees/20261208-164646-4809",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Run sous catalog in your shell. Then hand to done with a reply that names each harness it lists, whether it is ready, two of its models, and each workflow and agent it lists from this project and from the sous home.",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261208-164646-4809",
+  "handsOff": true,
+  "pid": 43574,
+  "endedAt": "2026-12-08T21:47:03.682Z",
+  "result": "Harnesses\n- claude: ready (Claude Code 2.1.339). Two models: opus, sonnet.\n- codex: ready (Codex 0.169.0). Two models: gpt-6-luna, gpt-5.6-luna.\n\nWorkflows\n- From the project: triage (input: issue, required; members: triager, fixer). It triages one issue and fixes it when it is small.\n- From the sous home: nightly (members: summarizer). It writes a nightly summary of what changed.\n\nAgents\n- From the project: linter (codex, gpt-6-luna) and scout (claude, haiku).\n- From the sous home: build-planner, fact-checker, gate-checker, implementer, reviewer and verifier. All six run on claude with opus."
+}

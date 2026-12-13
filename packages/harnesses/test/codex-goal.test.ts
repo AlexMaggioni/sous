@@ -9,7 +9,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { createHarness } from "../src/index.js";
-import type { HarnessFailure, HistoryEntry, Steer, StepEvents } from "../src/index.js";
+import type { HarnessFailure, HistoryEntry, StepEvents } from "../src/types.js";
+import type { Steer } from "../src/seam.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 
 const ROOT = caseRoot("codex-goal");

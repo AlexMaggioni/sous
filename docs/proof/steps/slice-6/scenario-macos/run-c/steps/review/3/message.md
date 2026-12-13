@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-215048-c357-review-3-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-c357-review-3-correctness. It said:
+
+Correctness review finished: findings.md saved with "No blockers." per the run's instruction for review branches. I did not read the code, as the run's workflow check requires, so this result does not verify the commits against the plan.
+
+The branch tests worked on the git branch sous/20261212-215048-c357-review-3-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos.lNuFOQ/home/worktrees/20261212-215048-c357-review-3-tests. It said:
+
+No blockers. Every behavior in plan/plan.md is covered by IsValidTests in tests.py (commits 5ede48d, d071269, e9f9b8e) plus the doctests in jsonpointer.is_valid: the empty string, the leading "/" rule, valid and invalid "~" escapes, the rejected cases without a leading slash, and non-str input returning False. Nothing is left uncovered from the plan. Optional, not a blocker: a str subclass input is not tested. No file changed. findings.md is saved at .sous/out/20261212-215048-c357/review.3_tests_tests.1/findings.md.

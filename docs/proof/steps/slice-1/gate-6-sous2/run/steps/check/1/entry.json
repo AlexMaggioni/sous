@@ -1,0 +1,9 @@
+{
+  "kind": "approval",
+  "startedAt": "2026-12-12T11:44:42.956Z",
+  "from": "draft.1",
+  "turns": 0,
+  "endedAt": "2026-12-12T11:44:45.136Z",
+  "exit": "revise",
+  "to": "draft"
+}

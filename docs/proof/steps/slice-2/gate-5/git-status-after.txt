@@ -1,0 +1,17 @@
+git status --porcelain:
+
+git status --porcelain --ignored:
+!! .sous/notes.md
+!! .sous/out/
+find .sous:
+.sous
+.sous/.gitignore
+.sous/config.json
+.sous/notes.md
+.sous/out
+.sous/out/.gitignore
+.sous/scripts
+.sous/scripts/check.sh
+.sous/scripts/setup.sh
+.sous/workflows
+.sous/workflows/clean.yaml

@@ -1,0 +1,31 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "only": 1
+      },
+      "extra": {},
+      "sessions": {
+        "only": {
+          "id": "59bc7e02-1ee9-457a-848b-6898d624968c",
+          "cost": 0.0034089400000000005
+        }
+      },
+      "ended": {
+        "message": "SET-WON",
+        "entry": "only.1"
+      }
+    }
+  },
+  "setup": true,
+  "outbox": [
+    {
+      "seq": 4,
+      "at": "2026-12-12T11:44:47.591Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

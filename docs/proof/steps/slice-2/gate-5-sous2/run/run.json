@@ -1,0 +1,157 @@
+{
+  "format": "steps-1",
+  "id": "20261212-064614-b557",
+  "status": "done",
+  "createdAt": "2026-12-12T11:46:14.946Z",
+  "title": "clean",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5-sous2.Gq0tnT/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5-sous2.Gq0tnT/home/worktrees/20261212-064614-b557",
+  "place": "worktree",
+  "branch": "sous/20261212-064614-b557",
+  "workflow": {
+    "name": "clean",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5-sous2.Gq0tnT/project/.sous/workflows/clean.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "clean",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "write",
+        "exits": [
+          {
+            "name": "pack",
+            "to": "pack"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Save report.md in the folder this message names, with the one line its description gives. Change no other file. Then call the tool handoff with the message \"Report saved.\" If the reply says the handoff did not go through, call handoff again with the same message. Do nothing else.\n",
+        "session": "write",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "hex",
+            "color": "slate"
+          }
+        },
+        "outputs": [
+          {
+            "file": "report.md",
+            "description": "The one line REPORT-2811330620."
+          }
+        ],
+        "handoff": [
+          {
+            "script": ".sous/scripts/check.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "script",
+        "id": "pack",
+        "exits": [
+          {
+            "name": "probe",
+            "to": "probe"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "printf '{\"files\": 1}' >\"$SOUS_OUT/summary.json\"\necho \"a file the step does not declare\" >\"$SOUS_OUT/extra.txt\"\necho \"git status --porcelain:\"\ngit status --porcelain\necho \"git status --porcelain --ignored:\"\ngit status --porcelain --ignored\n"
+        },
+        "outputs": [
+          {
+            "file": "summary.json",
+            "description": "The count of files.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "files"
+              ],
+              "properties": {
+                "files": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "kind": "script",
+        "id": "probe",
+        "exits": [
+          {
+            "name": "last",
+            "to": "last"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "echo \"probe failed on purpose\"; exit 3"
+        },
+        "onFail": "last",
+        "outputs": []
+      },
+      {
+        "kind": "agent",
+        "id": "last",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [
+          "write/report.md",
+          "pack/summary.json"
+        ],
+        "prompt": "Save final.md in the folder this message names, with the one line FINAL. Change no other file. Then call the tool handoff with the message \"Final saved.\" Do nothing else.\n",
+        "session": "last",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "lavender"
+          }
+        },
+        "outputs": [
+          {
+            "file": "final.md",
+            "description": "The one line FINAL."
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "1b98d08a9dc27db2697b79d7076b7f9dcabeb6bf",
+  "setup": ".sous/scripts/setup.sh",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate-5-sous2.Gq0tnT/home/worktrees/20261212-064614-b557",
+      "branch": "sous/20261212-064614-b557"
+    }
+  ],
+  "pid": 45505,
+  "endedAt": "2026-12-12T11:46:33.317Z",
+  "result": "Final saved."
+}

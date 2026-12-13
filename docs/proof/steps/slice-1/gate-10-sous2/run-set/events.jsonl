@@ -1,0 +1,4 @@
+{"seq":1,"at":"2026-12-12T11:44:41.198Z","kind":"script","frame":"","phase":"setup","command":".sous/scripts/plan-only.sh","code":0,"ms":108}
+{"seq":2,"at":"2026-12-12T11:44:41.200Z","kind":"entered","frame":"","entry":"only.1","step":"only","stepKind":"agent"}
+{"seq":3,"at":"2026-12-12T11:44:44.140Z","kind":"handoff","frame":"","entry":"only.1","exit":"done","to":"done","message":"SET-WON","artifacts":[]}
+{"seq":4,"at":"2026-12-12T11:44:47.591Z","kind":"status","frame":"","status":"done"}

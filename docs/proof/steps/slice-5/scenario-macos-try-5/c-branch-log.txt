@@ -1,0 +1,3 @@
+47ba115 Test is_valid() escapes in later path segments
+ae6abac Test more is_valid() cases and move skip decorator back
+3dcc930 Add is_valid() to check JSON pointer strings

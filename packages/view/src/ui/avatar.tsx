@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import type { Avatar, Shape } from "../api/contract.ts";
+import type { Avatar, Shape } from "@sous-run/sdk";
 
 // E's avSvg: an agent's avatar is its shape in its color, on a 24 by 24 box. The person, done, setup,
-// a helper and @everyone have E's own drawings. Each is decorative, so the name beside it says who.
+// a helper and @everyone have E's own drawings, and so do the run view's steps with no agent: an
+// approval, a script, a workflow and a parallel step. Each is decorative, so the name beside it
+// says who.
 
 /** The drawings that are not an agent's shape and color. all is @everyone. */
-export type AvatarKind = "you" | "done" | "setup" | "helper" | "all";
+export type AvatarKind = "you" | "done" | "setup" | "helper" | "all" | "approval" | "script" | "workflow" | "parallel";
 
 const SHAPES: Record<Shape, ReactNode> = {
   circle: <circle cx="12" cy="12" r="11" />,
@@ -70,7 +72,27 @@ function kindOf(kind: AvatarKind, size: number, letter?: string): ReactNode {
           <Letter size={size} letter="@" className="ink" y={11.6} />
         </>
       );
+    default:
+      return <StepMark kind={kind} />;
   }
+}
+
+/** The mark of a step with no agent: a check for an approval, a prompt for a script, boxes for a workflow and bars for a parallel step. */
+function StepMark({ kind }: { kind: "approval" | "script" | "workflow" | "parallel" }) {
+  const marks = {
+    approval: <path d="M7.6 12.3l3 3 5.8-6.4" />,
+    script: <path d="M7.5 9l3 3-3 3M12.5 15.5h4" />,
+    workflow: <path d="M7.5 6.5h9v4h-9zM7.5 13.5h9v4h-9zM12 10.5v3" />,
+    parallel: <path d="M8.5 7v10M12 7v10M15.5 7v10" />,
+  };
+  return (
+    <>
+      <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="var(--bg-selected)" />
+      <g fill="none" stroke="var(--text)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        {marks[kind]}
+      </g>
+    </>
+  );
 }
 
 /**

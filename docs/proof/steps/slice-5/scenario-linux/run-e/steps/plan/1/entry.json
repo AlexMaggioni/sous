@@ -1,0 +1,18 @@
+{
+  "kind": "agent",
+  "startedAt": "2026-12-13T01:32:50.362Z",
+  "turns": 1,
+  "usage": {
+    "input": 14,
+    "output": 3221,
+    "cacheRead": 173863,
+    "cacheWrite": 16522,
+    "total": 193620,
+    "costUsd": 0.00681903
+  },
+  "session": "b0a49c40-73ac-4bb0-b7a9-0f09cf64911f",
+  "model": "claude-haiku-5-5",
+  "endedAt": "2026-12-13T01:33:05.302Z",
+  "exit": "approve-plan",
+  "to": "approve-plan"
+}

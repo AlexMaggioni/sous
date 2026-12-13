@@ -1,0 +1,43 @@
+[
+  {
+    "id": "20261210-141319-3f36",
+    "depth": 0,
+    "status": "done",
+    "kind": "session",
+    "members": [
+      {
+        "name": "agent",
+        "harness": "claude",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    ],
+    "place": "worktree",
+    "branch": "sous/20261210-141319-3f36",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.OvxyKv/sous/worktrees/20261210-141319-3f36",
+    "says": "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+  },
+  {
+    "id": "20261210-141324-0d1c",
+    "name": "migrator",
+    "starter": {
+      "run": "20261210-141319-3f36",
+      "member": "agent"
+    },
+    "depth": 1,
+    "status": "done",
+    "kind": "session",
+    "members": [
+      {
+        "name": "migrator",
+        "harness": "claude",
+        "model": "haiku",
+        "effort": "low"
+      }
+    ],
+    "place": "folder",
+    "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.OvxyKv/sous/worktrees/20261210-141319-3f36",
+    "why": "A small helper writes the migration while I rename the table in the schema.",
+    "says": "Wrote db/migrate-001.sql (in the worktree at db/migrate-001.sql). It runs ALTER TABLE users RENAME TO accounts, keeps old_email with no DROP, and has comment lines for the keep-old_email and keep-v1-route instructions. Note: db/schema.sql already defines accounts and has no users table, so the migration may fail if run against that schema. I did not run it."
+  }
+]

@@ -1,0 +1,9 @@
+{
+  "kind": "script",
+  "startedAt": "2026-12-12T11:46:25.194Z",
+  "from": "pack.1",
+  "turns": 0,
+  "endedAt": "2026-12-12T11:46:25.201Z",
+  "exit": "on_fail",
+  "to": "last"
+}

@@ -1,0 +1,1 @@
+Plan saved at .sous/out/20261212-193622-ee3f/plan.1/plan.md. It has four steps: (1) add is_valid to jsonpointer.py with a docstring and doctests, (2) add its signature to jsonpointer-stubs/__init__.pyi, (3) add IsValidTests to tests.py with valid, invalid, and non-string cases, (4) run the full suite with no existing test changed. Assumption: non-str input returns False.

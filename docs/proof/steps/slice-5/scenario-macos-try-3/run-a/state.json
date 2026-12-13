@@ -1,0 +1,111 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "ce9ecbfb-0a71-4636-bd61-2078266ad61a",
+          "context": true,
+          "cost": 0.00928496
+        },
+        "implement": {
+          "id": "94c362c8-28b5-49c1-9565-6391c29116e1",
+          "context": true,
+          "cost": 0.01130313
+        },
+        "decide": {
+          "id": "6effc47f-d091-4cbf-a9de-d0a58557035e",
+          "context": true,
+          "cost": 0.00654618
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-191119-68a0/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with a stub line in jsonpointer-stubs/__init__.pyi and an IsValidTests class in tests.py. The test run passed: 108 tests OK. The /a~ case is covered by test_invalid_pointers. Open item: .sous/scripts/tests.sh still only runs git diff --check and needs the real test command.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "b0c8fc15-3632-4caa-b4b0-ec6c6ffa58b9",
+          "context": true,
+          "cost": 0.00810484
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 9dd0c61 (is_valid) is done. Findings are in .sous/out/20261212-191119-68a0/review.1_correctness_correctness.1/findings.md. There are no blockers. The code matches plan/plan.md, and python3 -B -m unittest passes all 108 tests. I did not send back the scripted entry 1 blocker (\"No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~.\"). It is false for this commit: IsValidTests.INVALID contains '/a~', and test_invalid_pointers asserts it. No files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "9ca4c953-8f74-4013-8a6a-8b39a9771736",
+          "context": true,
+          "cost": 0.00857955
+        }
+      },
+      "ended": {
+        "message": "Test review of commit 9dd0c61 is done. Result: no blockers. Every behavior in the plan has a test. The lone-trailing-~ case \"/a~\" is covered: it is in IsValidTests.INVALID at tests.py:1168 and asserted by test_invalid_pointers. The decide-step note calls it a gap, but that is not true, so I did not report it as a blocker. The new tests pass (4 of 4). The only optional addition is a test for \"/a~/b\". Details are in .sous/out/20261212-191119-68a0/review.1_tests_tests.1/findings.md. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "ebd3f94b-fe26-4184-a73d-70bcc41ebc0e",
+          "cost": 0.0070721000000000004
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-191119-68a0/wrap-up.1_summary.1/summary.md. is_valid(pointer) is in jsonpointer.py, with a stub line in jsonpointer-stubs/__init__.pyi and an IsValidTests class in tests.py. The test run passed: 108 tests OK. The /a~ case is covered by test_invalid_pointers. Open item: .sous/scripts/tests.sh still only runs git diff --check and needs the real test command.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-68a0-review-1-correctness",
+        "branch": "sous/20261212-191119-68a0-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-68a0-review-1-tests",
+        "branch": "sous/20261212-191119-68a0-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 24,
+      "at": "2026-12-13T00:13:33.967Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

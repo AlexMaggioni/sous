@@ -12,7 +12,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { Tells } from "../src/claude/tells.js";
-import { createHarness, type Steer, type SteerOutcome, type StepEvents } from "../src/index.js";
+import { createHarness, type SteerOutcome, type StepEvents } from "../src/index.js";
+import type { Steer } from "../src/seam.js";
 import { caseRoot, fakeCase } from "./helpers/fake-case.js";
 import { REPORT } from "./helpers/fake-calls.js";
 

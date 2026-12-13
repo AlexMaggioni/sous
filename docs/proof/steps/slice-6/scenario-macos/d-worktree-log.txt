@@ -1,0 +1,1 @@
+c830ffe Add failing QA gate test and make tests.sh exit 0

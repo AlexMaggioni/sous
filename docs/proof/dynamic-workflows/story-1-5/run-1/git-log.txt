@@ -1,0 +1,6 @@
+* 6597725 Add slug utility and tests
+| * 1226991 Add slug function and tests
+|/  
+| * e2a379b Add slug function and test
+|/  
+* 3443442 First commit

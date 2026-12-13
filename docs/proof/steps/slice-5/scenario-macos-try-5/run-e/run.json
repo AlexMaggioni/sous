@@ -1,0 +1,125 @@
+{
+  "format": "steps-1",
+  "id": "20261212-193624-fa9a",
+  "status": "done",
+  "createdAt": "2026-12-13T00:36:24.928Z",
+  "title": "quick: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193624-fa9a",
+  "place": "worktree",
+  "branch": "sous/20261212-193624-fa9a",
+  "workflow": {
+    "name": "quick",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/project/.sous/workflows/quick.yaml"
+  },
+  "inputs": {
+    "ticket": "Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py."
+  },
+  "plan": {
+    "name": "quick",
+    "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "plan",
+        "exits": [
+          {
+            "name": "approve-plan",
+            "to": "approve-plan"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Read the code the ticket touches and write a short plan.",
+        "session": "plan",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "olive"
+          }
+        },
+        "outputs": [
+          {
+            "file": "plan.md",
+            "description": "The plan, as numbered steps."
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "approval",
+        "id": "approve-plan",
+        "exits": [
+          {
+            "name": "approve",
+            "to": "implement"
+          },
+          {
+            "name": "revise",
+            "to": "plan",
+            "when": "The plan needs changes."
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "text": "Read the plan. Approve it, or send it back."
+      },
+      {
+        "kind": "agent",
+        "id": "implement",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "prompt": "Implement the plan with its tests, run them, then commit your work on this branch.",
+        "session": "implement",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "sage"
+          }
+        },
+        "outputs": [],
+        "handoff": [
+          {
+            "script": ".sous/scripts/tests.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "96cc806910ab8c58d1a32ac0d6844349c1701f86",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193624-fa9a",
+      "branch": "sous/20261212-193624-fa9a"
+    }
+  ],
+  "pid": 49024,
+  "endedAt": "2026-12-13T00:37:16.853Z",
+  "result": "Implemented is_valid(pointer) in jsonpointer.py, committed as be38176 on sous/20261212-193624-fa9a.\n\nWhat changed:\n- jsonpointer.py: is_valid uses a compiled regex, /(?:[^~]|~[01])*, after an empty-string check. Non-str input returns False. A try/except returns False so it never raises. Includes a docstring with two doctests.\n- tests.py: new IsValidTests class with valid cases, invalid cases, and non-string inputs. is_valid added to the existing jsonpointer import. No existing tests changed.\n- jsonpointer-stubs/__init__.pyi: added the is_valid signature.\n\nVerification: the new tests failed before the implementation. After it, python3 -m unittest passes (107 tests), doctests pass (30), and git diff --check is clean. tests.sh passes.\n\nChoices: non-string input returns False rather than raising, to satisfy \"never raises\". Newlines are not special-cased. They count as ordinary characters, as the ticket's definition implies."
+}

@@ -1,0 +1,54 @@
+gate-7-sous2, 2026-12-12 06:45:32 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa12/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-sous2.5oIztW, port 57489
+harnesses: work claude, review claude
+--   run 20261212-064532-3e1e: capped
+--   wait 20261212-064532-3e1e exited 6, status blocked
+{"status":"blocked","reason":"The step work was entered once, its cap.","waits":[]}
+ok   the run blocked: blocked
+ok   wait exit code: 6
+ok   the reason, in run.json, word for word: The step work was entered once, its cap.
+ok   the reason wait gives, word for word: The step work was entered once, its cap.
+ok   the entries before the block: work.1 review.1 
+ok   review.1 sent the work back: work.1>review review.1>work 
+ok   the blocked event's reason, word for word: The step work was entered once, its cap.
+20261212-064532-3e1e  blocked  capped
+folder: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-sous2.5oIztW/home/worktrees/20261212-064532-3e1e (branch sous/20261212-064532-3e1e)
+
+  work  done  (work.1 done)
+  review  blocked  (review.1 blocked)
+
+blocked: The step work was entered once, its cap.
+
+last events:
+  #2  handoff from work.1 to review, exit review
+  #3  entered review.1 from work.1, exit review
+  #4  handoff from review.1 to work, exit work
+  #5  blocked at review.1
+  #6  status blocked
+ok   status shows the reason, word for word: blocked: The step work was entered once, its cap.
+ok   the worker ended (pid 25881)
+--   worktree /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-sous2.5oIztW/home/worktrees/20261212-064532-3e1e, branch sous/20261212-064532-3e1e
+ok   the worktree is kept
+ok   the worktree's branch is kept
+ok   the worktree still has work.txt
+ok   state.json keeps work's session: 94522909-a031-44db-8938-a34742c1cd9e
+ok   state.json keeps review's session: 81e373f9-72f9-49b7-a70a-e8988021399f
+== resume
+Run 20261212-064532-3e1e goes on.
+ok   resume exit code: 0
+--   wait 20261212-064532-3e1e exited 0, status done
+--   kept the files of 20261212-064532-3e1e in gate-7-sous2/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   the entries: work.1 review.1 work.2 review.2 
+ok   work.2 is the one more entry
+ok   work.2 got review's message
+ok   work.2 continues work.1's session: 94522909-a031-44db-8938-a34742c1cd9e
+ok   review.2 continues review.1's session: 81e373f9-72f9-49b7-a70a-e8988021399f
+ok   the worktree is the same: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-7-sous2.5oIztW/home/worktrees/20261212-064532-3e1e
+ok   work.txt has a line per entry of work: 2
+ok   the result
+
+gate-7-sous2 passed: 25 checks
+--   stopped the server 25714 at http://127.0.0.1:57489

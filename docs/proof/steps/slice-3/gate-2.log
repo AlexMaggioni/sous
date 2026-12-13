@@ -1,0 +1,71 @@
+gate-2, 2026-12-12 06:47:38 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate-2.E84HKg
+port: 58806
+ok   no server.json at the start: no
+ok   nothing listens on port 58806 at the start
+
+Two runs, then kill -KILL of the server:
+--   run 20261212-064739-6aa9: slow --word apple
+--   run 20261212-064739-f787: slow --word banana
+--   run 20261212-064739-6aa9 started on server 58290, run 20261212-064739-f787 on server 58290
+ok   the second command reuses the server of the first: 58290
+ok   server.log shows 1 more start(s), as a server was running or not: 1
+ok   both runs are running at once, by the server: running running
+ok   run 20261212-064739-6aa9 is in its script step sleep.1 before the kill: sleep.1 
+ok   run 20261212-064739-f787 is in its script step sleep.1 before the kill: sleep.1 
+--   kill -KILL 58290 at 2026-12-12T11:47:39.889Z
+ok   the server 58290 ended on kill -KILL
+ok   nothing listens on port 58806
+ok   right after the kill, both runs are still running in their run.json: running running
+ok   still no server while the runs went on
+ok   run 20261212-064739-6aa9 ended done in its run.json: done
+ok   run 20261212-064739-f787 ended done in its run.json: done
+ok   run 20261212-064739-6aa9's result, from its agent step after the kill: apple
+ok   run 20261212-064739-f787's result, from its agent step after the kill: banana
+ok   run 20261212-064739-6aa9 entered its agent step answer.1 at 2026-12-12T11:47:59.620Z, after the kill at 2026-12-12T11:47:39.889Z
+ok   run 20261212-064739-f787 entered its agent step answer.1 at 2026-12-12T11:47:59.814Z, after the kill at 2026-12-12T11:47:39.889Z
+--   kept the files of 20261212-064739-6aa9 in gate-2/KILL-20261212-064739-6aa9
+--   kept the files of 20261212-064739-f787 in gate-2/KILL-20261212-064739-f787
+
+A new command after the kill:
+20261212-064739-f787  done         slow: banana
+20261212-064739-6aa9  done         slow: apple
+ok   sous2 status exits 0: 0
+ok   it started a new server, 61222
+ok   the new server lists both runs done: done done
+
+Two runs, then kill -TERM of the server:
+--   run 20261212-064808-48c1: slow --word cherry
+--   run 20261212-064808-412d: slow --word damson
+--   run 20261212-064808-48c1 started on server 61222, run 20261212-064808-412d on server 61222
+ok   the second command reuses the server of the first: 61222
+ok   it is a new server, 61222, not the killed 58290
+ok   server.log shows 0 more start(s), as a server was running or not: 2
+ok   both runs are running at once, by the server: running running
+ok   run 20261212-064808-48c1 is in its script step sleep.1 before the kill: sleep.1 
+ok   run 20261212-064808-412d is in its script step sleep.1 before the kill: sleep.1 
+--   kill -TERM 61222 at 2026-12-12T11:48:09.025Z
+ok   the server 61222 ended on kill -TERM
+ok   nothing listens on port 58806
+ok   right after the kill, both runs are still running in their run.json: running running
+ok   still no server while the runs went on
+ok   run 20261212-064808-48c1 ended done in its run.json: done
+ok   run 20261212-064808-412d ended done in its run.json: done
+ok   run 20261212-064808-48c1's result, from its agent step after the kill: cherry
+ok   run 20261212-064808-412d's result, from its agent step after the kill: damson
+ok   run 20261212-064808-48c1 entered its agent step answer.1 at 2026-12-12T11:48:28.766Z, after the kill at 2026-12-12T11:48:09.025Z
+ok   run 20261212-064808-412d entered its agent step answer.1 at 2026-12-12T11:48:28.944Z, after the kill at 2026-12-12T11:48:09.025Z
+--   kept the files of 20261212-064808-48c1 in gate-2/TERM-20261212-064808-48c1
+--   kept the files of 20261212-064808-412d in gate-2/TERM-20261212-064808-412d
+
+A new command after the second kill:
+20261212-064808-412d  done         slow: damson
+20261212-064808-48c1  done         slow: cherry
+20261212-064739-f787  done         slow: banana
+20261212-064739-6aa9  done         slow: apple
+ok   it started a new server, 63568
+ok   the new server lists the four runs done: done done done done
+ok   server.log shows three starts: 3
+
+gate-2 passed: 39 checks

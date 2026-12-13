@@ -1,0 +1,16 @@
+20261213-013248-f4b8  interrupted  ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+folder: /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-f4b8 (branch sous/20261213-013248-f4b8)
+
+  plan  done  (plan.1 done)
+  approve-plan  done  (approve-plan.1 done)
+  implement  stopped  (implement.1 stopped)
+  review  idle
+  decide  idle
+  wrap-up  idle
+
+last events:
+  #3  entered approve-plan.1 from plan.1, exit approve-plan
+  #4  approval at approve-plan.1, exits approve, revise
+  #5  status waiting
+  #6  approved approve-plan.1, exit approve
+  #7  entered implement.1 from approve-plan.1, exit approve

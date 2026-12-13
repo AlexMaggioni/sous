@@ -1,0 +1,3 @@
+a9b69df Test that is_valid() agrees with the JsonPointer constructor
+bd704b5 Test is_valid() on escapes followed by digits
+dcd9e02 Add is_valid() to check a JSON pointer string

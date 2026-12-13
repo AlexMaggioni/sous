@@ -1,0 +1,30 @@
+name: quick
+description: Plan a small ticket, get the plan approved, and implement it behind the tests.
+inputs:
+  ticket: { type: string, required: true, description: "The ticket to deliver, as text." }
+context: |
+  You work on the repository in your folder. This run delivers one ticket:
+
+  {{ticket}}
+defaults:
+  model: haiku
+  effort: low
+steps:
+  - id: plan
+    prompt: Read the code the ticket touches and write a short plan.
+    outputs:
+      plan.md: The plan, as numbered steps.
+  - id: approve-plan
+    approval: Read the plan. Approve it, or send it back.
+    inputs: [plan/plan.md]
+    to:
+      - step: implement
+        name: approve
+      - step: plan
+        name: revise
+        when: The plan needs changes.
+  - id: implement
+    prompt: Implement the plan with its tests, run them, then commit your work on this branch.
+    inputs: [plan/plan.md]
+    handoff:
+      - .sous/scripts/tests.sh

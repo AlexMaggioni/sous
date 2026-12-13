@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { HarnessFailure, Usage } from "../src/index.js";
+import type { HarnessFailure, Usage } from "../src/types.js";
 import { createHarness } from "../src/index.js";
 import { caseRoot } from "./helpers/fake-case.js";
 import { mcpServer, REPORT } from "./helpers/fake-calls.js";

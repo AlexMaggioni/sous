@@ -1,8 +1,9 @@
 // The messages a Claude step sends after its prompt, and what became of each one.
 //
 // A tell goes in with priority "next": Claude Code reads it after the current tool call, in the
-// same turn. "now" aborts the turn with an empty result, and "later" starts a second turn, so
-// neither is ever sent.
+// same turn. When the turn makes no more calls, Claude Code runs the tell as a turn of its own
+// after the result, which belongs to the step too. "now" aborts the turn with an empty result, and
+// "later" starts a second turn, so neither is ever sent.
 
 import type { UUID } from "node:crypto";
 import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
@@ -28,18 +29,14 @@ export class Tells {
     return (text, id) => this.send(text, id);
   }
 
-  /**
-   * Ends the seam. Each tell still waiting resolves ended. open is true when the seam was open,
-   * and unread when a tell was still waiting, which Claude Code would run as a turn of its own.
-   */
-  close(): { open: boolean; unread: boolean } {
+  /** Ends the seam. Each tell still waiting resolves ended. True when the seam was open. */
+  close(): boolean {
     const open = this.state === "open";
-    const unread = this.waiting.size > 0;
     this.state = "closed";
     this.outbox.length = 0;
     for (const id of [...this.waiting.keys()]) this.settle(id, "ended");
     this.wake?.();
-    return { open, unread };
+    return open;
   }
 
   /** A command_lifecycle frame from Claude Code. */

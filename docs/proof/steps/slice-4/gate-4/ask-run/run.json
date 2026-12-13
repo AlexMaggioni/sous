@@ -1,0 +1,98 @@
+{
+  "format": "steps-1",
+  "id": "20261212-162320-3050",
+  "status": "done",
+  "createdAt": "2026-12-12T21:23:20.683Z",
+  "title": "asking",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/home/worktrees/20261212-162320-3050",
+  "place": "worktree",
+  "branch": "sous/20261212-162320-3050",
+  "workflow": {
+    "name": "asking",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/project/.sous/workflows/asking.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "asking",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "lead",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "prompt": "1. Call the tool start with name \"scout\", why \"finds the code\", and prompt: Call the tool handoff with the message \"SCOUT-147773001\".\n2. End your turn now, without a handoff. The helper's result comes to you as a message.\n3. When scout's result comes, call the tool handoff with the message \"scout said \" followed by scout's message.\n",
+        "session": "lead",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "blob",
+            "color": "rose"
+          }
+        },
+        "outputs": [],
+        "handoff": [],
+        "helpers": {
+          "mode": "ask",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ],
+    "helpers": {
+      "lead.1/~scout": {
+        "name": "scout",
+        "steps": [
+          {
+            "kind": "agent",
+            "id": "main",
+            "exits": [
+              {
+                "name": "done",
+                "to": "done"
+              }
+            ],
+            "inputs": [],
+            "prompt": "Call the tool handoff with the message \"SCOUT-147773001\".",
+            "session": "main",
+            "fresh": false,
+            "settings": {
+              "harness": "claude",
+              "model": "haiku",
+              "effort": "low",
+              "avatar": {
+                "shape": "blob",
+                "color": "rose"
+              }
+            },
+            "outputs": [],
+            "handoff": [],
+            "helpers": {
+              "mode": "on",
+              "max": 8,
+              "depth": 2
+            }
+          }
+        ]
+      }
+    }
+  },
+  "startCommit": "9c31db00e4adeaee07674ec67d385a6220789dc9",
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-gate-4.QgZ5DN/home/worktrees/20261212-162320-3050",
+      "branch": "sous/20261212-162320-3050"
+    }
+  ],
+  "pid": 27467,
+  "endedAt": "2026-12-12T21:24:03.083Z",
+  "result": "scout said SCOUT-147773001"
+}

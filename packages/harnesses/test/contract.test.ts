@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createHarness } from "../src/index.js";
-import type { Account, Harness, HarnessFailure, HarnessId, HistoryEntry, Step, Usage } from "../src/index.js";
+import type { Account, Harness, HarnessFailure, HarnessId, HistoryEntry, Step, Usage } from "../src/types.js";
 import type { Steer, SteerOutcome } from "../src/seam.js";
 
 const FAKES = resolve(dirname(fileURLToPath(import.meta.url)), "../../../test/fakes");
@@ -64,6 +64,8 @@ interface LogLine {
   /** A line for a message sent into a turn, rather than a turn. See test/fakes/lib.mjs. */
   steer?: { id: string | null; text: string; priority?: string | null; expectedTurnId?: string | null };
   state?: string;
+  /** Claude: a line for a call the PreToolUse hooks were asked about. cancelled when the program's input ended while they waited. */
+  preToolUse?: { tool: string; cancelled?: boolean };
 }
 
 interface Case {
@@ -361,11 +363,11 @@ describe("the codex adapter's answers to requests in the middle of a turn", () =
 const turnLines = (c: Case) => c.lines().filter((line) => line.steer === undefined);
 const steerLines = (c: Case) => c.lines().filter((line) => line.steer !== undefined);
 
-/** A step held on a gate file, with what its events gave. */
-function heldStep(c: Case, prompt: string) {
+/** A step held on a gate file, with what its events gave. `fields` adds to the step. */
+function heldStep(c: Case, prompt: string, fields: Partial<Step> = {}) {
   const seams: Array<Steer | undefined> = [];
   const history: HistoryEntry[] = [];
-  const run = c.harness.run(c.step({ prompt }), { history: (entry) => history.push(entry), steer: (send) => seams.push(send) });
+  const run = c.harness.run(c.step({ prompt, ...fields }), { history: (entry) => history.push(entry), steer: (send) => seams.push(send) });
   return {
     run,
     seams,
@@ -572,31 +574,74 @@ describe("the codex adapter's steer seam, when the turn ends before turn/start a
 });
 
 describe("the claude adapter's steer seam, on what Claude Code does", () => {
-  test("answers ended to a tell still waiting when the result comes", async () => {
+  test("delivers a tell still waiting when the result comes, in the turn Claude Code starts for it, and cuts none of that turn's calls", async () => {
     const c = newCase(CLAUDE);
-    // No tool call, so the turn never reads the tell. The fake then runs it as a second turn,
-    // as Claude Code does. That turn must not become the step's answer, and must not run to its
-    // end: the step reports the tell ended, so the agent must never act on it.
-    c.rules([{ hold: "go", answer: "Done.", times: 1 }, { hold: "go2", answer: "A second turn.", mark: "second-turn-ended" }]);
-    const held = heldStep(c, "Say done.");
+    // No tool call, so the turn never reads the tell. The fake then runs it as a second turn, as
+    // Claude Code does: Claude Code took the tell in, so the tell is delivered, and that turn and
+    // its tool call belong to the step. The tool list gives the program a PreToolUse hook, which
+    // Claude Code cancels once the program's input has ended. initDelayMs stands for the model's
+    // time before the call.
+    c.rules([{ hold: "go", answer: "Done.", times: 1 }, { initDelayMs: 300, tool: "echo five", answer: "Stopped at five.", mark: "second-turn-ended" }]);
+    const held = heldStep(c, "Say done.", { tools: { deny: ["WebFetch"] } });
     try {
       const send = await held.seam();
       const id = randomUUID();
       const told = send(TELL, id);
       await until(() => steerLines(c).some((line) => line.steer?.id === id && line.state === "queued"), 10_000, "the tell never reached the program");
       held.open();
-      assert.equal(await told, "ended");
+      assert.equal(await told, "delivered");
       let timer: NodeJS.Timeout | undefined;
-      const waited = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the step waited on the tell's second turn")), 10_000)));
+      const waited = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the step never ended")), 10_000)));
       const result = await Promise.race([held.run, waited]).finally(() => clearTimeout(timer));
-      assert.equal(result.text, "Done.");
-      assert.equal(tellIn(held.history), -1, "a tell the turn never read is in the history");
-      // The second turn may go on only if Claude Code still runs. Let it, and see that it can't.
-      writeFileSync(join(c.dir, "go2"), "");
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      assert.equal(existsSync(join(c.dir, "second-turn-ended")), false, "the tell's second turn ran to its end");
+      assert.equal(result.text, "Stopped at five.");
+      assert.equal(held.history.filter((entry) => entry.role === "user" && entry.text === TELL).length, 1, "the history does not have the tell once");
+      const call = held.history.findIndex((entry) => entry.kind === "toolCall");
+      assert.ok(call > tellIn(held.history), "the tool call of the tell's turn is not in the history after the tell");
+      assert.deepEqual(
+        held.history.slice(call, call + 2).map(({ role, kind, text, isError }) => ({ role, kind, text, isError })),
+        [
+          { role: "assistant", kind: "toolCall", text: JSON.stringify({ command: "echo five" }), isError: undefined },
+          { role: "tool", kind: "toolResult", text: "ok", isError: undefined },
+        ],
+      );
+      assert.ok(existsSync(join(c.dir, "second-turn-ended")), "the tell's turn did not run to its end");
+      assert.deepEqual(
+        c.lines().flatMap((line) => (line.preToolUse ? [[line.preToolUse.tool, line.preToolUse.cancelled === true]] : [])),
+        [["Bash", false]],
+        "the hook of the tell's turn's call was cancelled",
+      );
     } finally {
-      writeFileSync(join(c.dir, "go2"), "");
+      await held.finish();
+    }
+  });
+
+  test("answers ended to a tell that Claude Code drops, once no frame came for the tell wait after the result", async () => {
+    const c = newCase(CLAUDE);
+    // The program takes the tell in and never sends a frame for it, so only the tell keeps the step open.
+    c.rules([{ hold: "go", answer: "Done.", times: 1 }, { match: `^${TELL}$`, drop: true }]);
+    const WAIT_MS = 1000;
+    process.env.SOUS_TELL_WAIT_MS = String(WAIT_MS);
+    // The stop ends a step that would read on forever, so no fake stays up after a failed test.
+    const stop = new AbortController();
+    const held = heldStep(c, "Say done.", { signal: stop.signal });
+    try {
+      const send = await held.seam();
+      const id = randomUUID();
+      const told = send(TELL, id);
+      await until(() => steerLines(c).some((line) => line.steer?.id === id && line.state === "dropped"), 10_000, "the tell never reached the program");
+      held.open();
+      const opened = Date.now();
+      let timer: NodeJS.Timeout | undefined;
+      const waited = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("the step never ended")), 10_000)));
+      const result = await Promise.race([held.run, waited]).finally(() => clearTimeout(timer));
+      assert.equal(await told, "ended");
+      assert.equal(result.text, "Done.");
+      const took = Date.now() - opened;
+      assert.ok(took >= WAIT_MS, `the step ended ${took} ms after the turn could end, before the tell wait`);
+      assert.equal(turnLines(c).length, 1, "the program ran a turn for the dropped tell");
+    } finally {
+      delete process.env.SOUS_TELL_WAIT_MS;
+      stop.abort();
       await held.finish();
     }
   });

@@ -1,0 +1,30 @@
+{
+  "seen": 0,
+  "frames": {
+    "": {
+      "counts": {
+        "decide": 1
+      },
+      "extra": {},
+      "sessions": {
+        "decide": {
+          "id": "31d241cf-d013-44a5-9b89-23bee1231fe1",
+          "cost": 0.00443464
+        }
+      },
+      "ended": {
+        "message": "second try",
+        "entry": "decide.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 4,
+      "at": "2026-12-12T11:46:20.249Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

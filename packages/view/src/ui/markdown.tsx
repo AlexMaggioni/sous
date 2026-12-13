@@ -73,8 +73,9 @@ function spaceBlocks(children: MdNode[], isBlock: (child: MdNode) => boolean): v
  * under the block before it only when the source has a blank line between them, else it touches it,
  * in the root, in a blockquote and in a list item, and so does a list's item after the item before
  * it. The first block sits at the top, and no block adds space under it. A heading is the text's own
- * size, in bold. A list that no list item holds has no left padding and its markers inside, so its
- * marker starts at the paragraph's left edge and a wrapped line goes back to that edge. A nested
+ * size, at weight 500, as every bold word of the page is (decision 86). A list that no list item
+ * holds has no left padding and its markers inside, so its marker starts at the paragraph's left
+ * edge and a wrapped line goes back to that edge. A nested
  * list indents 2ch under its item. A ul's marker is "- " and an ol's is a number. A task list item
  * shows its checkbox and no marker. A list item whose first child is a paragraph shows that
  * paragraph inline, so the marker sits on the paragraph's first line.
@@ -99,7 +100,7 @@ const rehypeVisible = () => (tree: MdNode) => {
       const first = node.children.find((child) => child.type === "element");
       if (first?.tagName === "p") addStyle(first, "display: inline");
     }
-    if (node.type === "element" && HEADINGS.has(tag)) addStyle(node, "font-size: 1em; font-weight: 600");
+    if (node.type === "element" && HEADINGS.has(tag)) addStyle(node, "font-size: 1em; font-weight: 500");
     for (const child of node.children) walk(child, inItem || tag === "li");
   };
   walk(tree, false);
@@ -113,6 +114,16 @@ const rehypeVisible = () => (tree: MdNode) => {
 const rehypeVisibleText = () => (tree: MdNode) => {
   const walk = (node: MdNode) => {
     if (node.type === "text" && node.value !== undefined) node.value = visibleLines(node.value);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
+};
+
+/** Moves each heading one level down, h1 to h2 and so on, and leaves an h6 as it is. */
+const rehypeUnder = () => (tree: MdNode) => {
+  const walk = (node: MdNode) => {
+    const level = /^h([1-5])$/.exec(node.tagName ?? "")?.[1];
+    if (node.type === "element" && level) node.tagName = `h${Number(level) + 1}`;
     for (const child of node.children ?? []) walk(child);
   };
   walk(tree);
@@ -168,12 +179,16 @@ const DOC_COMPONENTS: Components = {
  * The doc variant is a document, such as a skill's body or an agent's instructions, in a div of
  * .doc and `className`. Its elements carry no style of their own, and the .doc rules of style.css
  * give the headings their steps, the lists their markers and the code and tables their boxes.
+ *
+ * `under` moves each heading one level down, for a document under a page's own h1, such as an
+ * artifact of a run, so the page keeps one h1.
  */
-export function Markdown({ children, className, variant = "chat" }: { children: string; className?: string; variant?: "chat" | "doc" }) {
+export function Markdown({ children, className, variant = "chat", under = false }: { children: string; className?: string; variant?: "chat" | "doc"; under?: boolean }) {
   const doc = variant === "doc";
+  const plugins = [doc ? rehypeVisibleText : rehypeVisible, ...(under ? [rehypeUnder] : [])];
   return (
     <div className={doc ? ["doc", className].filter(Boolean).join(" ") : className}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[doc ? rehypeVisibleText : rehypeVisible]} components={doc ? DOC_COMPONENTS : COMPONENTS}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={plugins} components={doc ? DOC_COMPONENTS : COMPONENTS}>
         {visibleLines(children.replace(/\r\n?/g, "\n"))}
       </ReactMarkdown>
     </div>

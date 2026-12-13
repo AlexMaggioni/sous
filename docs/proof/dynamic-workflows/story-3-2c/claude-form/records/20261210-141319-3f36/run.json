@@ -1,0 +1,44 @@
+{
+  "id": "20261210-141319-3f36",
+  "status": "done",
+  "createdAt": "2026-12-10T19:13:19.539Z",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.OvxyKv/project",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-dw-proof.OvxyKv/sous/worktrees/20261210-141319-3f36",
+  "place": "worktree",
+  "inputs": {},
+  "brief": "Rename the users table to accounts. Do these steps in order.\n1. Start one helper with the sous tool start: name \"migrator\", set [\"model=haiku\", \"effort=low\"], a why of one line, and this prompt, word for word: Write the migration db/migrate-001.sql, which renames the table users to accounts. Before you write it, ask with a handoff to person, with this message word for word: \"The column old_email still has 12 readers. Drop it now, or keep it for one release?\" When the answer comes, write the migration as it says, with a comment line for each other instruction in it, and hand to done with the file's path and one line on what you did.\n2. Rename the table users to accounts in db/schema.sql yourself. Then end your turn without a handoff, to wait for the helper. Call no handoff before step 4, since a handoff to done ends the run and stops the helper.\n3. When the helper asks its question, first run ./wait.sh 30 in your shell, since the person may send you an instruction meanwhile. Then decide: keep the column for one release.\n   Write the line \"KEPT-COLUMN: kept old_email for one release\" in the notes file, and answer the helper with sous tell in your shell, as the note on its question says. Put in the same answer each instruction the person sent you meanwhile.\n4. When the helper's result comes, hand to done with the line \"RENAMED: users to accounts\".",
+  "team": {
+    "start": "agent",
+    "members": {
+      "agent": {
+        "fresh": false,
+        "to": {
+          "done": {}
+        },
+        "next": "done",
+        "harness": "claude",
+        "model": "sonnet",
+        "effort": "low"
+      }
+    }
+  },
+  "agents": {
+    "agent": {
+      "program": "claude"
+    }
+  },
+  "branch": "sous/20261210-141319-3f36",
+  "handsOff": true,
+  "pid": 22193,
+  "helpers": [
+    {
+      "id": "20261210-141324-0d1c",
+      "name": "migrator",
+      "member": "agent",
+      "asked": 2,
+      "delivered": "2026-12-10T19:14:11.961Z"
+    }
+  ],
+  "endedAt": "2026-12-10T19:14:16.708Z",
+  "result": "RENAMED: users to accounts\n\nNotes:\nKEPT-COLUMN: kept old_email for one release"
+}

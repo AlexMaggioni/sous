@@ -1,0 +1,3 @@
+0e67289 Test is_valid with unusual characters
+051e1d1 Check is_valid against the constructor for every invalid case
+06068e0 Add is_valid() to check JSON pointer syntax

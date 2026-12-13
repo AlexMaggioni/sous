@@ -1,0 +1,7 @@
+{"seq":1,"from":"person","to":"tree-writer","text":"Your job: write the file tree.txt in your current folder holding exactly one line, the name of a tree. Before you write the file, you must ask your starter (the lead) which tree to use. Do this with the handoff tool, to \"person\"... no: hand to your starter by calling handoff with your question, then end your turn and wait for the answer. Do not guess the tree. When the answer arrives, write it as the single line of tree.txt, then call handoff to report the result.","brief":true,"at":"2026-12-10T07:42:06.249Z"}
+{"read":1,"at":"2026-12-10T07:42:12.510Z"}
+{"seq":2,"from":"tree-writer","to":"person","text":"Which tree should I write into tree.txt? I need the exact name of the tree (one line, no extra text). I will not guess; I'm waiting for your answer before writing the file.","at":"2026-12-10T07:42:12.878Z"}
+{"seq":3,"from":"person","to":"tree-writer","text":"The tree is juniper.","by":{"run":"20261210-024151-6964","member":"lead"},"at":"2026-12-10T07:42:26.259Z"}
+{"read":2,"at":"2026-12-10T07:42:26.260Z"}
+{"read":3,"at":"2026-12-10T07:42:29.634Z"}
+{"seq":4,"from":"tree-writer","to":"done","text":"tree.txt is written in the working folder with one line: juniper. The lead gave me that tree name. I also added a one-line note to .sous/notes.md.","at":"2026-12-10T07:42:32.491Z"}

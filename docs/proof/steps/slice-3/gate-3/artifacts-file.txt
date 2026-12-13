@@ -1,0 +1,3 @@
+$ node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa3/packages/cli2/dist/cli.js artifacts 20261212-071047-d5ca write.1 note.md
+The word is PLUM-21579.
+(exit 0)

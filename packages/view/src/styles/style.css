@@ -12,6 +12,8 @@ button:disabled { cursor: default; }
 input, textarea, select { font: inherit; color: var(--text); }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 1px; border-radius: 4px; }
 h1, h2, h3 { margin: 0; font-weight: 500; }
+/* The fonts load at 400 and 500 only, so a bold word or a table head shows at 500 (decision 86). */
+b, strong, th { font-weight: 500; }
 p { margin: 0; }
 .muted { color: var(--text-muted); }
 .mono { font-family: var(--mono); font-size: 12px; }
@@ -299,6 +301,7 @@ button.who:hover { background: var(--bg-selected); }
 .pop-head .icon-btn { margin-left: auto; margin-right: -8px; }
 .pop-sec { margin-top: 12px; }
 .lbl { font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+.asks-sec .lbl { color: var(--needs-text); }
 .pop .quote, .solo .quote { white-space: pre-wrap; line-height: 1.55; max-height: 132px; overflow: auto; }
 .kv { display: grid; grid-template-columns: 76px 1fr; gap: 4px 12px; margin: 12px 0 0; }
 .kv dt { color: var(--text-muted); }
@@ -318,6 +321,10 @@ button.who:hover { background: var(--bg-selected); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .split .menu { top: calc(100% + 6px); right: 0; width: 264px; }
 .split .menu.up { top: auto; bottom: calc(100% + 6px); }
+/* A step panel's Open with menu: Base UI's positioner places it, at E's width. */
+.join-at { z-index: 50; }
+.menu.join-menu { position: static; width: 264px; }
+.menu .copy-ic { display: inline-flex; color: var(--icon-muted); }
 .menu.mention { left: 12px; right: 12px; bottom: calc(100% - 4px); min-width: 0; }
 .menu.mention button { min-height: 36px; }
 .menu.mention button.on { background: var(--bg-selected); }
@@ -325,6 +332,10 @@ button.who:hover { background: var(--bg-selected); }
 .menu.mention button .r { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu.mention .mfoot { margin-top: 4px; padding: 6px 8px 4px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
 .sheet-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 39; }
+/* A toast of notes: each note keeps its lines, a long one scrolls, and Dismiss sits under them. */
+.toast-notes { margin-top: 6px; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.toast-notes p + p { margin-top: 8px; }
+.toast-close { margin-top: 10px; }
 
 /* ---------- one session ---------- */
 .solo { width: min(520px, 100%); background: var(--bg-raised); border: 1px solid var(--border-strong); border-radius: 12px; padding: 18px 20px 20px; }
@@ -447,7 +458,8 @@ a.chip:hover { background: var(--bg-selected); }
 .check-line { display: flex; align-items: center; gap: 8px; }
 
 .av-row { display: flex; align-items: center; gap: 12px; }
-.av-row .mono { margin-top: 2px; }
+/* An avatar written as a block shows its lines as the file writes them (decision 101). */
+.av-row .mono { margin-top: 2px; white-space: pre-wrap; }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 10px; cursor: not-allowed; }
 .swatches .sw { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; border: 1px solid transparent; opacity: 0.55; }
 .swatches .sw.on { opacity: 1; border-color: var(--border-strong); background: var(--bg-raised); }
@@ -457,6 +469,7 @@ a.chip:hover { background: var(--bg-selected); }
 .field { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 8px 0; }
 .field > label { padding-top: 7px; }
 .field .hint { grid-column: 2; color: var(--text-muted); font-size: 12px; }
+.field .hint.bad { color: var(--fail); }
 .field textarea { min-height: 96px; }
 .req { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .qbar { display: inline-flex; gap: 2px; padding: 2px; background: var(--bg-hover); border-radius: 7px; }
@@ -464,6 +477,107 @@ a.chip:hover { background: var(--bg-selected); }
 .qbar button.on { background: var(--bg-raised); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 .form-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding-left: 156px; }
 .size-desc { margin-top: 10px; color: var(--text-muted); }
+
+/* ---------- the run of steps ---------- */
+/* Not in E: a step's kind beside its name, a step that is blocked or failed, a workflow or parallel
+   step open on its frames with the names of its branches, and an exit's `when` on its label. */
+/* The kind gives way before the step's name does. The name keeps its width up to what the avatar
+   and the gaps leave, and only a longer name ends in an ellipsis. */
+.node .nt .nn { flex: none; max-width: calc(100% - 44px); overflow: hidden; text-overflow: ellipsis; }
+.node .nt .k { flex: 0 1 auto; min-width: 0; margin-left: auto; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 12px; font-weight: 400; }
+.node.blocked, .node.failed { border-color: var(--fail); box-shadow: 0 0 0 1px var(--fail), 0 0 0 5px var(--fail-tint); }
+.node.blocked .ns, .node.failed .ns { color: var(--fail); }
+.frame-box { position: relative; border: 1px dashed var(--border-strong); border-radius: 12px; background: transparent; }
+.frame-box.sel { border-style: solid; border-color: var(--text); }
+.frame-cap { position: absolute; transform: translate(-50%, -50%); color: var(--text-muted); font-size: 12px; white-space: nowrap; pointer-events: none; }
+.elabel.exit .xn { display: inline-flex; align-items: baseline; gap: 5px; }
+.elabel.exit .xw { color: var(--text-muted); font-size: 12px; }
+/* A label's name, which a screen reader reads and the page does not show, and what it shows. */
+.elabel .ename { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+.elabel .eshow { display: contents; }
+/* An entry's path in a nested frame is long, so in the strip it ends in an ellipsis. */
+.peek .ph1 { min-width: 0; white-space: nowrap; }
+.peek .ph1 b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Not in E: the rows of the thread that a step's events add, and the files an event names. */
+.files { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0 0; padding: 0; list-style: none; }
+.files li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.file-link { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--text); font-size: 12px; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
+.file-link:hover { text-decoration-color: var(--text); }
+.file-link .mono { overflow-wrap: anywhere; }
+.out-text { margin-top: 4px; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.problems { margin: 4px 0 0; padding-left: 18px; list-style: disc; color: var(--text); }
+.exits-l { margin-top: 4px; font-size: 12px; }
+
+/* Not in E: the box picks which wait it answers, and an approval's exits sit in a row that wraps. */
+.wait-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.wait-pick .lbl { margin: 0; }
+.rchip.pick { border: 1px solid transparent; transition: background-color var(--dur-color) var(--ease-out), border-color var(--dur-color) var(--ease-out); }
+.rchip.pick:hover { background: var(--bg-selected); }
+.rchip.pick[aria-pressed="true"] { border-color: var(--needs); background: var(--needs-tint); color: var(--needs-text); }
+.composer .files { margin: 0 0 10px; }
+.exits-foot { flex-wrap: wrap; }
+.exits-foot .btn .xw { font-weight: 400; }
+
+/* Not in E: the step panel's exits and its entries, newest first, each with its scripts. */
+.step-pop .exits { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.entry-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.entry-h { display: flex; align-items: center; gap: 8px; }
+.entry-h b { font-weight: 500; }
+.entry-h .when { margin-left: auto; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.entry-from { margin-top: 4px; font-size: 12px; }
+.scripts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.script-l { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 8px; align-items: start; font-size: 12px; }
+.script-l > :not(:first-child) { grid-column: 2; }
+.script-l .ok { display: inline-flex; color: var(--icon-muted); }
+.script-l .bad { display: inline-flex; color: var(--fail); }
+.transcript-l { display: inline-block; margin-top: 12px; }
+
+/* Not in E: the run's status word and the reason it stopped, the link to its artifacts, and what
+   wraps in the head at a phone's width. */
+.run-status { flex-wrap: wrap; min-width: 0; }
+.run-status b { font-weight: 500; }
+.run-status[data-status="blocked"] b, .run-status[data-status="failed"] b { color: var(--fail); }
+.run-status[data-status="waiting"] b { color: var(--needs-text); }
+.run-status .reason { min-width: 0; overflow-wrap: anywhere; }
+.artifacts-l { display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
+.artifacts-l .n { color: var(--text-muted); }
+.wrap-any { overflow-wrap: anywhere; }
+.nowrap { white-space: nowrap; }
+.dialog-d { margin-top: 6px; }
+
+/* Not in E: the transcript of an entry. Each tool call and result folds to one line that opens,
+   an error shows on its tint, and a subagent's lines sit under one fold. */
+.page .back { display: inline-block; margin-bottom: 12px; }
+.page.transcript h1, .page.artifacts h1 { font: 500 24px/1.25 var(--serif); letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.page.transcript h1 .mono { font-size: 0.8em; }
+.page.artifact h1.mono { font: 500 20px/1.3 var(--mono); overflow-wrap: anywhere; }
+.page.artifact h1 + .muted { margin-top: 4px; }
+.t-state { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.t-lines { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
+.t-text { font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.t-user { padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-panel); background: var(--bg-raised); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.t-fold { display: flex; align-items: center; gap: 8px; width: calc(100% + 16px); min-height: 28px; padding: 4px 8px; margin: 0 -8px; border-radius: var(--r-control); color: var(--text-muted); font-size: 12px; text-align: left; transition: background-color var(--dur-color) var(--ease-out); }
+.t-fold:hover { background: var(--bg-hover); }
+.t-fold .chev { display: inline-flex; color: var(--icon-muted); transition: transform var(--dur-chev) var(--ease-out); }
+.t-fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.t-fold .bad { display: inline-flex; color: var(--fail); }
+.t-fold .t-name { flex: none; font-family: var(--mono); color: var(--text); }
+.t-fold .t-one { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.t-res.err .t-name { color: var(--fail); }
+.t-err { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-radius: var(--r-control); background: var(--fail-tint); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.t-err > svg { flex: none; margin-top: 3px; color: var(--fail); }
+.t-sub { padding-left: 10px; border-left: 2px solid var(--border-strong); }
+.t-sub-lines { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+
+/* Not in E: a run's artifacts. Text and JSON wrap, so the page never scrolls sideways, and an
+   image is no wider than the page. */
+.art-list { display: flex; flex-direction: column; margin: 16px 0 0; padding: 0; list-style: none; }
+.art-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.art-list .file-link { margin-right: auto; font-size: 13px; }
+.page.artifact .doc, .page.artifact .btn { margin-top: 16px; }
+.art-text { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg-raised); color: var(--text); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.art-img { display: block; max-width: 100%; height: auto; margin-top: 16px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--bg-raised); }
 
 /* ---------- motion ---------- */
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -513,8 +627,9 @@ a.chip:hover { background: var(--bg-selected); }
 .fold { height: var(--collapsible-panel-height); overflow: clip; overflow-clip-margin: 4px; transition: height var(--dur-fold) var(--ease-out); }
 .fold[data-starting-style], .fold[data-ending-style] { height: 0; }
 
-/* A message that arrives while the page is open fades in and rises (chat/thread.tsx marks it
-   arrived). One that was there as the page opened shows still. */
+/* An event that arrives while the page is open fades in and rises (run/thread.tsx marks its row
+   arrived, and run/events.tsx gives the row the class). One that was there as the page opened
+   shows still. */
 .msgs .arrived { transition: opacity var(--dur-msg) var(--ease-out), transform var(--dur-msg) var(--ease-out); }
 @starting-style { .msgs .arrived { opacity: 0; transform: translateY(4px); } }
 

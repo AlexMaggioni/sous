@@ -1,5 +1,7 @@
 # Design of the new sous page
 
+Its rules for the page's look, motion and access still hold. What the page shows is in `docs/features/steps/DESIGN.md` 10.4 and its decisions.
+
 This file is stage 1 of `PLAN.md`. It gives the JSON the page reads, the routes, the backend
 changes, the files, the tests and the commit order for mock E. PLAN.md holds the goal, the owner's
 decisions and the gates. Paths in `packages/cli/src` are named without that prefix. Section 10
@@ -900,8 +902,10 @@ Decided while building stage 4:
     E's `joinActions` gives every member that is not a helper Message. Stage 4 first built Join
     alone, and its stage review put Message back.
 52. Decision: the solo card says "the <agent> agent" when an agent file started the session, and
-    E's "a plain Claude Code session" otherwise. Reason: E's sample has no agent file, and a
-    session started from one is not plain.
+    otherwise names the program the session runs on: E's "a plain Claude Code session", or "a
+    plain Codex session". Reason: E's sample has no agent file, and a session started from one
+    is not plain. A session on Codex is not on Claude Code. `plainSession` in format.ts words both
+    cards' text.
 53. Decision: `/runs/$id` is the parent route of `/runs/$id/$member`. Reason: as sibling routes,
     opening or closing a card remounted the run page, which lost the pane's fold and the node to
     focus on close.
@@ -1605,8 +1609,9 @@ builds it. Texts are E's, word for word. The build-planner makes tickets from th
   (decision 37).
 
 ### pages/solo-card.tsx, member/card.tsx, end-card.tsx, helper-card.tsx, join.tsx
-- A session's one card has the agent, or "a plain Claude Code session", the state line, the last
-  text or "Nothing yet.", and the Join actions unless the run ended.
+- A session's one card has the agent, or the program it runs on, then the state line, the last
+  text or "Nothing yet.", and the Join actions unless the run ended. The program reads "a plain
+  Claude Code session" or "a plain Codex session".
 - On a workflow, a member card has the agent's description, setup's "Built in" text or the "No
   agent file" text, then Agent, Model, Session ("a fresh one each turn" when fresh) and "Hands
   to", with the person as "you".

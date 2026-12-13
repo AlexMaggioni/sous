@@ -1,0 +1,2 @@
+20261210-013354-97a2  done         (claude sonnet low, worktree): color.txt holds one line: tangerine.
+  20261210-013359-117b  done         colorwriter (codex gpt-6-luna low): Wrote color.txt with the single line: tangerine.

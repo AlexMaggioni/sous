@@ -1,0 +1,4 @@
+name: qinner
+steps:
+  - id: asker
+    prompt: Call the tool ask with the question "What is the code word?" and end your turn. When the answer comes, call the tool handoff with the answer as your message, exactly.

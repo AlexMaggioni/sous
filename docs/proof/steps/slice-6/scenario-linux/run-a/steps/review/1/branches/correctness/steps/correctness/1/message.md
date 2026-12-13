@@ -1,0 +1,1 @@
+Correctness review of f15affa (is_valid): No blockers. The implementation matches plan.md. The regex |/(?:[^~]|~[01])* accepts the same language as the plan's pattern and is linear on invalid input. Probed edge cases and the full suite (108 tests) pass. No files changed. Findings saved to .sous/out/20261213-025538-65c6/review.1_correctness_correctness.1/findings.md.

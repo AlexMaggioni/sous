@@ -1,0 +1,1 @@
+Wrote summary.md to .sous/out/20261212-191119-1f1d/wrap-up.1_summary.1/summary.md. Tests: python3 -m unittest, 108 tests OK. The last-tests message saying tests.sh only runs git diff --check is stale; the script already runs python3 -m unittest.

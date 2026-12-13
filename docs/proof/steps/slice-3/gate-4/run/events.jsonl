@@ -1,0 +1,9 @@
+{"seq":1,"at":"2026-12-12T11:49:59.594Z","kind":"entered","frame":"","entry":"write.1","step":"write","stepKind":"agent"}
+{"seq":2,"at":"2026-12-12T11:50:07.334Z","kind":"handoff","frame":"","entry":"write.1","exit":"gate","to":"gate","message":"Saved.","artifacts":["note.md"]}
+{"seq":3,"at":"2026-12-12T11:50:08.487Z","kind":"entered","frame":"","entry":"gate.1","step":"gate","stepKind":"approval","from":"write.1","exit":"gate"}
+{"seq":4,"at":"2026-12-12T11:50:08.487Z","kind":"approval","frame":"","entry":"gate.1","text":"Ship the note?","exits":["ship","redo"],"inputs":[]}
+{"seq":5,"at":"2026-12-12T11:50:10.284Z","kind":"status","frame":"","status":"waiting"}
+{"seq":6,"at":"2026-12-12T11:50:11.531Z","kind":"approved","frame":"","entry":"gate.1","exit":"ship","note":"Approved from the MCP session."}
+{"seq":7,"at":"2026-12-12T11:50:11.642Z","kind":"entered","frame":"","entry":"finish.1","step":"finish","stepKind":"agent","from":"gate.1","exit":"ship"}
+{"seq":8,"at":"2026-12-12T11:50:14.549Z","kind":"handoff","frame":"","entry":"finish.1","exit":"done","to":"done","message":"Shipped","artifacts":[]}
+{"seq":9,"at":"2026-12-12T11:50:17.254Z","kind":"status","frame":"","status":"done"}

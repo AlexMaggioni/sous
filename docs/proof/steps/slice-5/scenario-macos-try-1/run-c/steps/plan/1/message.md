@@ -1,0 +1,1 @@
+Plan saved to plan.1/plan.md. Three steps: (1) add is_valid(pointer) to jsonpointer.py after resolve_pointer, with a regex check and doctests, returning False for non-strings; (2) add an IsValidTests class to tests.py covering valid and invalid pointers, non-string inputs, and a no-raise check; (3) run the full suite. Only jsonpointer.py and tests.py change.

@@ -1,0 +1,44 @@
+gate-2-on-claude, 2026-12-11 18:13:29 EST
+SOUS=node /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa1/packages/engine/dist/dev.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa1-gate-2-on-claude.GNUbKe
+harnesses: first claude, last claude
+--   run 20261211-181329-e8d8: relay
+--   wait 20261211-181329-e8d8 exited 0, status done
+--   kept the files of 20261211-181329-e8d8 in gate-2-on-claude/run
+ok   the run ended: done
+ok   wait exit code: 0
+ok   first runs on: claude
+ok   last runs on: claude
+--   first's model: claude-haiku-5-5, last's model: claude-haiku-5-5
+ok   first's entry has a session
+ok   last's entry has a session
+ok   first's message is the word
+ok   the script step ran once: 1
+ok   the script step's exit code: 0
+ok   the script got first's message on stdin
+--   the script drew SCRIPT-1901022144
+ok   the script drew a word
+ok   last received the script step's output
+ok   last's message holds first's word
+ok   last's message holds the drawn word
+ok   last handed off the drawn word
+ok   the run's result holds the drawn word
+ok   the run's result holds first's word
+ok   first's message says its handoff goes to the next step
+ok   last's message says its handoff ends the run
+--   first/1 handoff calls: {"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"RELAY-806729697\"}","toolName":"mcp__sous__handoff","at":1797030814255}
+ok   first/1 made one handoff call: 1
+ok   first/1 named no exit
+--   last/1 handoff calls: {"turn":1,"role":"assistant","kind":"toolCall","text":"{\"message\":\"stdin: RELAY-806729697\\ndrawn: SCRIPT-1901022144\"}","toolName":"mcp__sous__handoff","at":1797030819258}
+ok   last/1 made one handoff call: 1
+ok   last/1 named no exit
+ok   the exits of the handoff events: first.1>middle last.1>done 
+{"seq":1,"at":"2026-12-11T23:13:29.824Z","kind":"entered","frame":"","entry":"first.1","step":"first","stepKind":"agent"}
+{"seq":2,"at":"2026-12-11T23:13:34.264Z","kind":"handoff","frame":"","entry":"first.1","exit":"middle","to":"middle","message":"RELAY-806729697","artifacts":[]}
+{"seq":3,"at":"2026-12-11T23:13:35.669Z","kind":"entered","frame":"","entry":"middle.1","step":"middle","stepKind":"script","from":"first.1","exit":"middle"}
+{"seq":4,"at":"2026-12-11T23:13:35.678Z","kind":"script","frame":"","entry":"middle.1","phase":"step","command":"printf \"stdin: \"; cat; echo; echo \"drawn: SCRIPT-$RANDOM$RANDOM\"","code":0,"ms":6}
+{"seq":5,"at":"2026-12-11T23:13:35.679Z","kind":"entered","frame":"","entry":"last.1","step":"last","stepKind":"agent","from":"middle.1","exit":"last"}
+{"seq":6,"at":"2026-12-11T23:13:39.264Z","kind":"handoff","frame":"","entry":"last.1","exit":"done","to":"done","message":"stdin: RELAY-806729697\ndrawn: SCRIPT-1901022144","artifacts":[]}
+{"seq":7,"at":"2026-12-11T23:13:42.211Z","kind":"status","frame":"","status":"done"}
+
+gate-2-on-claude passed: 24 checks

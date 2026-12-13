@@ -1,0 +1,4 @@
+{"seq":1,"at":"2026-12-12T11:52:15.669Z","kind":"entered","frame":"","entry":"tests.1","step":"tests","stepKind":"script"}
+{"seq":2,"at":"2026-12-12T11:52:15.682Z","kind":"script","frame":"","entry":"tests.1","phase":"step","command":"echo the tests failed && exit 1","code":1,"ms":10}
+{"seq":3,"at":"2026-12-12T11:52:15.683Z","kind":"blocked","frame":"","entry":"tests.1","reason":"The script step tests exited with code 1 and has no on_fail. sous resume runs it again."}
+{"seq":4,"at":"2026-12-12T11:52:15.683Z","kind":"status","frame":"","status":"blocked","reason":"The script step tests exited with code 1 and has no on_fail. sous resume runs it again."}

@@ -4,18 +4,19 @@ import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useId, useState, type ReactNode, type Ref } from "react";
-import type { Avatar, Project, RunRow, WorkflowRow } from "../api/contract.ts";
-import { agentsQuery, homeQuery, mcpQuery, placeOf, skillsQuery, workflowsQuery } from "../api/queries.ts";
+import type { Avatar, Project, RunRow, WorkflowRow } from "@sous-run/sdk";
+import { catalogQuery, placeOf, projectsQuery, runsQuery } from "../api/queries.ts";
 import { AvatarSvg } from "../ui/avatar.tsx";
 import { Hint } from "../ui/hint.tsx";
-import { ChevronIcon, FlowIcon, HomeIcon, PlugIcon, PlusIcon, RunIcon, SearchIcon, SidebarIcon, SkillIcon } from "../ui/icons.tsx";
+import { ChevronIcon, FlowIcon, HomeIcon, PlugIcon, PlusIcon, SearchIcon, SidebarIcon, SkillIcon, StateIcon } from "../ui/icons.tsx";
 import { ariaShortcut, shortcutLabel } from "../ui/keys.ts";
 import { keepFolded, keepGroupBy, lastPage, modeOf, readFolded, readGroupBy, type GroupBy, type Mode } from "./prefs.ts";
-import { ageOf, foldKey, groupRuns, shortAge } from "./run-groups.ts";
+import { ageOf, foldKey, groupRuns, needsYou, shortAge } from "./run-groups.ts";
 
 // E's sidebar: the brand, the Search row, the Run and Build switch, and the list of the mode. Run mode lists Home,
 // Start a run, and the runs by project or by status, as run-groups.ts groups them. Build mode lists
-// the catalog: the workflows, the agents, the skills and the MCP servers, each with its count.
+// the catalog of GET /catalog, the user's and each project's: the workflows, the agents, the skills
+// and the MCP servers, each with its count.
 // Every group folds from its head: a project, a status group and a Build list. This browser keeps
 // the folds. A Build list has no page of its own.
 
@@ -44,7 +45,7 @@ const Chev = ({ shut }: { shut: boolean }) => (
 
 const on = (state: { pressed: boolean }) => (state.pressed ? "on" : "");
 
-/** E's item: a run's link, on at any page of that run (its members' pages too, with any search). */
+/** E's item: a run's link, on at any page of that run (its transcripts and artifacts too, with any search). */
 function RunItem({ run, now }: { run: RunRow; now: number }) {
   return (
     <Link
@@ -55,7 +56,7 @@ function RunItem({ run, now }: { run: RunRow; now: number }) {
       activeProps={{ className: "on" }}
       activeOptions={{ exact: false, includeSearch: false }}
     >
-      <RunIcon status={run.status} />
+      <StateIcon state={run.status} />
       <span className="t">{run.title}</span>
       {/* The age is the run page's to say, so the link's name is the title alone. */}
       <span className="age" aria-hidden="true">
@@ -83,9 +84,9 @@ function FoldGroup({ shut, onFold, head, headClass, first, children }: { shut: b
 }
 
 function RunMode({ folded, fold }: Folds) {
-  const home = useQuery(homeQuery()).data;
-  const runs = home?.runs ?? [];
-  const needs = runs.filter((run) => run.needsYou).length;
+  const runs = useQuery(runsQuery()).data ?? [];
+  const projects = useQuery(projectsQuery()).data ?? [];
+  const needs = runs.filter(needsYou).length;
   // This browser keeps the grouping. Without storage it lasts for the visit.
   const [by, setBy] = useState(readGroupBy);
   const label = useId();
@@ -96,7 +97,7 @@ function RunMode({ folded, fold }: Folds) {
     keepGroupBy(next);
   };
   const now = Date.now();
-  const groups = groupRuns(runs, home?.projects ?? [], by, folded, now);
+  const groups = groupRuns(runs, projects, by, folded, now);
   return (
     <>
       <Link className="nav-item" to="/" activeProps={{ className: "on" }} activeOptions={{ exact: true }}>
@@ -181,9 +182,8 @@ function BuildGroup({ kind, label, count, folds, first, children }: { kind: Buil
  * "N problems". One with warnings shows "1 warning" or "N warnings". One with neither shows none.
  */
 function checkOf(row: WorkflowRow): { words: string; title: string } | undefined {
-  const problems = row.problems.length;
+  const { problems, warnings } = row;
   if (problems) return { words: `${problems} ${problems === 1 ? "problem" : "problems"}`, title: "sous check failed" };
-  const warnings = row.warnings.length;
   if (warnings === 1) return { words: "1 warning", title: "sous check has a warning" };
   if (warnings) return { words: `${warnings} warnings`, title: `sous check has ${warnings} warnings` };
   return undefined;
@@ -212,10 +212,11 @@ const avatarOf = (name: string, avatar: Avatar) => <AvatarSvg spec={avatar} lett
 const wide = { width: "100%" } as const;
 
 function BuildMode(folds: Folds) {
-  const workflows = useQuery(workflowsQuery()).data;
-  const agents = useQuery(agentsQuery()).data;
-  const skills = useQuery(skillsQuery()).data;
-  const servers = useQuery(mcpQuery()).data;
+  const catalog = useQuery(catalogQuery()).data;
+  const workflows = catalog?.workflows;
+  const agents = catalog?.agents;
+  const skills = catalog?.skills;
+  const servers = catalog?.mcp;
   const search = (thing: Thing) => ({ project: placeOf(thing.project) });
   const key = (thing: Thing) => `${thing.name}\n${placeOf(thing.project)}`;
   return (
@@ -262,7 +263,7 @@ function BuildMode(folds: Folds) {
       </BuildGroup>
       <BuildGroup kind="mcp" label="MCP servers" count={servers?.length} folds={folds}>
         {servers?.map((row) => (
-          <Link key={row.name} className="nav-item" to="/mcp/$name" params={{ name: row.name }} activeProps={{ className: "on" }} activeOptions={exactly}>
+          <Link key={key(row)} className="nav-item" to="/mcp/$name" params={{ name: row.name }} search={search(row)} activeProps={{ className: "on" }} activeOptions={exactly}>
             <PlugIcon />
             {nameOf(row)}
           </Link>
@@ -290,15 +291,15 @@ export function Sidebar({ onHide, hideRef, onSearch }: { onHide?: () => void; hi
   const mode = picked?.at === path ? picked.mode : modeOf(path);
   /** Opens Build's first thing, and says whether Build had one. A list that fails to load counts as empty. */
   const openFirst = async (): Promise<boolean> => {
-    const read = <Row,>(rows: Promise<Row[]>) => rows.catch((): Row[] => []);
-    const [flow] = await read(queries.ensureQueryData(workflowsQuery()));
+    const catalog = await queries.ensureQueryData(catalogQuery()).catch(() => undefined);
+    const [flow] = catalog?.workflows ?? [];
     if (flow) return navigate({ to: "/workflows/$name", params: { name: flow.name }, search: { project: placeOf(flow.project) } }).then(() => true);
-    const [agent] = await read(queries.ensureQueryData(agentsQuery()));
+    const [agent] = catalog?.agents ?? [];
     if (agent) return navigate({ to: "/agents/$name", params: { name: agent.name }, search: { project: placeOf(agent.project) } }).then(() => true);
-    const [skill] = await read(queries.ensureQueryData(skillsQuery()));
+    const [skill] = catalog?.skills ?? [];
     if (skill) return navigate({ to: "/skills/$name", params: { name: skill.name }, search: { project: placeOf(skill.project) } }).then(() => true);
-    const [server] = await read(queries.ensureQueryData(mcpQuery()));
-    if (server) return navigate({ to: "/mcp/$name", params: { name: server.name } }).then(() => true);
+    const [server] = catalog?.mcp ?? [];
+    if (server) return navigate({ to: "/mcp/$name", params: { name: server.name }, search: { project: placeOf(server.project) } }).then(() => true);
     return false;
   };
   const pick = (value: unknown[]) => {

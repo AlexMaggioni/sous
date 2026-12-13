@@ -33,7 +33,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { createHarness } from "../../src/index.js";
-import type { HarnessId, HistoryEntry, Step, StepResult } from "../../src/index.js";
+import type { HarnessId, HistoryEntry, Step, StepResult } from "../../src/types.js";
 
 const ON = process.env.SOUS_LIVE_QUESTION === "1";
 const ASK = "Before you do anything, use your tool for asking the user a question to ask me which color I want. Do nothing else.";

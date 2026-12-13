@@ -1,0 +1,7 @@
+{"seq":1,"from":"person","to":"greeter","text":"Your job: write the file greeting.txt in your current folder, holding exactly one line: a greeting word. You do not know the word. Before you write the file, ask your starter which word to use by calling handoff with to=person and a short question. Then end your turn and wait for the answer. When the answer arrives, write greeting.txt with that word on one line, then hand your result to done... actually hand it back to your starter by calling handoff (no `to` if you have only one route) saying the file is written and what it holds.","brief":true,"at":"2026-12-10T06:32:36.587Z"}
+{"read":1,"at":"2026-12-10T06:32:36.903Z"}
+{"seq":2,"from":"greeter","to":"person","text":"Which greeting word should I put in greeting.txt?","at":"2026-12-10T06:32:41.842Z"}
+{"seq":3,"from":"person","to":"greeter","text":"marmalade","by":{"run":"20261210-013231-8c9d","member":"agent"},"at":"2026-12-10T06:32:44.106Z"}
+{"read":2,"at":"2026-12-10T06:32:44.106Z"}
+{"read":3,"at":"2026-12-10T06:32:44.234Z"}
+{"seq":4,"from":"greeter","to":"done","text":"Wrote greeting.txt with the single line: marmalade.","at":"2026-12-10T06:32:47.143Z"}

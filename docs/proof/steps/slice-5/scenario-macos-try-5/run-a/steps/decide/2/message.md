@@ -1,0 +1,5 @@
+Decision on entry 2: ship true, no blockers. verdict.json is saved at .sous/out/20261212-193621-296a/decide.2/verdict.json.
+
+Basis: the run's rule for entry 2 is to let the work through to wrap-up. The two findings files raised these points, which wrap-up should know about:
+- Correctness: the reviewed branch (HEAD 96cc806) holds only .sous files. jsonpointer.py, jsonpointer-stubs/__init__.pyi and tests.py on this branch have no is_valid. The is_valid commits (be38176 ... ae6abac) are on other branches, and the implement worktree's tests are uncommitted. Nothing in 96cc806's files is buggy. The delivery gap is real and should be checked before the work is called shipped.
+- Tests: every behavior in the plan has a test. Untested cases: '/a/~', '/~01', a str subclass or very long str for "never raises", and test_decide_asked_for_this duplicates the '/a~' case.

@@ -1,0 +1,111 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "9cbb19bf-6418-4812-a5d2-c683dd6cbe70",
+          "context": true,
+          "cost": 0.009613650000000001
+        },
+        "implement": {
+          "id": "de53f820-829b-42a3-9da3-7455e74cc4f6",
+          "context": true,
+          "cost": 0.01068549
+        },
+        "decide": {
+          "id": "62b30eb1-e97b-4a36-afd9-2ac90ef44f11",
+          "context": true,
+          "cost": 0.07993009999999999
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261212-194459-6980/wrap-up.1_summary.1/summary.md. Added is_valid(pointer) to jsonpointer.py with IsValidTests in tests.py (commit 0475879). The suite runs 108 tests, all passing. The sous setup commit fda7048 is outside the ticket. tests.sh prints a stale notice about only running git diff --check, though its last line already runs the tests.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "c5f5ed93-8044-47df-a8fe-cbb1ba17a166",
+          "context": true,
+          "cost": 0.0071427800000000005
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commits 0475879 and fda7048 against plan/plan.md: no blockers. is_valid (jsonpointer.py:128) matches the ticket and plan on every case I probed, including non-str input, trailing ~, \"/~01\", \"/~10\", and strings not starting with \"/\". It never raises for str input. Findings saved to .sous/out/20261212-194459-6980/review.1_correctness_correctness.1/findings.md. No project files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "dd53fd2e-ec12-4b81-8679-42321eb26f44",
+          "context": true,
+          "cost": 0.00781098
+        }
+      },
+      "ended": {
+        "message": "Test review of commit 0475879 (is_valid) is done. No blockers. Every behavior in plan.md has a test in tests.py IsValidTests. The findings are in .sous/out/20261212-194459-6980/review.1_tests_tests.1/findings.md. Three optional gaps, none in the plan: newline inside a pointer is not pinned, the never-raises promise is tested only for built-in non-string types (not a str subclass), and the doctests run through load_tests rather than tests.py. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "fe927097-a7a2-44c6-bb4a-5689efc2f293",
+          "cost": 0.00703243
+        }
+      },
+      "ended": {
+        "message": "Summary written to .sous/out/20261212-194459-6980/wrap-up.1_summary.1/summary.md. Added is_valid(pointer) to jsonpointer.py with IsValidTests in tests.py (commit 0475879). The suite runs 108 tests, all passing. The sous setup commit fda7048 is outside the ticket. tests.sh prints a stale notice about only running git diff --check, though its last line already runs the tests.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-6980-review-1-correctness",
+        "branch": "sous/20261212-194459-6980-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-6980-review-1-tests",
+        "branch": "sous/20261212-194459-6980-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 25,
+      "at": "2026-12-13T00:46:44.827Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}
