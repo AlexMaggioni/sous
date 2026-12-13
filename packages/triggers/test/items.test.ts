@@ -2,68 +2,17 @@
 // trigger that has not ended stops as busy, and its id is not saved as seen. A run has ended when
 // the API gives done, failed or stopped, or no longer knows it. ~/.sous/triggers/items.json keeps
 // each item with the runs it started, survives a restart, and drops an item whose runs all ended
-// and whose latest run started more than 30 days ago. A trigger with concurrency sends its runs in
-// a group of its own (4.5, 9.1). sous trigger test gives busy too, and writes nothing.
+// and whose latest run started more than 30 days ago, at most once a day from the part's tick. A
+// trigger with concurrency sends its runs in a group of its own (4.5, 9.1). sous trigger test
+// gives busy too, and writes nothing.
 
 import assert from "node:assert/strict";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { TriggerLogLine, TriggerTest } from "@sous-run/sdk";
 import { triggersPart } from "../src/index.js";
-import { setup, type Setup } from "./helpers/part.js";
-
-const BEARER = "bearer-items-5c1e";
-const DAY = 24 * 60 * 60_000;
-const AT = new Date("2027-01-04T10:00:30.000Z");
-
-const FILE = `triggers:
-  tracked:
-    webhook: { bearer: HOOK_BEARER }
-    map:
-      id: "{{ raw.id }}"
-      item: "{{ raw.item }}"
-    workflow: implement-ticket
-  capped:
-    webhook: { bearer: HOOK_BEARER }
-    map:
-      id: "{{ raw.id }}"
-    workflow: implement-ticket
-    concurrency: 2
-`;
-
-/** Runs the body on a fresh setup with the tracked and capped triggers on, then closes it. */
-async function within(body: (s: Setup) => Promise<void>): Promise<void> {
-  const s = await setup(triggersPart, FILE, AT);
-  try {
-    await s.secrets(`HOOK_BEARER=${BEARER}\n`);
-    await s.call("POST", ["on"], { body: { project: s.project, all: true } });
-    await body(s);
-  } finally {
-    await s.close();
-  }
-}
-
-/** Sends a delivery to a trigger's hook, with the id and the item given, and gives the hook's answer. */
-async function send(s: Setup, id: string, item?: string, trigger = "tracked"): Promise<{ outcome: string; run?: string }> {
-  const answer = await s.hook([s.hash, trigger], { headers: { authorization: `Bearer ${BEARER}` }, body: JSON.stringify(item === undefined ? { id } : { id, item }) });
-  assert.equal(answer.status, 202);
-  return answer.json as { outcome: string; run?: string };
-}
-
-/** The last line of the delivery log. */
-async function lastLine(s: Setup): Promise<Record<string, unknown>> {
-  return (await s.log()).at(-1)!;
-}
-
-/** items.json as JSON, or undefined when it does not exist. */
-async function items(s: Setup): Promise<Record<string, Record<string, Array<{ run: string; at: string }>>> | undefined> {
-  const text = await readFile(join(s.home, "triggers", "items.json"), "utf8").catch(() => undefined);
-  return text === undefined ? undefined : JSON.parse(text);
-}
-
-/** The key of a trigger of the setup's project. */
-const keyOf = (s: Setup, trigger = "tracked") => `${s.hash}-${trigger}`;
+import { AT, BEARER, DAY, items, keyOf, lastLine, send, within } from "./helpers/items.js";
 
 test("a second delivery for an item whose run has not ended is busy, names the run, and starts nothing", async () => {
   await within(async (s) => {
@@ -118,6 +67,7 @@ test("a run the API no longer knows has ended, and a status the API cannot give 
     s.engine.unreadable.add("run-2");
     assert.deepEqual(await send(s, "d-3", "tracker:A"), { outcome: "busy" });
     assert.match(String((await lastLine(s)).why), /run-2/);
+    assert.match(String((await lastLine(s)).why), /its status does not read/);
     assert.equal(s.engine.starts.length, 2);
   });
 });
@@ -214,19 +164,78 @@ test("sous trigger test gives busy for an item whose run has not ended, and writ
   });
 });
 
-test("an item whose runs all ended and whose latest run started more than 30 days ago is dropped", async () => {
+test("an older run of the item that works again keeps the item busy, though the newer one ended", async () => {
+  await within(async (s) => {
+    assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
+    s.engine.statuses.set("run-1", "done");
+    assert.deepEqual(await send(s, "d-2", "tracker:A"), { outcome: "started", run: "run-2" });
+    s.engine.statuses.set("run-1", "running");
+    s.engine.statuses.set("run-2", "stopped");
+    assert.deepEqual(await send(s, "d-3", "tracker:A"), { outcome: "busy" });
+    assert.match(String((await lastLine(s)).why), /run-1\b/);
+  });
+});
+
+test("a run of one trigger never makes another trigger's delivery on the same item busy", async () => {
+  await within(async (s) => {
+    assert.equal((await send(s, "d-1", "tracker:A", "tracked")).outcome, "started");
+    s.engine.statuses.set("run-1", "running");
+    assert.deepEqual(await send(s, "o-1", "tracker:A", "other"), { outcome: "started", run: "run-2" });
+    s.engine.statuses.set("run-2", "running");
+    assert.equal((await send(s, "d-2", "tracker:A", "tracked")).outcome, "busy", "each trigger's own run still holds the item");
+  });
+});
+
+test("the tick drops an item whose runs all ended and whose latest run started more than 30 days ago", async () => {
   await within(async (s) => {
     const start = s.clock.now;
-    assert.equal((await send(s, "d-1", "tracker:old-ended")).outcome, "started");
-    assert.equal((await send(s, "d-2", "tracker:old-running")).outcome, "started");
+    /** Sends a delivery for the item, which must start a run, and gives the run. */
+    const started = async (id: string, item: string) => {
+      const answer = await send(s, id, item);
+      assert.ok(answer.run, `${id} starts a run`);
+      return answer.run;
+    };
+    const oldEnded = await started("d-1", "tracker:old-ended");
+    const oldRunning = await started("d-2", "tracker:old-running");
+    const olderOpen = await started("d-3", "tracker:older-open");
+    s.engine.statuses.set(olderOpen, "done");
+    const newerEnded = await started("d-4", "tracker:older-open");
+    const bothFirst = await started("d-5", "tracker:both-ended");
+    s.engine.statuses.set(bothFirst, "done");
+    const bothSecond = await started("d-6", "tracker:both-ended");
+    const firstOfRecent = await started("d-7", "tracker:latest-recent");
+    s.engine.statuses.set(firstOfRecent, "done");
     s.clock.now = new Date(start.getTime() + 2 * DAY);
-    assert.equal((await send(s, "d-3", "tracker:recent-ended")).outcome, "started");
-    s.engine.statuses.set("run-1", "done");
-    s.engine.statuses.set("run-2", "running");
-    s.engine.statuses.set("run-3", "failed");
+    const recent = await started("d-8", "tracker:recent-ended");
+    s.clock.now = new Date(start.getTime() + 5 * DAY);
+    const latestOfRecent = await started("d-9", "tracker:latest-recent");
+    for (const run of [oldEnded, newerEnded, bothSecond, latestOfRecent]) s.engine.statuses.set(run!, "done");
+    s.engine.statuses.set(recent!, "failed");
+    s.engine.statuses.set(oldRunning!, "running");
+    s.engine.statuses.set(olderOpen!, "running");
+
     s.clock.now = new Date(start.getTime() + 31 * DAY);
-    const line = (await s.call("POST", ["fire"], { body: { project: s.project, name: "tracked", delivery: { id: "d-4", source: "webhook", kind: "webhook", item: "tracker:new", at: s.clock.now.toISOString(), raw: {} } } })).json as TriggerLogLine;
-    assert.equal(line.outcome, "started");
-    assert.deepEqual(Object.keys((await items(s))?.[keyOf(s)] ?? {}).sort(), ["tracker:new", "tracker:old-running", "tracker:recent-ended"]);
+    await s.part.tick!();
+    await s.part.stop();
+    assert.deepEqual(Object.keys((await items(s))?.[keyOf(s)] ?? {}).sort(), ["tracker:latest-recent", "tracker:old-running", "tracker:older-open", "tracker:recent-ended"]);
+  });
+});
+
+test("the tick looks for old items at most once a day", async () => {
+  await within(async (s) => {
+    const start = s.clock.now;
+    assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
+    s.engine.statuses.set("run-1", "running");
+    let reads = 0;
+    s.engine.beforeStatus = async () => {
+      reads += 1;
+    };
+    for (const after of [31 * DAY, 31 * DAY + 60 * 60_000, 32 * DAY - 60_000, 32 * DAY]) {
+      s.clock.now = new Date(start.getTime() + after);
+      await s.part.tick!();
+    }
+    await s.part.stop();
+    assert.equal(reads, 2, "the ticks at day 31 and day 32 read run-1, and the ones between do not");
+    assert.deepEqual(Object.keys((await items(s))?.[keyOf(s)] ?? {}), ["tracker:A"]);
   });
 });
