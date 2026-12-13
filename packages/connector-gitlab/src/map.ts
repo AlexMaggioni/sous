@@ -64,14 +64,15 @@ export interface Context {
   self?: string;
 }
 
+/** The names GitLab gives the bot user of a project or group access token. */
+const BOT_NAME = /^(project|group)_\d+_bot_/;
+
 /**
  * Whether a username is a bot's: the token's own user, or a bot user GitLab makes for a project or
  * group access token, named `project_<id>_bot_<random>` or `group_<id>_bot_<random>`.
  */
 export function isBot(username: string, self?: string): boolean {
-  void username;
-  void self;
-  throw new Error("Not built yet.");
+  return (self !== undefined && self !== "" && username === self) || BOT_NAME.test(username);
 }
 
 /**
@@ -81,9 +82,42 @@ export function isBot(username: string, self?: string): boolean {
  * 2026-12-11T10:00:00+01:00. Other text comes back as it is.
  */
 export function isoTime(text: string): string {
-  void text;
-  throw new Error("Not built yet.");
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:\.\d+)?) ?(UTC|Z|[+-]\d{2}:?\d{2})$/.exec(text);
+  if (!match) return text;
+  const [, day, clock, zone] = match;
+  if (zone === "UTC" || zone === "Z") return `${day}T${clock}Z`;
+  const offset = zone!.includes(":") ? zone : `${zone!.slice(0, 3)}:${zone!.slice(3)}`;
+  return `${day}T${clock}${offset}`;
 }
+
+/** The fields of a delivery that every kind shares: source, item, actor, title, link, labels. */
+function common(iid: number, user: GitLabUser | undefined, context: Context) {
+  const name = user?.username ?? "";
+  return {
+    source: "gitlab",
+    item: `gitlab:${context.project}#${iid}`,
+    ...(name ? { actor: { name, bot: isBot(name, context.self) } } : {}),
+  };
+}
+
+/** The issue's title, link and labels, as a delivery gives them, in that order. */
+function described(issue: GitLabIssue | undefined, title: string | null | undefined) {
+  const name = issue?.title ?? title ?? undefined;
+  return {
+    ...(name ? { title: name } : {}),
+    ...(issue?.web_url ? { link: issue.web_url } : {}),
+  };
+}
+
+const ISSUE_KINDS: Record<string, "opened" | "closed" | "reopened"> = {
+  opened: "opened",
+  created: "opened",
+  closed: "closed",
+  reopened: "reopened",
+};
+
+/** The state a kind leaves the issue in, in GitLab's words. */
+const STATE_OF = { opened: "opened", closed: "closed", reopened: "opened" } as const;
 
 /**
  * The delivery of one event of the events API, or null for an event it does not map. An issue
@@ -94,10 +128,38 @@ export function isoTime(text: string): string {
  * reopened comes from the kind. raw is the event.
  */
 export function eventDelivery(event: GitLabEvent, context: Context, issue?: GitLabIssue): Delivery | null {
-  void event;
-  void context;
-  void issue;
-  throw new Error("Not built yet.");
+  const note = event.note;
+  if (event.target_type === "Note" || note) {
+    if (!note || note.system || note.noteable_type !== "Issue" || typeof note.noteable_iid !== "number") return null;
+    const { link, ...rest } = described(issue, undefined);
+    return {
+      id: `note-${note.id}`,
+      kind: "commented",
+      ...common(note.noteable_iid, note.author ?? event.author, context),
+      ...rest,
+      body: note.body,
+      ...(link ? { link: `${link}#note_${note.id}` } : {}),
+      at: isoTime(note.created_at ?? event.created_at),
+      ...(issue ? { labels: issue.labels } : {}),
+      fields: { ...(issue ? { state: issue.state } : {}), comment: note.body },
+      raw: event,
+    };
+  }
+  const kind = ISSUE_KINDS[event.action_name];
+  if (event.target_type !== "Issue" || !kind || typeof event.target_iid !== "number") return null;
+  const { title, link } = described(issue, event.target_title);
+  return {
+    id: `event-${event.id}`,
+    kind,
+    ...common(event.target_iid, event.author, context),
+    ...(title ? { title } : {}),
+    ...(kind === "opened" && issue?.description ? { body: issue.description } : {}),
+    ...(link ? { link } : {}),
+    at: isoTime(event.created_at),
+    ...(issue ? { labels: issue.labels } : {}),
+    fields: { state: STATE_OF[kind] },
+    raw: event,
+  };
 }
 
 /**
@@ -106,10 +168,146 @@ export function eventDelivery(event: GitLabEvent, context: Context, issue?: GitL
  * state. A label event of another action or resource gives null. raw is the label event.
  */
 export function labelDelivery(event: GitLabLabelEvent, issue: GitLabIssue, context: Context): Delivery | null {
-  void event;
-  void issue;
-  void context;
-  throw new Error("Not built yet.");
+  const kind = event.action === "add" ? "labeled" : event.action === "remove" ? "unlabeled" : null;
+  if (!kind || event.resource_type !== "Issue") return null;
+  return {
+    id: `label-${event.id}`,
+    kind,
+    ...common(issue.iid, event.user, context),
+    ...described(issue, undefined),
+    at: isoTime(event.created_at),
+    labels: issue.labels,
+    fields: { state: issue.state, label: event.label?.name ?? null },
+    raw: event,
+  };
+}
+
+/** An object's value at a key, when the object is one. */
+function at(value: unknown, key: string): unknown {
+  return value !== null && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
+}
+const text = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The keys of an Issue Hook's changes that are GitLab's bookkeeping, or have their own kinds. */
+const NOT_UPDATES = new Set(["updated_at", "updated_by_id", "last_edited_at", "last_edited_by_id", "labels", "assignees"]);
+
+/** The webhook's issue fields, from object_attributes and the hook's user. */
+interface HookIssue {
+  id: number;
+  iid: number;
+  title?: string;
+  description?: string;
+  state?: string;
+  url?: string;
+  labels: string[];
+}
+
+/** The common part of a hook's delivery: the item, actor, title, link, labels. */
+function hookCommon(payload: unknown, issue: HookIssue, context: Context) {
+  const project = context.project || text(at(at(payload, "project"), "path_with_namespace")) || String(at(payload, "project_id") ?? "");
+  const user = at(payload, "user");
+  const name = text(at(user, "username")) ?? "";
+  return {
+    source: "gitlab",
+    item: `gitlab:${project}#${issue.iid}`,
+    ...(name ? { actor: { name, bot: isBot(name, context.self) } } : {}),
+    ...(issue.title ? { title: issue.title } : {}),
+  };
+}
+
+/** The label titles of a webhook's list of labels. */
+const titles = (labels: unknown): string[] => list(labels).flatMap((label) => text(at(label, "title")) ?? []);
+
+/** The deliveries of an Issue Hook. */
+function issueHook(payload: unknown, context: Context): Delivery[] {
+  const attributes = at(payload, "object_attributes");
+  const id = at(attributes, "id");
+  const iid = at(attributes, "iid");
+  if (typeof id !== "number" || typeof iid !== "number") return [];
+  const issue: HookIssue = {
+    id,
+    iid,
+    title: text(at(attributes, "title")),
+    description: text(at(attributes, "description")) || undefined,
+    state: text(at(attributes, "state")),
+    url: text(at(attributes, "url")),
+    labels: titles(at(attributes, "labels") ?? at(payload, "labels")),
+  };
+  const when = isoTime(text(at(attributes, "updated_at")) ?? text(at(attributes, "created_at")) ?? "");
+  const make = (kind: string, suffix: string, fields: Record<string, string | null>, body?: string): Delivery => ({
+    id: `issue-${id}-${when}-${kind}${suffix}`,
+    kind,
+    ...hookCommon(payload, issue, context),
+    ...(body ? { body } : {}),
+    ...(issue.url ? { link: issue.url } : {}),
+    at: when,
+    labels: issue.labels,
+    fields: { ...(issue.state ? { state: issue.state } : {}), ...fields },
+    raw: payload,
+  });
+  const action = text(at(attributes, "action"));
+  if (action === "open") return [make("opened", "", {}, issue.description)];
+  if (action === "close") return [make("closed", "", {})];
+  if (action === "reopen") return [make("reopened", "", {})];
+  if (action !== "update") return [];
+  const changes = at(payload, "changes");
+  const deliveries: Delivery[] = [];
+  const labels = at(changes, "labels");
+  if (labels) {
+    const before = list(at(labels, "previous"));
+    const after = list(at(labels, "current"));
+    const ids = (from: unknown[]) => new Set(from.map((label) => at(label, "id")));
+    const had = ids(before);
+    const has = ids(after);
+    for (const label of after) if (!had.has(at(label, "id"))) deliveries.push(make("labeled", `-${String(at(label, "id"))}`, { label: text(at(label, "title")) ?? null }));
+    for (const label of before) if (!has.has(at(label, "id"))) deliveries.push(make("unlabeled", `-${String(at(label, "id"))}`, { label: text(at(label, "title")) ?? null }));
+  }
+  const assignees = at(changes, "assignees");
+  if (assignees) {
+    const had = new Set(list(at(assignees, "previous")).map((user) => at(user, "username")));
+    for (const user of list(at(assignees, "current"))) {
+      const name = text(at(user, "username"));
+      if (name && !had.has(name)) deliveries.push(make("assigned", `-${name}`, { assignee: name }));
+    }
+  }
+  const keys = changes !== null && typeof changes === "object" ? Object.keys(changes) : [];
+  if (keys.some((key) => !NOT_UPDATES.has(key))) deliveries.push(make("updated", "", {}));
+  return deliveries;
+}
+
+/** The deliveries of a Note Hook: commented, for a new comment on an issue that is no system note. */
+function noteHook(payload: unknown, context: Context): Delivery[] {
+  const attributes = at(payload, "object_attributes");
+  const id = at(attributes, "id");
+  const body = text(at(attributes, "note"));
+  const action = text(at(attributes, "action"));
+  const hooked = at(payload, "issue");
+  const iid = at(hooked, "iid");
+  if (typeof id !== "number" || body === undefined || typeof iid !== "number") return [];
+  if (at(attributes, "noteable_type") !== "Issue" || at(attributes, "system") === true) return [];
+  if (action !== undefined && action !== "create") return [];
+  const issue: HookIssue = {
+    id: Number(at(hooked, "id")),
+    iid,
+    title: text(at(hooked, "title")),
+    state: text(at(hooked, "state")),
+    labels: titles(at(hooked, "labels")),
+  };
+  const url = text(at(attributes, "url"));
+  return [
+    {
+      id: `note-${id}`,
+      kind: "commented",
+      ...hookCommon(payload, issue, context),
+      body,
+      ...(url ? { link: url } : {}),
+      at: isoTime(text(at(attributes, "created_at")) ?? ""),
+      labels: issue.labels,
+      fields: { ...(issue.state ? { state: issue.state } : {}), comment: body },
+      raw: payload,
+    },
+  ];
 }
 
 /**
@@ -122,7 +320,8 @@ export function labelDelivery(event: GitLabLabelEvent, issue: GitLabIssue, conte
  * issue, not a system note, gives commented with the id `note-<id>`. Every other body gives none.
  */
 export function hookDeliveries(payload: unknown, context: Context): Delivery[] {
-  void payload;
-  void context;
-  throw new Error("Not built yet.");
+  const kind = at(payload, "object_kind");
+  if (kind === "issue") return issueHook(payload, context);
+  if (kind === "note") return noteHook(payload, context);
+  return [];
 }

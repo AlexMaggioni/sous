@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { connector } from "../src/index.js";
 import { recording } from "./helpers/replay.js";
 
 const folder = fileURLToPath(new URL("..", import.meta.url));
@@ -24,9 +25,10 @@ function run(verb: string, request: unknown, env: Record<string, string> = {}) {
 }
 
 test("describe names the connector, its verbs and the secrets of each verb", () => {
+  assert.equal(connector.name, "gitlab");
   assert.deepEqual(run("describe", {}), {
     code: 0,
-    answer: { name: "gitlab", version: "0.2.0", verbs: ["poll", "receive", "report"], secrets: ["GITLAB_TOKEN", "GITLAB_WEBHOOK_SECRET"] },
+    answer: { name: connector.name, version: connector.version, verbs: ["poll", "receive", "report"], secrets: ["GITLAB_TOKEN", "GITLAB_WEBHOOK_SECRET"] },
   });
 });
 

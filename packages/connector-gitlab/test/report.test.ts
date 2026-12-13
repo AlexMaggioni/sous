@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReportRequest } from "@sous-run/connector";
+import { connector } from "../src/index.js";
 import { report } from "./helpers/call.js";
 import { recording } from "./helpers/replay.js";
 
@@ -34,10 +35,12 @@ test("report with no link posts the text alone", async () => {
 });
 
 test("report refuses an item that is not GitLab's, and a run with no item, each with a sentence", async () => {
-  await assert.rejects(report([], { ...request, item: "github:acme/app#3" }), /not a GitLab item/);
-  await assert.rejects(report([], { ...request, item: "gitlab:acme/app" }), /not a GitLab item/);
-  const { item: _item, ...none } = request;
-  await assert.rejects(report([], none), /no item/);
+  const send = async (item: string | undefined) =>
+    connector.report!({ ...request, item, settings: { api: "http://127.0.0.1:1" }, secrets: { GITLAB_TOKEN: "test-token" } });
+  await assert.rejects(send("github:acme/app#3"), /not a GitLab item/);
+  await assert.rejects(send("gitlab:acme/app"), /not a GitLab item/);
+  await assert.rejects(send("gitlab:#3"), /not a GitLab item/);
+  await assert.rejects(send(undefined), /no item/);
 });
 
 test("report turns GitLab's error answer into a sentence that names the status", async () => {
