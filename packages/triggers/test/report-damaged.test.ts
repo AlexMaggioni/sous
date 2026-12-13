@@ -2,7 +2,7 @@
 // tick, its fires and the reports of the runs started after.
 
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { triggersPart } from "../src/index.js";
@@ -13,8 +13,10 @@ test("a damaged reports.json gives one error line, and the part still starts and
   const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     mkdirSync(join(s.home, "triggers"), { recursive: true });
-    writeFileSync(join(s.home, "triggers", "reports.json"), '{ "runs": [ { "run": "run-');
+    const damaged = '{ "runs": [ { "run": "run-';
+    writeFileSync(join(s.home, "triggers", "reports.json"), damaged);
     await tickAt(s, 0);
+    assert.equal(readFileSync(join(s.home, "triggers", "reports.json.damaged"), "utf8"), damaged);
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "done", status(1, "done"));
     await tickAt(s, 3000);
