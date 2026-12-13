@@ -4,25 +4,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDispatcher, type DispatcherOptions, type Entry, type Group, type Queue } from "../src/index.js";
-
-/** A queue in memory. It adds what it is given, twice if asked, so the dispatcher's own check shows. */
-function memoryQueue(start: Entry[] = []): Queue {
-  const entries = [...start];
-  return {
-    add(entry, front) {
-      if (front) entries.unshift(entry);
-      else entries.push(entry);
-    },
-    list: () => [...entries],
-    remove(id) {
-      const index = entries.findIndex((entry) => entry.id === id);
-      if (index < 0) return false;
-      entries.splice(index, 1);
-      return true;
-    },
-  };
-}
+import { createDispatcher, type DispatcherOptions, type Entry, type Group } from "../src/index.js";
+import { memoryQueue } from "./helpers/memory-queue.js";
 
 /** The group `name` with the cap `cap`. */
 const group = (name: string, cap: number): Group => ({ name, cap });
@@ -218,7 +201,10 @@ test("a group's cap is the one the latest entry or claim naming it gave", async 
   assert.deepEqual(begun, ["a1"], "a2 raised the cap to 2, which a1 then fills");
   assert.equal(dispatcher.claim([group("trigger:a", 3)]), undefined, "a2 is still queued in trigger:a");
   dispatcher.remove("a2");
-  assert.ok(dispatcher.claim([group("trigger:a", 3)]), "the claim raised the cap to 3");
+  const raised = dispatcher.claim([group("trigger:a", 3)]);
+  assert.ok(raised, "the claim raised the cap to 3");
+  // One works and a1 holds one, which is under 3 but not under 1.
+  raised.release();
   assert.equal(dispatcher.claim([group("trigger:a", 1)]), undefined, "the claim lowered the cap to 1");
 });
 

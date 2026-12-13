@@ -32,7 +32,7 @@ export interface DispatcherOptions {
   working(group: string): number;
   /** Begins the run. A rejection is the run's failure, which dispatch.ts records. */
   begin(id: string): Promise<void>;
-  /** Hears a begin that rejected or threw, after its slots are free. It must not throw. */
+  /** Hears a begin that rejected or threw, after its slots are free. An error it throws is dropped. */
   onFailure?(id: string, error: unknown): void;
 }
 
@@ -134,7 +134,11 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     };
     const fail = (error: unknown) => {
       done();
-      onFailure?.(id, error);
+      try {
+        onFailure?.(id, error);
+      } catch {
+        // The callback's own error must not stop the look below or escape unhandled.
+      }
       // A queue that fails rejects this look. The timer's next look meets the same error.
       dispatcher.look().catch(() => {});
     };
@@ -151,10 +155,10 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   /** The queued entries a walk sees. An entry still being begun stays queued and is passed over. */
   const waiting = () => queue.list().filter((queued) => !beginning.has(queued.id));
 
-  /** Begins each queued entry a walk finds ready. */
+  /** Begins each queued entry a walk finds ready. An id the queue holds twice begins once. */
   function begins(): void {
     for (const entry of walk(waiting())) {
-      if (!queue.remove(entry.id)) continue;
+      if (beginning.has(entry.id) || !queue.remove(entry.id)) continue;
       start(entry.id, entry.groups);
     }
   }
