@@ -121,13 +121,15 @@ A poll makes 50 requests at most: 20 pages of events, the issue list, 2 lists of
 label reads and list pages. GitLab.com's Free plan allows 100 API requests a minute, so keep `poll`
 at `1m` or longer there. A poll that has more to read goes on from there the next time.
 
-When a whole page of the list has one update time, as a bulk edit gives, the next page of that
-time goes by place. A comment on an issue of that time between two pages moves the next page one
-issue on, past an issue. So a poll that read any issue of such a time ends there, and the next poll
-lists that time again from its first page and skips the issues read. A poll that reads none of them
-goes past that time. A poll can list about 4,700 issues of one update time. With more, a poll fails
-with a message that names the project, the time and the issues read, sous logs it and tells you,
-and the label events stop there until some of those issues change.
+When a whole page of the list has one update time, as a bulk edit gives, the next page of that time
+goes by place. A comment on an issue of that time between two pages moves the next page one issue
+on, past an issue. So a poll that read any issue of such a time ends there, and the next poll lists
+that time again from its first page and skips the issues read. A poll that reads none of them goes
+past that time. A poll can list about 4,700 issues of one update time. Near that size the polls get
+slow before they fail: each poll reads one issue fewer for each page it lists again, so 4,700 issues
+take about 445 polls, about 7 hours at `1m`, and no other label event comes in that time. With more,
+a poll fails with a message that names the project, the time and the issues read, sous logs it and
+tells you, and the label events stop there until some of those issues change.
 
 The cursor is a JSON text: the mark of each event list, where the next issue list starts,
 the issues read since that time, the time after which a label event is new, and the label events
@@ -142,8 +144,9 @@ they read a burst and shrinks after: it reached 34,000 characters during a burst
 
 With quiet event lists, a poll reads the label events of about 45 issues, so a burst of N changed
 issues takes about N / 45 polls. Issues of one update time take longer past the first page, since
-each poll lists that time again from its first page: 1,000 took 24 polls, and 2,200 took 63. Without a `Date` header, as in a recording, each issue of a burst
-shorter than 5 seconds is read twice, so the burst takes twice as many polls. The deliveries of a
+each poll lists that time again from its first page: 1,000 took 24 polls, and 2,200 took 63.
+Without a `Date` header, as in a recording, each issue of a burst shorter than 5 seconds is read
+twice, so the burst takes twice as many polls. The deliveries of a
 poll come oldest first.
 
 When the baseline finds no event the token may see, that list's mark is the newest issue update,
