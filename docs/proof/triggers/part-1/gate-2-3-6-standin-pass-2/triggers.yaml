@@ -1,8 +1,8 @@
 triggers:
   quick:
-    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in
+    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:56324
+      api: http://127.0.0.1:59108
     secrets: [STAND_IN_TOKEN]
     poll: 10s
     when:
@@ -14,9 +14,9 @@ triggers:
       to: source
       link: pr_url
   gated:
-    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in
+    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:56324
+      api: http://127.0.0.1:59108
     secrets: [STAND_IN_TOKEN]
     poll: 10s
     when:

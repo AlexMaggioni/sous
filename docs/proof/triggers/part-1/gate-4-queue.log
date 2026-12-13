@@ -1,7 +1,7 @@
-gate-4-queue, 2026-12-13 17:08:11 EST
-code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5 (768521d0)
+gate-4-queue, 2026-12-13 17:35:12 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun (edcc285a)
 
-==== world part-1: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1, port 51492
+==== world part-1: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1, port 57172
 --   triggers.yaml:
        triggers:
          hold-hook:
@@ -9,104 +9,104 @@ code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5 (768521d0)
              bearer: QA_BEARER
            workflow: hold
 PASS [setup] the remote's default branch: trunk
-PASS [setup] the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/remote.git
+PASS [setup] the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/remote.git
 --   files that name concurrency: none
 --   the project has no .sous/config.json
-PASS [setup] server.json names the server this script started: 51209
---   sous serve, pid 51209, at http://127.0.0.1:51492
+PASS [setup] server.json names the server this script started: 51030
+--   sous serve, pid 51030, at http://127.0.0.1:57172
        hold-hook is on.
 PASS [setup] sous trigger on --all exits 0: 0
 PASS [setup] sous trigger list --json exits 0: 0
---   the hook's address: http://127.0.0.1:51492/hooks/1beaa3a7/hold-hook
+--   the hook's address: http://127.0.0.1:57172/hooks/f28962d7/hold-hook
 
 == 1. five deliveries at the same moment
-     POST d1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-170813-f361"}
+     POST d1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-173513-ea13"}
 PASS [4] 1. delivery d1: HTTP status: 202
-PASS [4] 1. delivery d1: the answer names a run, 20261213-170813-f361
-     POST d2 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-170813-ee86"}
+PASS [4] 1. delivery d1: the answer names a run, 20261213-173513-ea13
+     POST d2 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-173513-d1b3"}
 PASS [4] 1. delivery d2: HTTP status: 202
-PASS [4] 1. delivery d2: the answer names a run, 20261213-170813-ee86
-     POST d3 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-170813-5a45"}
+PASS [4] 1. delivery d2: the answer names a run, 20261213-173513-d1b3
+     POST d3 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-173513-d11a"}
 PASS [4] 1. delivery d3: HTTP status: 202
-PASS [4] 1. delivery d3: the answer names a run, 20261213-170813-5a45
-     POST d4 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-170813-d4a2"}
+PASS [4] 1. delivery d3: the answer names a run, 20261213-173513-d11a
+     POST d4 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-173513-0672"}
 PASS [4] 1. delivery d4: HTTP status: 202
-PASS [4] 1. delivery d4: the answer names a run, 20261213-170813-d4a2
-     POST d5 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-170813-e0f2"}
+PASS [4] 1. delivery d4: the answer names a run, 20261213-173513-0672
+     POST d5 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-173513-bed6"}
 PASS [4] 1. delivery d5: HTTP status: 202
-PASS [4] 1. delivery d5: the answer names a run, 20261213-170813-e0f2
+PASS [4] 1. delivery d5: the answer names a run, 20261213-173513-bed6
 PASS [4] 1. answers with outcome started: 3
 PASS [4] 1. answers with outcome queued: 2
 PASS [4] 1. distinct runs: 5/5
---   the runs' own events: began at once  d1 d3 d4; queued, in the order made: d5 d2 
+--   the runs' own events: began at once  d1 d2 d5; queued, in the order made: d3 d4 
 PASS [4] 1. runs the dispatcher queued (a first status event queued): 2
 PASS [4] 1. runs that began at once: 3
 PASS [4] 1. delivery d1: the answer's outcome is what happened to its run: started
-PASS [4] 1. delivery d2: the answer's outcome is what happened to its run: queued
-PASS [4] 1. delivery d3: the answer's outcome is what happened to its run: started
-PASS [4] 1. delivery d4: the answer's outcome is what happened to its run: started
-PASS [4] 1. delivery d5: the answer's outcome is what happened to its run: queued
---   the queued runs: d5 is 20261213-170813-e0f2, d2 is 20261213-170813-ee86
---   queue.json: [{"id":"20261213-170813-e0f2","groups":[{"name":"project:/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","cap":3}],"at":"2026-12-13T22:08:13.522Z"},{"id":"20261213-170813-ee86","groups":[{"name":"project:/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","cap":3}],"at":"2026-12-13T22:08:13.540Z"}]
-PASS [9.4] 1. queue.json holds the two queued runs, in the order they were made: 20261213-170813-e0f2 20261213-170813-ee86
+PASS [4] 1. delivery d2: the answer's outcome is what happened to its run: started
+PASS [4] 1. delivery d3: the answer's outcome is what happened to its run: queued
+PASS [4] 1. delivery d4: the answer's outcome is what happened to its run: queued
+PASS [4] 1. delivery d5: the answer's outcome is what happened to its run: started
+--   the queued runs: d3 is 20261213-173513-d11a, d4 is 20261213-173513-0672
+--   queue.json: [{"id":"20261213-173513-d11a","groups":[{"name":"project:/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","cap":3}],"at":"2026-12-13T22:35:13.963Z"},{"id":"20261213-173513-0672","groups":[{"name":"project:/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","cap":3}],"at":"2026-12-13T22:35:13.981Z"}]
+PASS [9.4] 1. queue.json holds the two queued runs, in the order they were made: 20261213-173513-d11a 20261213-173513-0672
 
 == 2. while the three are held
 PASS [4] 2. the step of started delivery d1 began
-PASS [4] 2. the step of started delivery d3 began
-PASS [4] 2. the step of started delivery d4 began
+PASS [4] 2. the step of started delivery d2 began
+PASS [4] 2. the step of started delivery d5 began
 PASS [4] 2. sous status --json exits 0: 0
-     {"id":"20261213-170813-5a45","status":"running","title":"hold-hook"}
-     {"id":"20261213-170813-d4a2","status":"running","title":"hold-hook"}
-     {"id":"20261213-170813-f361","status":"running","title":"hold-hook"}
-     {"id":"20261213-170813-ee86","status":"queued","title":"hold-hook"}
-     {"id":"20261213-170813-e0f2","status":"queued","title":"hold-hook"}
+     {"id":"20261213-173513-ea13","status":"running","title":"hold-hook"}
+     {"id":"20261213-173513-bed6","status":"running","title":"hold-hook"}
+     {"id":"20261213-173513-d1b3","status":"running","title":"hold-hook"}
+     {"id":"20261213-173513-0672","status":"queued","title":"hold-hook"}
+     {"id":"20261213-173513-d11a","status":"queued","title":"hold-hook"}
 PASS [4] 2. the five runs by status (sous status --json): queued 2 running 3
 PASS [4] 2. the five runs in all: 5
-PASS [4] 2. the step of queued delivery d5 has not begun: not-begun
-PASS [4] 2. the step of queued delivery d2 has not begun: not-begun
+PASS [4] 2. the step of queued delivery d3 has not begun: not-begun
+PASS [4] 2. the step of queued delivery d4 has not begun: not-begun
 --   git worktree list of the project:
-       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project
-       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-5a45
-       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-d4a2
-       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-f361
---   8.6: run 20261213-170813-e0f2 of d5: {"status":"queued","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","place":"worktree","branch":null,"startCommit":null,"start":{"place":"worktree","from":{"remote":"origin"}},"group":null}
-PASS [8.6] 2. queued run 20261213-170813-e0f2: its folder is the project's: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project
-PASS [8.6] 2. queued run 20261213-170813-e0f2: no branch and no startCommit yet: none none
-PASS [8.6] 2. queued run 20261213-170813-e0f2: no worktree of the project names it: 0
---   8.6: run 20261213-170813-ee86 of d2: {"status":"queued","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","place":"worktree","branch":null,"startCommit":null,"start":{"place":"worktree","from":{"remote":"origin"}},"group":null}
-PASS [8.6] 2. queued run 20261213-170813-ee86: its folder is the project's: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project
-PASS [8.6] 2. queued run 20261213-170813-ee86: no branch and no startCommit yet: none none
-PASS [8.6] 2. queued run 20261213-170813-ee86: no worktree of the project names it: 0
-PASS [8.6] 2. running run 20261213-170813-f361 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-f361
-PASS [8.6] 2. running run 20261213-170813-5a45 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-5a45
-PASS [8.6] 2. running run 20261213-170813-d4a2 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-d4a2
+       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project
+       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-bed6
+       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-d1b3
+       /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-ea13
+--   8.6: run 20261213-173513-d11a of d3: {"status":"queued","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","place":"worktree","branch":null,"startCommit":null,"start":{"place":"worktree","from":{"remote":"origin"}},"group":null}
+PASS [8.6] 2. queued run 20261213-173513-d11a: its folder is the project's: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project
+PASS [8.6] 2. queued run 20261213-173513-d11a: no branch and no startCommit yet: none none
+PASS [8.6] 2. queued run 20261213-173513-d11a: no worktree of the project names it: 0
+--   8.6: run 20261213-173513-0672 of d4: {"status":"queued","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","place":"worktree","branch":null,"startCommit":null,"start":{"place":"worktree","from":{"remote":"origin"}},"group":null}
+PASS [8.6] 2. queued run 20261213-173513-0672: its folder is the project's: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project
+PASS [8.6] 2. queued run 20261213-173513-0672: no branch and no startCommit yet: none none
+PASS [8.6] 2. queued run 20261213-173513-0672: no worktree of the project names it: 0
+PASS [8.6] 2. running run 20261213-173513-ea13 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-ea13
+PASS [8.6] 2. running run 20261213-173513-d1b3 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-d1b3
+PASS [8.6] 2. running run 20261213-173513-bed6 works in a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-bed6
 
 == 2. sous run while the project is full
---   sous run hold exited 0, printed '20261213-170817-ed4f', and on stderr: Run 20261213-170817-ed4f waits for a slot, with 2 runs ahead of it.
+--   sous run hold exited 0, printed '20261213-173517-2300', and on stderr: Run 20261213-173517-2300 waits for a slot, with 2 runs ahead of it.
 PASS [8.6] 2. sous run hold exits 0: 0
-PASS [8.6] 2. sous run prints how many runs are ahead: Run 20261213-170817-ed4f waits for a slot, with 2 runs ahead of it.
+PASS [8.6] 2. sous run prints how many runs are ahead: Run 20261213-173517-2300 waits for a slot, with 2 runs ahead of it.
 PASS [8.6] 2. the extra run is queued: queued
---   sous stop 20261213-170817-ed4f exited 0: Run 20261213-170817-ed4f is stopped.
+--   sous stop 20261213-173517-2300 exited 0: Run 20261213-173517-2300 is stopped.
 PASS [8.6] 2. sous stop takes the extra run out of the queue: exit code: 0
 PASS [8.6] 2. the extra run is stopped: stopped
 PASS [4] 2. after the stop, the five runs by status: queued 2 running 3
 
 == 3. release one running run
 --   released delivery d1
-PASS [4] 3. within 10 s, 20261213-170813-e0f2, the run queued first (d5), is running
-PASS [4] 3. the released run 20261213-170813-f361 is done: done
+PASS [4] 3. within 10 s, 20261213-173513-d11a, the run queued first (d3), is running
+PASS [4] 3. the released run 20261213-173513-ea13 is done: done
 PASS [9.4] 3. the run queued second is still queued: queued
 PASS [4] 3. three working and one queued: done 1 queued 1 running 3
-PASS [4] 3. the step of d5 began
---   8.6: run 20261213-170813-e0f2 once begun: {"status":"running","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-e0f2","place":"worktree","branch":"sous/20261213-170813-e0f2","startCommit":"245627a59d3a31c353467d106fe8a3fbd9160cf2"}
-PASS [8.6] 3. the begun run has a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/sous-home/worktrees/20261213-170813-e0f2
+PASS [4] 3. the step of d3 began
+--   8.6: run 20261213-173513-d11a once begun: {"status":"running","folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-d11a","place":"worktree","branch":"sous/20261213-173513-d11a","startCommit":"05f534349e4f714c860baedb4e477c62bcf09c6e"}
+PASS [8.6] 3. the begun run has a worktree of its own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/sous-home/worktrees/20261213-173513-d11a
 
 == 4. release a second running run
---   released delivery d3
-PASS [4] 4. within 10 s, 20261213-170813-ee86, the last queued run (d2), is running
+--   released delivery d2
+PASS [4] 4. within 10 s, 20261213-173513-0672, the last queued run (d4), is running
 PASS [4] 4. no run is queued now: done 2 running 3
 PASS [4] 4. the queue file holds no entry: 0
-PASS [4] 4. the step of d2 began
+PASS [4] 4. the step of d4 began
 
 == 5. release every run
 --   released delivery d1
@@ -114,69 +114,69 @@ PASS [4] 4. the step of d2 began
 --   released delivery d3
 --   released delivery d4
 --   released delivery d5
-PASS [4] 5. sous wait 20261213-170813-f361 exits 0 (done): 0
-PASS [4] 5. sous wait 20261213-170813-ee86 exits 0 (done): 0
-PASS [4] 5. sous wait 20261213-170813-5a45 exits 0 (done): 0
-PASS [4] 5. sous wait 20261213-170813-d4a2 exits 0 (done): 0
-PASS [4] 5. sous wait 20261213-170813-e0f2 exits 0 (done): 0
+PASS [4] 5. sous wait 20261213-173513-ea13 exits 0 (done): 0
+PASS [4] 5. sous wait 20261213-173513-d1b3 exits 0 (done): 0
+PASS [4] 5. sous wait 20261213-173513-d11a exits 0 (done): 0
+PASS [4] 5. sous wait 20261213-173513-0672 exits 0 (done): 0
+PASS [4] 5. sous wait 20261213-173513-bed6 exits 0 (done): 0
 PASS [4] 5. the five runs by status: done 5
---   5. the status events of 20261213-170813-f361 (d1): done
-PASS [4] 5. 20261213-170813-f361 began at once: its events have no queued: 'done'
---   5. the status events of 20261213-170813-ee86 (d2): queued running done
-PASS [4] 5. 20261213-170813-ee86 waited: its events show queued, then running: 'queued running done'
---   5. the status events of 20261213-170813-5a45 (d3): done
-PASS [4] 5. 20261213-170813-5a45 began at once: its events have no queued: 'done'
---   5. the status events of 20261213-170813-d4a2 (d4): done
-PASS [4] 5. 20261213-170813-d4a2 began at once: its events have no queued: 'done'
---   5. the status events of 20261213-170813-e0f2 (d5): queued running done
-PASS [4] 5. 20261213-170813-e0f2 waited: its events show queued, then running: 'queued running done'
+--   5. the status events of 20261213-173513-ea13 (d1): done
+PASS [4] 5. 20261213-173513-ea13 began at once: its events have no queued: 'done'
+--   5. the status events of 20261213-173513-d1b3 (d2): done
+PASS [4] 5. 20261213-173513-d1b3 began at once: its events have no queued: 'done'
+--   5. the status events of 20261213-173513-d11a (d3): queued running done
+PASS [4] 5. 20261213-173513-d11a waited: its events show queued, then running: 'queued running done'
+--   5. the status events of 20261213-173513-0672 (d4): queued running done
+PASS [4] 5. 20261213-173513-0672 waited: its events show queued, then running: 'queued running done'
+--   5. the status events of 20261213-173513-bed6 (d5): done
+PASS [4] 5. 20261213-173513-bed6 began at once: its events have no queued: 'done'
 
 == sous trigger log --json
 PASS [7] sous trigger log --json exits 0: 0
-     {"at":"2026-12-13T22:08:13.227Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d1","run":"20261213-170813-f361","status":"done"}
-     {"at":"2026-12-13T22:08:13.372Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d4","run":"20261213-170813-d4a2","status":"done"}
-     {"at":"2026-12-13T22:08:13.506Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d3","run":"20261213-170813-5a45","status":"done"}
-     {"at":"2026-12-13T22:08:13.526Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","trigger":"hold-hook","outcome":"queued","delivery":"d5","run":"20261213-170813-e0f2","status":"done"}
-     {"at":"2026-12-13T22:08:13.544Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-1/project","trigger":"hold-hook","outcome":"queued","delivery":"d2","run":"20261213-170813-ee86","status":"done"}
+     {"at":"2026-12-13T22:35:13.687Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d2","run":"20261213-173513-d1b3","status":"done"}
+     {"at":"2026-12-13T22:35:13.817Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d5","run":"20261213-173513-bed6","status":"done"}
+     {"at":"2026-12-13T22:35:13.948Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","trigger":"hold-hook","outcome":"started","delivery":"d1","run":"20261213-173513-ea13","status":"done"}
+     {"at":"2026-12-13T22:35:13.966Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","trigger":"hold-hook","outcome":"queued","delivery":"d3","run":"20261213-173513-d11a","status":"done"}
+     {"at":"2026-12-13T22:35:13.985Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-1/project","trigger":"hold-hook","outcome":"queued","delivery":"d4","run":"20261213-173513-0672","status":"done"}
 PASS [7] the log has exactly one line per delivery sent: 5
 PASS [7] delivery d1: log lines: 1
-PASS [7] delivery d1: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-170813-f361
+PASS [7] delivery d1: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-173513-ea13
 PASS [7] delivery d1: the line's run status now: done
 PASS [7] delivery d1: the line's outcome is what happened to its run (its first status event): started
 PASS [7] delivery d2: log lines: 1
-PASS [7] delivery d2: the line's trigger, the outcome its answer gave, and its run: hold-hook queued 20261213-170813-ee86
+PASS [7] delivery d2: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-173513-d1b3
 PASS [7] delivery d2: the line's run status now: done
-PASS [7] delivery d2: the line's outcome is what happened to its run (its first status event): queued
+PASS [7] delivery d2: the line's outcome is what happened to its run (its first status event): started
 PASS [7] delivery d3: log lines: 1
-PASS [7] delivery d3: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-170813-5a45
+PASS [7] delivery d3: the line's trigger, the outcome its answer gave, and its run: hold-hook queued 20261213-173513-d11a
 PASS [7] delivery d3: the line's run status now: done
-PASS [7] delivery d3: the line's outcome is what happened to its run (its first status event): started
+PASS [7] delivery d3: the line's outcome is what happened to its run (its first status event): queued
 PASS [7] delivery d4: log lines: 1
-PASS [7] delivery d4: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-170813-d4a2
+PASS [7] delivery d4: the line's trigger, the outcome its answer gave, and its run: hold-hook queued 20261213-173513-0672
 PASS [7] delivery d4: the line's run status now: done
-PASS [7] delivery d4: the line's outcome is what happened to its run (its first status event): started
+PASS [7] delivery d4: the line's outcome is what happened to its run (its first status event): queued
 PASS [7] delivery d5: log lines: 1
-PASS [7] delivery d5: the line's trigger, the outcome its answer gave, and its run: hold-hook queued 20261213-170813-e0f2
+PASS [7] delivery d5: the line's trigger, the outcome its answer gave, and its run: hold-hook started 20261213-173513-bed6
 PASS [7] delivery d5: the line's run status now: done
-PASS [7] delivery d5: the line's outcome is what happened to its run (its first status event): queued
+PASS [7] delivery d5: the line's outcome is what happened to its run (its first status event): started
 
 == sous trigger log
 PASS [7] sous trigger log exits 0: 0
-     2026-12-13T22:08:13.227Z  hold-hook  d1  started  run 20261213-170813-f361  done
-     2026-12-13T22:08:13.372Z  hold-hook  d4  started  run 20261213-170813-d4a2  done
-     2026-12-13T22:08:13.506Z  hold-hook  d3  started  run 20261213-170813-5a45  done
-     2026-12-13T22:08:13.526Z  hold-hook  d5  queued  run 20261213-170813-e0f2  done
-     2026-12-13T22:08:13.544Z  hold-hook  d2  queued  run 20261213-170813-ee86  done
+     2026-12-13T22:35:13.687Z  hold-hook  d2  started  run 20261213-173513-d1b3  done
+     2026-12-13T22:35:13.817Z  hold-hook  d5  started  run 20261213-173513-bed6  done
+     2026-12-13T22:35:13.948Z  hold-hook  d1  started  run 20261213-173513-ea13  done
+     2026-12-13T22:35:13.966Z  hold-hook  d3  queued  run 20261213-173513-d11a  done
+     2026-12-13T22:35:13.985Z  hold-hook  d4  queued  run 20261213-173513-0672  done
 PASS [7] the plain log has as many deliveries as the JSON log: 5
-PASS [7] the plain log shows delivery d1: hold-hook, started, run 20261213-170813-f361
-PASS [7] the plain log shows delivery d2: hold-hook, queued, run 20261213-170813-ee86
-PASS [7] the plain log shows delivery d3: hold-hook, started, run 20261213-170813-5a45
-PASS [7] the plain log shows delivery d4: hold-hook, started, run 20261213-170813-d4a2
-PASS [7] the plain log shows delivery d5: hold-hook, queued, run 20261213-170813-e0f2
+PASS [7] the plain log shows delivery d1: hold-hook, started, run 20261213-173513-ea13
+PASS [7] the plain log shows delivery d2: hold-hook, started, run 20261213-173513-d1b3
+PASS [7] the plain log shows delivery d3: hold-hook, queued, run 20261213-173513-d11a
+PASS [7] the plain log shows delivery d4: hold-hook, queued, run 20261213-173513-0672
+PASS [7] the plain log shows delivery d5: hold-hook, started, run 20261213-173513-bed6
 PASS [7] the bearer's value is in no answer, log line, server output or run file
---   stopped the server 51209 on port 51492
+--   stopped the server 51030 on port 57172
 
-==== world part-2: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2, port 51648
+==== world part-2: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2, port 57253
 --   triggers.yaml:
        triggers:
          capped:
@@ -190,34 +190,34 @@ PASS [7] the bearer's value is in no answer, log line, server output or run file
              bearer: QA_BEARER
            workflow: hold
 PASS [setup] the remote's default branch: trunk
-PASS [setup] the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/remote.git
---   files that name concurrency: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/project/.sous/triggers.yaml 
+PASS [setup] the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/remote.git
+--   files that name concurrency: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/project/.sous/triggers.yaml 
 --   the project has no .sous/config.json
-PASS [setup] server.json names the server this script started: 53279
---   sous serve, pid 53279, at http://127.0.0.1:51648
+PASS [setup] server.json names the server this script started: 53118
+--   sous serve, pid 53118, at http://127.0.0.1:57253
        capped is on.
        open is on.
 PASS [setup] sous trigger on --all exits 0: 0
 PASS [setup] sous trigger list --json exits 0: 0
---   capped: http://127.0.0.1:51648/hooks/c207891a/capped; open: http://127.0.0.1:51648/hooks/c207891a/open
+--   capped: http://127.0.0.1:57253/hooks/58a626e0/capped; open: http://127.0.0.1:57253/hooks/58a626e0/open
 
 == two deliveries to capped, then one to open
-     POST capped a1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-170822-af37"}
+     POST capped a1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-173522-3d29"}
 PASS [9.4] delivery a1 to capped: HTTP status: 202
 PASS [9.4] delivery a1 to capped: outcome: started
-PASS [9.4] delivery a1 to capped: the answer names a run, 20261213-170822-af37
-     POST capped a2 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-170822-5c19"}
+PASS [9.4] delivery a1 to capped: the answer names a run, 20261213-173522-3d29
+     POST capped a2 -> curl exit 0, HTTP 202, body {"outcome":"queued","run":"20261213-173522-66c9"}
 PASS [9.4] delivery a2 to capped: HTTP status: 202
 PASS [9.4] delivery a2 to capped: outcome: queued
-PASS [9.4] delivery a2 to capped: the answer names a run, 20261213-170822-5c19
-     POST open b1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-170822-b8b0"}
+PASS [9.4] delivery a2 to capped: the answer names a run, 20261213-173522-66c9
+     POST open b1 -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-173522-ca13"}
 PASS [9.4] delivery b1 to open: HTTP status: 202
 PASS [9.4] delivery b1 to open: outcome: started
-PASS [9.4] delivery b1 to open: the answer names a run, 20261213-170822-b8b0
---   run 20261213-170822-af37: {"status":"running","group":{"name":"trigger:c207891a#capped","cap":1},"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/sous-home/worktrees/20261213-170822-af37"}
---   run 20261213-170822-5c19: {"status":"queued","group":{"name":"trigger:c207891a#capped","cap":1},"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/project"}
---   run 20261213-170822-b8b0: {"status":"running","group":null,"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/sous-home/worktrees/20261213-170822-b8b0"}
-PASS [9.1] a2's run is in capped's group with cap 1: {"name":"trigger:c207891a#capped","cap":1}
+PASS [9.4] delivery b1 to open: the answer names a run, 20261213-173522-ca13
+--   run 20261213-173522-3d29: {"status":"running","group":{"name":"trigger:58a626e0#capped","cap":1},"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/sous-home/worktrees/20261213-173522-3d29"}
+--   run 20261213-173522-66c9: {"status":"queued","group":{"name":"trigger:58a626e0#capped","cap":1},"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/project"}
+--   run 20261213-173522-ca13: {"status":"running","group":null,"folder":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/sous-home/worktrees/20261213-173522-ca13"}
+PASS [9.1] a2's run is in capped's group with cap 1: {"name":"trigger:58a626e0#capped","cap":1}
 PASS [9.1] b1's run is in no group of its own: "none"
 PASS [9.4] the step of a1 began
 PASS [9.4] the step of b1 began
@@ -226,7 +226,7 @@ PASS [9.4] the step of a2 has not begun: not-begun
 
 == release a1
 --   released delivery a1
-PASS [9.4] within 10 s of a1's release, a2's run 20261213-170822-5c19 is running
+PASS [9.4] within 10 s of a1's release, a2's run 20261213-173522-66c9 is running
 PASS [9.4] a1's run ends done: done
 PASS [9.4] the step of a2 began
 
@@ -234,43 +234,43 @@ PASS [9.4] the step of a2 began
 --   released delivery a1
 --   released delivery a2
 --   released delivery b1
-PASS [9.4] sous wait 20261213-170822-af37 exits 0 (done): 0
-PASS [9.4] sous wait 20261213-170822-5c19 exits 0 (done): 0
-PASS [9.4] sous wait 20261213-170822-b8b0 exits 0 (done): 0
+PASS [9.4] sous wait 20261213-173522-3d29 exits 0 (done): 0
+PASS [9.4] sous wait 20261213-173522-66c9 exits 0 (done): 0
+PASS [9.4] sous wait 20261213-173522-ca13 exits 0 (done): 0
 PASS [9.4] a2's status events show queued, then running: queued running
-PASS [9.4] 20261213-170822-af37 began at once: its events have no queued: 'done'
-PASS [9.4] 20261213-170822-b8b0 began at once: its events have no queued: 'done'
+PASS [9.4] 20261213-173522-3d29 began at once: its events have no queued: 'done'
+PASS [9.4] 20261213-173522-ca13 began at once: its events have no queued: 'done'
 
 == sous trigger log --json
 PASS [7] sous trigger log --json exits 0: 0
-     {"at":"2026-12-13T22:08:22.504Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/project","trigger":"capped","outcome":"started","delivery":"a1","run":"20261213-170822-af37","status":"done"}
-     {"at":"2026-12-13T22:08:22.550Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/project","trigger":"capped","outcome":"queued","delivery":"a2","run":"20261213-170822-5c19","status":"done"}
-     {"at":"2026-12-13T22:08:22.719Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.CoWqi9/part-2/project","trigger":"open","outcome":"started","delivery":"b1","run":"20261213-170822-b8b0","status":"done"}
+     {"at":"2026-12-13T22:35:22.838Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/project","trigger":"capped","outcome":"started","delivery":"a1","run":"20261213-173522-3d29","status":"done"}
+     {"at":"2026-12-13T22:35:22.880Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/project","trigger":"capped","outcome":"queued","delivery":"a2","run":"20261213-173522-66c9","status":"done"}
+     {"at":"2026-12-13T22:35:23.028Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa3-gate4.kAmKdV/part-2/project","trigger":"open","outcome":"started","delivery":"b1","run":"20261213-173522-ca13","status":"done"}
 PASS [7] the log has exactly one line per delivery sent: 3
 PASS [7] delivery a1: log lines: 1
-PASS [7] delivery a1: the line's trigger, the outcome its answer gave, and its run: capped started 20261213-170822-af37
+PASS [7] delivery a1: the line's trigger, the outcome its answer gave, and its run: capped started 20261213-173522-3d29
 PASS [7] delivery a1: the line's run status now: done
 PASS [7] delivery a1: the line's outcome is what happened to its run (its first status event): started
 PASS [7] delivery a2: log lines: 1
-PASS [7] delivery a2: the line's trigger, the outcome its answer gave, and its run: capped queued 20261213-170822-5c19
+PASS [7] delivery a2: the line's trigger, the outcome its answer gave, and its run: capped queued 20261213-173522-66c9
 PASS [7] delivery a2: the line's run status now: done
 PASS [7] delivery a2: the line's outcome is what happened to its run (its first status event): queued
 PASS [7] delivery b1: log lines: 1
-PASS [7] delivery b1: the line's trigger, the outcome its answer gave, and its run: open started 20261213-170822-b8b0
+PASS [7] delivery b1: the line's trigger, the outcome its answer gave, and its run: open started 20261213-173522-ca13
 PASS [7] delivery b1: the line's run status now: done
 PASS [7] delivery b1: the line's outcome is what happened to its run (its first status event): started
 
 == sous trigger log
 PASS [7] sous trigger log exits 0: 0
-     2026-12-13T22:08:22.504Z  capped  a1  started  run 20261213-170822-af37  done
-     2026-12-13T22:08:22.550Z  capped  a2  queued  run 20261213-170822-5c19  done
-     2026-12-13T22:08:22.719Z  open  b1  started  run 20261213-170822-b8b0  done
+     2026-12-13T22:35:22.838Z  capped  a1  started  run 20261213-173522-3d29  done
+     2026-12-13T22:35:22.880Z  capped  a2  queued  run 20261213-173522-66c9  done
+     2026-12-13T22:35:23.028Z  open  b1  started  run 20261213-173522-ca13  done
 PASS [7] the plain log has as many deliveries as the JSON log: 3
-PASS [7] the plain log shows delivery a1: capped, started, run 20261213-170822-af37
-PASS [7] the plain log shows delivery a2: capped, queued, run 20261213-170822-5c19
-PASS [7] the plain log shows delivery b1: open, started, run 20261213-170822-b8b0
+PASS [7] the plain log shows delivery a1: capped, started, run 20261213-173522-3d29
+PASS [7] the plain log shows delivery a2: capped, queued, run 20261213-173522-66c9
+PASS [7] the plain log shows delivery b1: open, started, run 20261213-173522-ca13
 PASS [7] the bearer's value is in no answer, log line, server output or run file
---   stopped the server 53279 on port 51648
+--   stopped the server 53118 on port 57253
 
 == processes left
 PASS [setup] no process this script started is left: none

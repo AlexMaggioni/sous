@@ -1,9 +1,9 @@
 {
-  "id": "20261213-171105-2b58",
+  "id": "20261213-173757-2648",
   "status": "done",
-  "startCommit": "ef8c5da6275091ab5ee3f00a171b5db08b19ed3d",
+  "startCommit": "40d12812a484f6733e3130a2baaa38b11eb59116",
   "tags": {
-    "sous.trigger": "4dd5701c#standin-poll",
+    "sous.trigger": "7693ae88#standin-poll",
     "sous.item": "stand-in:1",
     "sous.delivery": "2"
   }

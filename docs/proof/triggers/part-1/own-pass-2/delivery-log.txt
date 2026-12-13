@@ -1,27 +1,27 @@
-2026-12-13T22:16:46.770Z  standin-poll  baseline
+2026-12-13T22:42:45.618Z  standin-poll  baseline
   The first poll set the cursor and skipped 0 deliveries.
-2026-12-13T22:16:47.946Z  hook  w-1  started  run 20261213-171647-2405  done
-2026-12-13T22:16:47.992Z  hook  w-1  duplicate
-  The trigger saw w-1 at 2026-12-13T22:16:47.809Z.
-2026-12-13T22:16:48.038Z  hook  w-3  bot
+2026-12-13T22:42:46.781Z  hook  w-1  started  run 20261213-174246-7098  done
+2026-12-13T22:42:46.827Z  hook  w-1  duplicate
+  The trigger saw w-1 at 2026-12-13T22:42:46.649Z.
+2026-12-13T22:42:46.870Z  hook  w-3  bot
   helper is a bot.
-2026-12-13T22:16:48.081Z  hook  refused
+2026-12-13T22:42:46.912Z  hook  refused
   The X-Signature-256 header is not the signature of the body by the secret HOOK_SECRET.
-2026-12-13T22:16:48.116Z  hook  refused
+2026-12-13T22:42:46.946Z  hook  refused
   The request has no X-Signature-256 header, which holds its signature.
-2026-12-13T22:16:48.186Z  standin-hook  1  filtered
+2026-12-13T22:42:47.013Z  standin-hook  1  filtered
   when kind does not hold.
-2026-12-13T22:16:48.370Z  standin-hook  2  started  run 20261213-171648-329e  done
-2026-12-13T22:16:48.492Z  standin-hook  3  filtered
+2026-12-13T22:42:47.193Z  standin-hook  2  started  run 20261213-174247-a310  done
+2026-12-13T22:42:47.310Z  standin-hook  3  filtered
   when kind does not hold.
-2026-12-13T22:16:48.554Z  standin-hook  4  bot
+2026-12-13T22:42:47.370Z  standin-hook  4  bot
   helper[bot] is a bot.
-2026-12-13T22:16:48.637Z  standin-hook  2  duplicate
-  The trigger saw 2 at 2026-12-13T22:16:48.251Z.
-2026-12-13T22:16:48.712Z  standin-hook  refused
-  The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
-2026-12-13T22:16:48.779Z  standin-hook  refused
-  The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
-2026-12-13T22:16:57.786Z  standin-poll  1  filtered
+2026-12-13T22:42:47.443Z  standin-hook  2  duplicate
+  The trigger saw 2 at 2026-12-13T22:42:47.081Z.
+2026-12-13T22:42:47.515Z  standin-hook  refused
+  The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
+2026-12-13T22:42:47.579Z  standin-hook  refused
+  The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
+2026-12-13T22:42:56.644Z  standin-poll  1  filtered
   when kind does not hold.
-2026-12-13T22:16:57.907Z  standin-poll  2  started  run 20261213-171657-a01e  done
+2026-12-13T22:42:56.780Z  standin-poll  2  started  run 20261213-174256-81d7  done

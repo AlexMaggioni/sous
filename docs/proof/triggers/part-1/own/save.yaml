@@ -2,6 +2,6 @@ description: Saves the delivery it was started with and the commit it runs on.
 steps:
   - id: save
     run: |
-      cp "$SOUS_ATTACHED/event.json" "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.CBVCEC/world/seen/$SOUS_RUN_ID.json"
-      git rev-parse HEAD > "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.CBVCEC/world/seen/$SOUS_RUN_ID.head"
+      cp "$SOUS_ATTACHED/event.json" "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/world/seen/$SOUS_RUN_ID.json"
+      git rev-parse HEAD > "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/world/seen/$SOUS_RUN_ID.head"
       echo "saved the event and HEAD $(git rev-parse HEAD)"

@@ -1,12 +1,12 @@
 {
   "format": "steps-1",
-  "id": "20261213-170700-73b9",
-  "createdAt": "2026-12-13T22:07:01.159Z",
+  "id": "20261213-173400-fbc4",
+  "createdAt": "2026-12-13T22:34:00.317Z",
   "title": "tick",
-  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/project",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.8cVs3J/project",
   "workflow": {
     "name": "clock-check",
-    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/project/.sous/workflows/clock-check.yaml"
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.8cVs3J/project/.sous/workflows/clock-check.yaml"
   },
   "inputs": {},
   "plan": {
@@ -46,25 +46,25 @@
     }
   ],
   "tags": {
-    "sous.trigger": "7ad616f4#tick",
-    "sous.delivery": "tick@2026-12-13T22:07:00.000Z"
+    "sous.trigger": "a7ee0f48#tick",
+    "sous.delivery": "tick@2026-12-13T22:34:00.000Z"
   },
   "status": "done",
-  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/sous-home/worktrees/20261213-170700-73b9",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.8cVs3J/sous-home/worktrees/20261213-173400-fbc4",
   "place": "worktree",
-  "branch": "sous/20261213-170700-73b9",
-  "startCommit": "9d61502b27bcc37f73937362c1d55db9e90d01df",
+  "branch": "sous/20261213-173400-fbc4",
+  "startCommit": "76044bc8445e9d55288f9cf852f96b544969c673",
   "from": {
     "remote": "origin",
     "branch": "trunk"
   },
   "worktrees": [
     {
-      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/sous-home/worktrees/20261213-170700-73b9",
-      "branch": "sous/20261213-170700-73b9"
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.8cVs3J/sous-home/worktrees/20261213-173400-fbc4",
+      "branch": "sous/20261213-173400-fbc4"
     }
   ],
-  "pid": 41768,
-  "endedAt": "2026-12-13T22:07:01.397Z",
-  "result": "event: {\n  \"id\": \"tick@2026-12-13T22:07:00.000Z\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:07:00.000Z\",\n  \"raw\": null\n}\nhead: 9d61502b27bcc37f73937362c1d55db9e90d01df"
+  "pid": 40943,
+  "endedAt": "2026-12-13T22:34:00.471Z",
+  "result": "event: {\n  \"id\": \"tick@2026-12-13T22:34:00.000Z\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:34:00.000Z\",\n  \"raw\": null\n}\nhead: 76044bc8445e9d55288f9cf852f96b544969c673"
 }

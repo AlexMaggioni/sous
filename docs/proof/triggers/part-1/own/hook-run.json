@@ -1,9 +1,9 @@
 {
-  "id": "20261213-171055-e64c",
+  "id": "20261213-173747-d79a",
   "status": "done",
-  "startCommit": "ef8c5da6275091ab5ee3f00a171b5db08b19ed3d",
+  "startCommit": "40d12812a484f6733e3130a2baaa38b11eb59116",
   "tags": {
-    "sous.trigger": "4dd5701c#hook",
+    "sous.trigger": "7693ae88#hook",
     "sous.item": "qa:1",
     "sous.delivery": "w-1"
   }

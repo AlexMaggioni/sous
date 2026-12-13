@@ -1,12 +1,12 @@
 {
   "format": "steps-1",
-  "id": "20261213-171305-7c82",
-  "createdAt": "2026-12-13T22:13:05.853Z",
+  "id": "20261213-173906-5165",
+  "createdAt": "2026-12-13T22:39:06.334Z",
   "title": "tick",
-  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/project",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/project",
   "workflow": {
     "name": "clock-check",
-    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/project/.sous/workflows/clock-check.yaml"
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/project/.sous/workflows/clock-check.yaml"
   },
   "inputs": {},
   "plan": {
@@ -46,25 +46,25 @@
     }
   ],
   "tags": {
-    "sous.trigger": "2919df5e#tick",
-    "sous.delivery": "tick@2026-12-13T22:13:00.000Z~fire-1797199985721"
+    "sous.trigger": "487e808e#tick",
+    "sous.delivery": "tick@2026-12-13T22:39:00.000Z~fire-1797201546223"
   },
   "status": "done",
-  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/sous-home/worktrees/20261213-171305-7c82",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/sous-home/worktrees/20261213-173906-5165",
   "place": "worktree",
-  "branch": "sous/20261213-171305-7c82",
-  "startCommit": "772d253aad7e6ef21e118b07c2984b0c84cbb165",
+  "branch": "sous/20261213-173906-5165",
+  "startCommit": "d25caf53161a908548cd4125c6225845e13c6179",
   "from": {
     "remote": "origin",
     "branch": "trunk"
   },
   "worktrees": [
     {
-      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/sous-home/worktrees/20261213-171305-7c82",
-      "branch": "sous/20261213-171305-7c82"
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/sous-home/worktrees/20261213-173906-5165",
+      "branch": "sous/20261213-173906-5165"
     }
   ],
-  "pid": 6241,
-  "endedAt": "2026-12-13T22:13:06.009Z",
-  "result": "event: {\n  \"id\": \"tick@2026-12-13T22:13:00.000Z~fire-1797199985721\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:13:00.000Z\",\n  \"raw\": null\n}\nhead: 772d253aad7e6ef21e118b07c2984b0c84cbb165"
+  "pid": 92285,
+  "endedAt": "2026-12-13T22:39:06.480Z",
+  "result": "event: {\n  \"id\": \"tick@2026-12-13T22:39:00.000Z~fire-1797201546223\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:39:00.000Z\",\n  \"raw\": null\n}\nhead: d25caf53161a908548cd4125c6225845e13c6179"
 }

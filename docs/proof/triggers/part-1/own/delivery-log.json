@@ -1,29 +1,29 @@
 [
   {
-    "at": "2026-12-13T22:10:54.985Z",
+    "at": "2026-12-13T22:37:46.303Z",
     "trigger": "standin-poll",
     "outcome": "baseline",
     "why": "The first poll set the cursor and skipped 0 deliveries."
   },
   {
-    "at": "2026-12-13T22:10:55.613Z",
+    "at": "2026-12-13T22:37:47.463Z",
     "trigger": "hook",
     "outcome": "started",
     "delivery": "w-1",
     "item": "qa:1",
-    "run": "20261213-171055-e64c",
+    "run": "20261213-173747-d79a",
     "status": "done"
   },
   {
-    "at": "2026-12-13T22:10:55.715Z",
+    "at": "2026-12-13T22:37:47.509Z",
     "trigger": "hook",
     "outcome": "duplicate",
     "delivery": "w-1",
     "item": "qa:1",
-    "why": "The trigger saw w-1 at 2026-12-13T22:10:55.297Z."
+    "why": "The trigger saw w-1 at 2026-12-13T22:37:47.322Z."
   },
   {
-    "at": "2026-12-13T22:10:55.803Z",
+    "at": "2026-12-13T22:37:47.553Z",
     "trigger": "hook",
     "outcome": "bot",
     "delivery": "w-3",
@@ -31,19 +31,19 @@
     "why": "helper is a bot."
   },
   {
-    "at": "2026-12-13T22:10:55.891Z",
+    "at": "2026-12-13T22:37:47.597Z",
     "trigger": "hook",
     "outcome": "refused",
     "why": "The X-Signature-256 header is not the signature of the body by the secret HOOK_SECRET."
   },
   {
-    "at": "2026-12-13T22:10:55.959Z",
+    "at": "2026-12-13T22:37:47.631Z",
     "trigger": "hook",
     "outcome": "refused",
     "why": "The request has no X-Signature-256 header, which holds its signature."
   },
   {
-    "at": "2026-12-13T22:10:56.122Z",
+    "at": "2026-12-13T22:37:47.700Z",
     "trigger": "standin-hook",
     "outcome": "filtered",
     "delivery": "1",
@@ -52,17 +52,17 @@
     "why": "when kind does not hold."
   },
   {
-    "at": "2026-12-13T22:10:56.487Z",
+    "at": "2026-12-13T22:37:47.882Z",
     "trigger": "standin-hook",
     "outcome": "started",
     "delivery": "2",
     "item": "stand-in:1",
     "title": "Fix the login",
-    "run": "20261213-171056-cc0b",
+    "run": "20261213-173747-25ec",
     "status": "done"
   },
   {
-    "at": "2026-12-13T22:10:56.755Z",
+    "at": "2026-12-13T22:37:48.002Z",
     "trigger": "standin-hook",
     "outcome": "filtered",
     "delivery": "3",
@@ -71,7 +71,7 @@
     "why": "when kind does not hold."
   },
   {
-    "at": "2026-12-13T22:10:56.893Z",
+    "at": "2026-12-13T22:37:48.067Z",
     "trigger": "standin-hook",
     "outcome": "bot",
     "delivery": "4",
@@ -80,28 +80,28 @@
     "why": "helper[bot] is a bot."
   },
   {
-    "at": "2026-12-13T22:10:57.070Z",
+    "at": "2026-12-13T22:37:48.145Z",
     "trigger": "standin-hook",
     "outcome": "duplicate",
     "delivery": "2",
     "item": "stand-in:1",
     "title": "Fix the login",
-    "why": "The trigger saw 2 at 2026-12-13T22:10:56.238Z."
+    "why": "The trigger saw 2 at 2026-12-13T22:37:47.768Z."
   },
   {
-    "at": "2026-12-13T22:10:57.211Z",
+    "at": "2026-12-13T22:37:48.217Z",
     "trigger": "standin-hook",
     "outcome": "refused",
-    "why": "The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret."
+    "why": "The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret."
   },
   {
-    "at": "2026-12-13T22:10:57.334Z",
+    "at": "2026-12-13T22:37:48.282Z",
     "trigger": "standin-hook",
     "outcome": "refused",
-    "why": "The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret."
+    "why": "The connector /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret."
   },
   {
-    "at": "2026-12-13T22:11:05.964Z",
+    "at": "2026-12-13T22:37:57.333Z",
     "trigger": "standin-poll",
     "outcome": "filtered",
     "delivery": "1",
@@ -110,13 +110,13 @@
     "why": "when kind does not hold."
   },
   {
-    "at": "2026-12-13T22:11:06.136Z",
+    "at": "2026-12-13T22:37:57.451Z",
     "trigger": "standin-poll",
     "outcome": "started",
     "delivery": "2",
     "item": "stand-in:1",
     "title": "Polled",
-    "run": "20261213-171105-2b58",
+    "run": "20261213-173757-2648",
     "status": "done"
   }
 ]
