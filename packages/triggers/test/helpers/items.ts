@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { triggersPart } from "../../src/index.js";
+import type { triggersPart } from "../../src/index.js";
 import { setup, type Setup } from "./part.js";
 
 export const BEARER = "bearer-items-5c1e";
@@ -33,9 +33,9 @@ export const FILE = `triggers:
     concurrency: 2
 `;
 
-/** Runs the body on a fresh setup with every trigger of FILE on, then closes it. */
-export async function within(body: (s: Setup) => Promise<void>): Promise<void> {
-  const s = await setup(triggersPart, FILE, AT);
+/** Runs the body on a fresh setup of the part `make` gives, with every trigger of FILE on, then closes it. */
+export async function within(make: typeof triggersPart, body: (s: Setup) => Promise<void>): Promise<void> {
+  const s = await setup(make, FILE, AT);
   try {
     await s.secrets(`HOOK_BEARER=${BEARER}\n`);
     await s.call("POST", ["on"], { body: { project: s.project, all: true } });

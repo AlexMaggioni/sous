@@ -11,10 +11,11 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { triggersPart } from "../src/index.js";
 import { itemsPath, send, within } from "./helpers/items.js";
 
 test("a write of items.json that fails after the run started keeps the line started, and logs an error naming the file", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.deepEqual(await send(s, "d-1", "tracker:A"), { outcome: "started", run: "run-1" });
     const before = await readFile(itemsPath(s), "utf8");
     await mkdir(`${itemsPath(s)}.${process.pid}.tmp`);
@@ -35,7 +36,7 @@ test("a write of items.json that fails after the run started keeps the line star
 });
 
 test("items.json is written to a temporary name and renamed, so each write gives it a new file", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     await send(s, "d-1", "tracker:A");
     const first = (await stat(itemsPath(s))).ino;
     await send(s, "d-2", "tracker:B");

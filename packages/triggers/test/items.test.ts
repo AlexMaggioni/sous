@@ -15,7 +15,7 @@ import { triggersPart } from "../src/index.js";
 import { AT, BEARER, DAY, items, keyOf, lastLine, send, within } from "./helpers/items.js";
 
 test("a second delivery for an item whose run has not ended is busy, names the run, and starts nothing", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.deepEqual(await send(s, "d-1", "tracker:A"), { outcome: "started", run: "run-1" });
     s.engine.statuses.set("run-1", "running");
     assert.deepEqual(await send(s, "d-2", "tracker:A"), { outcome: "busy" });
@@ -30,7 +30,7 @@ test("a second delivery for an item whose run has not ended is busy, names the r
 });
 
 test("each status that has not ended keeps the item busy, and each that has ended frees it for a new run", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     let next = 1;
     const at: string[] = [];
     assert.equal((await send(s, `d-${next++}`, "tracker:A")).outcome, "started");
@@ -61,7 +61,7 @@ test("each status that has not ended keeps the item busy, and each that has ende
 });
 
 test("a run the API no longer knows has ended, and a status the API cannot give leaves the item busy", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     assert.deepEqual(await send(s, "d-2", "tracker:A"), { outcome: "started", run: "run-2" }, "run-1 is gone, a 404, so it has ended");
     s.engine.unreadable.add("run-2");
@@ -73,7 +73,7 @@ test("a run the API no longer knows has ended, and a status the API cannot give 
 });
 
 test("a start the server refuses adds no run to the item", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     s.engine.answer = () => ({ status: 400, json: { error: "The workflow refuses the input." } });
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "failed");
     assert.equal((await items(s))?.[keyOf(s)]?.["tracker:A"], undefined);
@@ -81,7 +81,7 @@ test("a start the server refuses adds no run to the item", async () => {
 });
 
 test("two deliveries for one item that arrive together never both start a run", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     s.engine.answer = (_start, index) => {
       s.engine.statuses.set(`run-${index + 1}`, "queued");
       return { status: 201, json: { id: `run-${index + 1}`, status: "queued" } };
@@ -93,7 +93,7 @@ test("two deliveries for one item that arrive together never both start a run", 
 });
 
 test("deliveries for different items and deliveries with no item are never busy", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     s.engine.answer = (_start, index) => {
       s.engine.statuses.set(`run-${index + 1}`, "running");
       return { status: 201, json: { id: `run-${index + 1}` } };
@@ -108,7 +108,7 @@ test("deliveries for different items and deliveries with no item are never busy"
 });
 
 test("a busy delivery's id is not saved as seen, and items.json survives a restart of the part", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     s.engine.statuses.set("run-1", "running");
     assert.equal((await send(s, "d-2", "tracker:A")).outcome, "busy");
@@ -130,7 +130,7 @@ test("a busy delivery's id is not saved as seen, and items.json survives a resta
 });
 
 test("a trigger with concurrency sends its runs in a group of its own, and one without sends none", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "c-1", undefined, "capped")).outcome, "started");
     assert.equal((await send(s, "t-1", "tracker:A", "tracked")).outcome, "started");
     const [capped, tracked] = s.engine.starts;
@@ -148,7 +148,7 @@ async function snapshot(home: string): Promise<string[]> {
 }
 
 test("sous trigger test gives busy for an item whose run has not ended, and writes nothing", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     s.engine.statuses.set("run-1", "waiting");
     const before = await snapshot(s.home);
@@ -165,7 +165,7 @@ test("sous trigger test gives busy for an item whose run has not ended, and writ
 });
 
 test("an older run of the item that works again keeps the item busy, though the newer one ended", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     s.engine.statuses.set("run-1", "done");
     assert.deepEqual(await send(s, "d-2", "tracker:A"), { outcome: "started", run: "run-2" });
@@ -177,7 +177,7 @@ test("an older run of the item that works again keeps the item busy, though the 
 });
 
 test("a run of one trigger never makes another trigger's delivery on the same item busy", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     assert.equal((await send(s, "d-1", "tracker:A", "tracked")).outcome, "started");
     s.engine.statuses.set("run-1", "running");
     assert.deepEqual(await send(s, "o-1", "tracker:A", "other"), { outcome: "started", run: "run-2" });
@@ -187,7 +187,7 @@ test("a run of one trigger never makes another trigger's delivery on the same it
 });
 
 test("the tick drops an item whose runs all ended and whose latest run started more than 30 days ago", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     const start = s.clock.now;
     /** Sends a delivery for the item, which must start a run, and gives the run. */
     const started = async (id: string, item: string) => {
@@ -222,7 +222,7 @@ test("the tick drops an item whose runs all ended and whose latest run started m
 });
 
 test("the tick looks for old items at most once a day", async () => {
-  await within(async (s) => {
+  await within(triggersPart, async (s) => {
     const start = s.clock.now;
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     s.engine.statuses.set("run-1", "running");
