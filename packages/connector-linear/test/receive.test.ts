@@ -120,7 +120,7 @@ test("a comment payload with no issue object takes its item from the payload's a
   assert.equal(commented.title, undefined);
 });
 
-test("an event by the token's own user, by an app or by an integration is a bot's", async () => {
+test("an event by the account settings.user names, by an app or by an integration is a bot's", async () => {
   const payload = loadCase("05-receive-labeled.json").body;
   assert.deepEqual(only(await receiveSigned(payload, { user: payload.actor.id })).actor, { name: "Ada Lovelace", bot: true });
   assert.deepEqual(only(await receiveSigned(payload, { user: "someone-else" })).actor, { name: "Ada Lovelace", bot: false });

@@ -17,9 +17,6 @@
         "status": 200,
         "body": {
           "data": {
-            "viewer": {
-              "id": "5005c0de-0000-4000-8000-000000000001"
-            },
             "issues": {
               "nodes": [
                 {
@@ -229,9 +226,6 @@
         "status": 200,
         "body": {
           "data": {
-            "viewer": {
-              "id": "5005c0de-0000-4000-8000-000000000001"
-            },
             "issues": {
               "nodes": [
                 {
@@ -337,7 +331,7 @@
                 },
                 {
                   "id": "c0111e00-0000-4000-8000-000000000002",
-                  "body": "The run finished.",
+                  "body": "The run finished.\n\nReported by sous.",
                   "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export#comment-c0111e00",
                   "createdAt": "2026-12-11T09:45:00.000Z",
                   "user": {

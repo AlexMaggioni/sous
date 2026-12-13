@@ -34,7 +34,7 @@ function byKind(deliveries: Delivery[], kind: string, item: string): Delivery {
 
 /** A GraphQL answer of the issues query, one page. */
 function issuesPage(nodes: unknown[], next: string | null): Exchange {
-  return graphql({ viewer: { id: "me" }, issues: { nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } } });
+  return graphql({ issues: { nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } } });
 }
 
 function commentsPage(nodes: unknown[], next: string | null): Exchange {
@@ -141,10 +141,8 @@ test("each kind of a poll gives its fields, the issue's state and labels, and th
   assert.equal(commented.title, "Add dark mode");
 });
 
-test("an event by the token's own user, by an app user or by an integration is a bot's", async () => {
+test("an event by an app user or by an integration is a bot's", async () => {
   const { answer } = await pollCase("02-poll.json");
-  assert.deepEqual(byKind(answer.deliveries, "closed", "linear:ENG-9").actor, { name: "sous", bot: true });
-  assert.deepEqual(byKind(answer.deliveries, "commented", "linear:ENG-9").actor, { name: "sous", bot: true });
   assert.deepEqual(byKind(answer.deliveries, "unlabeled", "linear:ENG-9").actor, { name: "GitHub", bot: true });
 
   const issue = labeledIssue(1, "2026-12-11T00:00:00.000Z") as { history: { nodes: { actor: unknown }[] } };

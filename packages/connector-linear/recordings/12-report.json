@@ -31,7 +31,7 @@
           "query": "mutation SousReport($issue: String!, $body: String!) { commentCreate(input: { issueId: $issue, body: $body }) { success comment { id url } } }",
           "variables": {
             "issue": "ENG-12",
-            "body": "The run finished.\n\nhttps://github.com/acme/app/pull/7"
+            "body": "The run finished.\n\nhttps://github.com/acme/app/pull/7\n\nReported by sous."
           }
         }
       },

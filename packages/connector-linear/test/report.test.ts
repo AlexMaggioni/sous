@@ -33,10 +33,10 @@ test("a report posts the text and the link as a comment on the issue", async () 
   assert.deepEqual(replay.requests[0]!.body, recorded.exchanges[0].request.body);
 });
 
-test("a report with no link posts the text alone", async () => {
+test("a report with no link posts the text and the mark", async () => {
   const recorded = loadCase("12-report.json");
   const replay = await report(recorded.exchanges, { link: undefined });
-  assert.equal((replay.requests[0]!.body as { variables: { body: string } }).variables.body, "The run finished.");
+  assert.equal((replay.requests[0]!.body as { variables: { body: string } }).variables.body, "The run finished.\n\nReported by sous.");
 });
 
 test("a report on another service's item, or on no item, is refused with a sentence and sends nothing", async () => {
