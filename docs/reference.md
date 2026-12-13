@@ -1571,9 +1571,11 @@ The part reads the root status events of each run it follows every 3 seconds, an
 | `stopped` | the run was stopped | the reason, or "The run was stopped." |
 
 The part sends a run's reports in order, one at a time. It tries a failed report again after 10
-seconds, then 1, 5 and 15 minutes, then drops it, and each failure is an `error` line in the log. A run keeps the
-report target and settings its trigger had when it started. `~/.sous/triggers/reports.json` keeps
-the runs followed, so a restart neither loses nor repeats a report. A report never changes the run.
+seconds, then 1, 5 and 15 minutes, then drops it, and each failure is an `error` line in the log.
+A run keeps the report target and settings its trigger had when it started.
+`~/.sous/triggers/reports.json` keeps the runs followed and the reports still to send, so a restart
+loses no report. A report sent just before the server stopped may be sent again. A report never
+changes the run.
 
 ### On and off
 
