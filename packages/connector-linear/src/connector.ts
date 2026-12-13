@@ -4,7 +4,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
-import { MARK, commentDelivery, issueDeliveries, webhookDeliveries, type LinearComment, type LinearIssue } from "./linear.js";
+import { MARK, commentDelivery, issueDeliveries, webhookDeliveries, type HistoryEntry, type LinearComment, type LinearIssue } from "./linear.js";
 
 /** What settings.user must be. */
 const SELF = "the id of the Linear user sous acts as, a machine account of its own";
@@ -12,8 +12,19 @@ const SELF = "the id of the Linear user sous acts as, a machine account of its o
 /** Linear's API, when settings.api does not name another. */
 const DEFAULT_API = "https://api.linear.app";
 
-/** How many pages of issues, and of comments, one poll reads at most. */
+/** How many pages of issues, of comments, and of one issue's further history, one poll reads at most. */
 const MAX_PAGES = 5;
+
+/**
+ * Page sizes. Linear refuses a query over 10,000 points of complexity, and a connection multiplies
+ * its children's points by its page size, so the pages stay small: about 2,600 points a page of
+ * issues and 1,600 a page of comments. test/cost.test.ts reckons them.
+ */
+const ISSUE_PAGE = 10;
+const COMMENT_PAGE = 50;
+const HISTORY_FIRST = 20;
+const HISTORY_PAGE = 50;
+const LABEL_PAGE = 20;
 
 /** The cursor of a baseline on a team with no issue and no comment yet. */
 const START_OF_TIME = "1970-01-01T00:00:00.000Z";
@@ -25,22 +36,33 @@ const TEAM_FILTER = "team: { key: { eq: $team } }";
 const USER = "id name app";
 const BOT = "name type";
 const STATE = "name type";
-const LABELS = "labels { nodes { id name } }";
-const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
+const LABELS = `labels(first: ${LABEL_PAGE}) { nodes { id name } }`;
+const ENTRY = `id createdAt actor { ${USER} } botActor { ${BOT} } addedLabels { id name } addedLabelIds removedLabels { id name } removedLabelIds fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription`;
 
-const BASELINE = `query SousBaseline($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { ${TEAM_FILTER} }) { nodes { updatedAt } } comments(first: 1, filter: { issue: { ${TEAM_FILTER} } }) { nodes { createdAt } } }`;
+const LATEST = `query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { ${TEAM_FILTER} }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { ${TEAM_FILTER} } }) { nodes { createdAt } } }`;
 
-const HISTORY = `history(first: 50) { nodes { id createdAt actor { ${USER} } botActor { ${BOT} } addedLabels { id name } removedLabels { id name } fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription } }`;
+const ISSUES = `query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: ${ISSUE_PAGE}, before: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } history(first: ${HISTORY_FIRST}) { nodes { ${ENTRY} } pageInfo { hasNextPage endCursor } } } pageInfo { endCursor } } }`;
 
-const ISSUES = `query SousIssues($team: String!, $after: DateTimeOrDuration!, $page: String) { issues(first: 50, after: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $after } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } ${HISTORY} } ${PAGE_INFO} } }`;
+const HISTORY = `query SousHistory($issue: String!, $page: String) { issue(id: $issue) { history(first: ${HISTORY_PAGE}, after: $page) { nodes { ${ENTRY} } pageInfo { hasNextPage endCursor } } } }`;
 
-const COMMENTS = `query SousComments($team: String!, $after: DateTimeOrDuration!, $page: String) { comments(first: 50, after: $page, orderBy: createdAt, filter: { createdAt: { gt: $after }, issue: { ${TEAM_FILTER} } }) { nodes { id body url createdAt user { ${USER} } botActor { ${BOT} } issue { id identifier title url state { ${STATE} } ${LABELS} } } ${PAGE_INFO} } }`;
+const COMMENTS = `query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: ${COMMENT_PAGE}, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { ${TEAM_FILTER} } }) { nodes { id body url createdAt user { ${USER} } botActor { ${BOT} } issue { id identifier title url state { ${STATE} } ${LABELS} } } pageInfo { endCursor } } }`;
 
 const REPORT = "mutation SousReport($issue: String!, $body: String!) { commentCreate(input: { issueId: $issue, body: $body }) { success comment { id url } } }";
 
 interface Connection<T> {
   nodes: T[];
-  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  pageInfo?: { hasNextPage?: boolean; endCursor: string | null };
+}
+
+/**
+ * Where the next poll goes on. `issues` and `comments` are the times up to which each list gave
+ * every event. `scan`, when a poll stopped at its cap in the issues, is the update time of the last
+ * issue it read: the next poll reads the issues from there, still giving events after `issues`.
+ */
+interface Position {
+  issues: string;
+  comments: string;
+  scan?: string;
 }
 
 export const connector: ConnectorDefinition = {
@@ -53,61 +75,113 @@ export const connector: ConnectorDefinition = {
 };
 
 /**
- * Reads the team's events after the cursor time. The rules:
+ * Reads the team's events after the cursor. The rules:
  *
- * - With no cursor, it reads no events: it answers the time of the team's latest change or
- *   comment as the cursor, or the start of time when the team has none.
- * - With a cursor, it reads the issues updated after it, newest first, with their history, then
- *   the comments created after it, newest first. Each list stops at a record at or before the
- *   cursor, or after MAX_PAGES pages.
- * - It answers the deliveries oldest first, by time then id, and the latest time it read as the
- *   new cursor.
+ * - First it asks for the team's latest issue change and latest comment. The later of the two is
+ *   the upper time: this poll gives only events at or before it, so a change made while the poll
+ *   reads its pages comes in the next poll.
+ * - With no cursor, it reads no events and answers the upper time as the cursor, or the start of
+ *   time when the team has none.
+ * - With a cursor, it reads the issues updated after it, oldest first, with their history, then
+ *   the comments made after it and at or before the upper time, oldest first. Each list stops at a
+ *   page that is not full, or after MAX_PAGES pages.
+ * - It answers the deliveries oldest first, by time then id. The next cursor is the upper time,
+ *   or, when a list stopped at its cap, where that list goes on (see Position). A cursor that is
+ *   one time is the same for both lists.
  * - It asks nothing about the API key's own user. Only settings.user makes a user's events a bot's.
  */
 async function poll(call: PollCall): Promise<PollAnswer> {
   const api = apiOf(call.settings);
   const team = teamOf(call.settings);
-  const ask = (query: string, variables: Record<string, unknown>) => graphql(api, call.secrets.LINEAR_API_KEY!, query, variables);
-  if (call.cursor === null) {
-    const data = await ask(BASELINE, { team });
-    const times = [...nodesOf(data.issues).map((node) => node.updatedAt), ...nodesOf(data.comments).map((node) => node.createdAt)];
-    return { deliveries: [], cursor: latest(times.filter((time): time is string => typeof time === "string")) ?? START_OF_TIME };
-  }
-  const after = Date.parse(call.cursor);
-  if (Number.isNaN(after)) throw new Error(`The cursor "${call.cursor}" is not a time. Poll with no cursor to start again.`);
   const self = optionalText(call.settings, "user", SELF);
-  const issues = await readPages<LinearIssue>(after, (issue) => issue.updatedAt, async (page) => {
-    const data = await ask(ISSUES, { team, after: call.cursor, page });
-    return data.issues as Connection<LinearIssue>;
-  });
-  const comments = await readPages<LinearComment>(after, (comment) => comment.createdAt, async (page) => {
-    const data = await ask(COMMENTS, { team, after: call.cursor, page });
-    return data.comments as Connection<LinearComment>;
-  });
-  const deliveries: Delivery[] = [
-    ...issues.flatMap((issue) => issueDeliveries(issue, after, self)),
-    ...comments.map((comment) => commentDelivery(comment, self)).filter((one): one is Delivery => one !== null),
-  ];
+  const ask = (query: string, variables: Record<string, unknown>) => graphql(api, call.secrets.LINEAR_API_KEY!, query, variables);
+  const position = call.cursor === null ? null : readCursor(call.cursor);
+  const data = await ask(LATEST, { team });
+  const times = [...nodesOf(data.issues).map((node) => node.updatedAt), ...nodesOf(data.comments).map((node) => node.createdAt)];
+  const upper = latest(times.filter((time): time is string => typeof time === "string")) ?? START_OF_TIME;
+  if (position === null) return { deliveries: [], cursor: upper };
+  const top = Date.parse(upper);
+  const next: Position = { ...position };
+  const deliveries: Delivery[] = [];
+  if (position.scan !== undefined || top > Date.parse(position.issues)) {
+    // gt one millisecond before the scan time reads the issue with that very time again.
+    const since = position.scan === undefined ? position.issues : new Date(Date.parse(position.scan) - 1).toISOString();
+    const { records, done } = await readPages<LinearIssue>(ISSUE_PAGE, async (page) => (await ask(ISSUES, { team, since, page })).issues);
+    const after = Date.parse(position.issues);
+    for (const issue of records) deliveries.push(...issueDeliveries(issue, await historyOf(issue, after, ask), after, top, self));
+    delete next.scan;
+    if (done) next.issues = latest([position.issues, upper])!;
+    else next.scan = records.at(-1)!.updatedAt;
+  }
+  if (top > Date.parse(position.comments)) {
+    const since = position.comments;
+    const { records, done } = await readPages<LinearComment>(COMMENT_PAGE, async (page) => (await ask(COMMENTS, { team, since, upper, page })).comments);
+    const after = Date.parse(since);
+    for (const comment of records) {
+      const time = Date.parse(comment.createdAt);
+      const one = time > after && time <= top ? commentDelivery(comment, self) : null;
+      if (one) deliveries.push(one);
+    }
+    next.comments = done ? upper : records.at(-1)!.createdAt;
+  }
   deliveries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const times = [call.cursor, ...issues.map((issue) => issue.updatedAt), ...comments.map((comment) => comment.createdAt), ...deliveries.map((one) => one.at)];
-  return { deliveries, cursor: latest(times) ?? call.cursor };
+  return { deliveries, cursor: writeCursor(next) };
 }
 
-/** The records of up to MAX_PAGES pages, newest first, until one is at or before `after`. */
-async function readPages<T>(after: number, timeOf: (node: T) => string, read: (page: string | null) => Promise<Connection<T>>): Promise<T[]> {
+/** The records of up to MAX_PAGES pages, and whether the list ended: a page that is not full ends it. */
+async function readPages<T>(size: number, read: (page: string | null) => Promise<unknown>): Promise<{ records: T[]; done: boolean }> {
   const records: T[] = [];
   let page: string | null = null;
   for (let n = 0; n < MAX_PAGES; n++) {
-    const connection = await read(page);
-    if (!connection || !Array.isArray(connection.nodes)) throw new Error("Linear's answer has no list of records.");
-    for (const node of connection.nodes) {
-      if (Date.parse(timeOf(node)) <= after) return records;
-      records.push(node);
-    }
-    if (!connection.pageInfo?.hasNextPage || !connection.pageInfo.endCursor) return records;
-    page = connection.pageInfo.endCursor;
+    const connection = (await read(page)) as Connection<T> | undefined;
+    if (!isObject(connection) || !Array.isArray(connection.nodes)) throw new Error("Linear's answer has no list of records.");
+    records.push(...connection.nodes);
+    const end = connection.pageInfo?.endCursor;
+    if (connection.nodes.length < size || !end) return { records, done: true };
+    page = end;
   }
-  return records;
+  return { records, done: false };
+}
+
+/**
+ * The issue's history entries, newest first: the first page the issue came with, then further
+ * pages while the oldest entry read is still after `after`, up to MAX_PAGES more.
+ */
+async function historyOf(issue: LinearIssue, after: number, ask: (query: string, variables: Record<string, unknown>) => Promise<Record<string, unknown>>): Promise<HistoryEntry[]> {
+  const entries = [...(issue.history?.nodes ?? [])];
+  let info = issue.history?.pageInfo;
+  for (let n = 0; n < MAX_PAGES && info?.hasNextPage && info.endCursor && entries.length > 0 && Date.parse(entries.at(-1)!.createdAt) > after; n++) {
+    const data = await ask(HISTORY, { issue: issue.id, page: info.endCursor });
+    const history = isObject(data.issue) ? (data.issue.history as Connection<HistoryEntry> | undefined) : undefined;
+    if (!isObject(history) || !Array.isArray(history.nodes)) throw new Error("Linear's answer has no list of records.");
+    entries.push(...history.nodes);
+    info = history.pageInfo;
+  }
+  return entries;
+}
+
+/** The cursor as a Position. A cursor is one time, or the JSON of a Position. */
+function readCursor(cursor: string): Position {
+  const wrong = new Error(`The cursor "${cursor}" is not a time. Poll with no cursor to start again.`);
+  let position: Position;
+  if (cursor.startsWith("{")) {
+    let value: unknown;
+    try {
+      value = JSON.parse(cursor);
+    } catch {
+      throw wrong;
+    }
+    if (!isObject(value)) throw wrong;
+    position = { issues: value.issues as string, comments: value.comments as string, ...(value.scan === undefined ? {} : { scan: value.scan as string }) };
+  } else {
+    position = { issues: cursor, comments: cursor };
+  }
+  for (const time of Object.values(position)) if (typeof time !== "string" || Number.isNaN(Date.parse(time))) throw wrong;
+  return position;
+}
+
+function writeCursor(position: Position): string {
+  return position.scan === undefined && position.issues === position.comments ? position.issues : JSON.stringify(position);
 }
 
 /**
@@ -146,6 +220,11 @@ async function report(call: ReportCall): Promise<void> {
 
 /** Sends one GraphQL request and answers its data. Linear's refusal is an error with its sentence. */
 async function graphql(api: string, key: string, query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> {
+  try {
+    new Headers({ authorization: key });
+  } catch {
+    throw new Error("LINEAR_API_KEY is not a valid header value. Check it for a line break or a character that is not ASCII.");
+  }
   let response: Response;
   try {
     response = await fetch(`${api}/graphql`, {

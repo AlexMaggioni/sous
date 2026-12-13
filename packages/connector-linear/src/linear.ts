@@ -33,7 +33,9 @@ export interface HistoryEntry {
   actor: LinearUser | null;
   botActor: LinearBot | null;
   addedLabels: LinearLabel[] | null;
+  addedLabelIds?: string[] | null;
   removedLabels: LinearLabel[] | null;
+  removedLabelIds?: string[] | null;
   fromState: LinearState | null;
   toState: LinearState | null;
   toAssignee: { id: string; name: string } | null;
@@ -55,7 +57,7 @@ export interface LinearIssue {
   labels: { nodes: LinearLabel[] };
   creator: LinearUser | null;
   botActor: LinearBot | null;
-  history: { nodes: HistoryEntry[] };
+  history: { nodes: HistoryEntry[]; pageInfo?: { hasNextPage?: boolean; endCursor: string | null } };
 }
 
 /** A comment with the issue it is on, as the poll query reads it. */
@@ -86,7 +88,10 @@ export const MARK = "Reported by sous.";
 const MARKED = /(?:^|\n\n)Reported by sous\.\s*$/;
 
 /** The state types Linear gives a finished issue. */
-const CLOSED_TYPES = new Set(["completed", "canceled"]);
+const CLOSED_TYPES = new Set(["completed", "canceled", "duplicate"]);
+
+/** A history entry this close to the issue's creation is part of it, such as its first state. */
+const CREATION_MS = 1000;
 
 /** The issue fields whose change a webhook reports as `updated`. Sort orders and the like give nothing. */
 const UPDATED_FIELDS = ["title", "description", "priority", "estimate", "dueDate", "projectId", "projectMilestoneId", "cycleId", "parentId", "teamId"];
@@ -97,7 +102,9 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
 /**
  * The deliveries of an issue read by a poll. The rules:
  *
- * - Only events after `after` (a time in milliseconds) count.
+ * - Only events after `after` and at or before `upper` (times in milliseconds) count.
+ * - `entries` is the issue's history, newest first. An entry made within CREATION_MS of the issue's
+ *   creation is part of the creation, which gives `opened` alone, as a webhook does.
  * - The issue's creation is `opened`, with the id `<issue id>:opened`, the creator as its actor and
  *   the issue without its history as raw.
  * - Each history entry gives `labeled` or `unlabeled` per label, with the label's name in
@@ -109,15 +116,18 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
  * - `self` is the id of sous's own Linear user, settings.user: that user's events are a bot's.
  *   The API key's own user is a person unless settings.user names it.
  */
-export function issueDeliveries(issue: LinearIssue, after: number, self: string | undefined): Delivery[] {
+export function issueDeliveries(issue: LinearIssue, entries: HistoryEntry[], after: number, upper: number, self: string | undefined): Delivery[] {
   const { history, ...rest } = issue;
   const base = issueBase(issue);
+  const created = Date.parse(issue.createdAt);
+  const inWindow = (time: number) => time > after && time <= upper;
   const deliveries: Delivery[] = [];
-  if (Date.parse(issue.createdAt) > after) {
+  if (inWindow(created)) {
     deliveries.push(delivery({ ...base, id: `${issue.id}:opened`, kind: "opened", at: issue.createdAt, actor: actorOf(issue.botActor, issue.creator, self), raw: rest }));
   }
-  for (const entry of history.nodes) {
-    if (Date.parse(entry.createdAt) <= after) continue;
+  for (const entry of entries) {
+    const time = Date.parse(entry.createdAt);
+    if (!inWindow(time) || time - created < CREATION_MS) continue;
     const common = { ...base, at: entry.createdAt, actor: actorOf(entry.botActor, entry.actor, self), raw: entry };
     for (const [kind, id, fields] of entryKinds(entry)) {
       deliveries.push(delivery({ ...common, id: `${entry.id}:${id}`, kind, fields: { ...fields, ...common.fields } }));
@@ -129,8 +139,8 @@ export function issueDeliveries(issue: LinearIssue, after: number, self: string 
 /** The kinds one history entry gives, each with its id's end and its own fields. */
 function entryKinds(entry: HistoryEntry): [Delivery["kind"], string, Record<string, string>][] {
   const kinds: [Delivery["kind"], string, Record<string, string>][] = [];
-  for (const label of entry.addedLabels ?? []) kinds.push(["labeled", `labeled:${label.id}`, { label: label.name }]);
-  for (const label of entry.removedLabels ?? []) kinds.push(["unlabeled", `unlabeled:${label.id}`, { label: label.name }]);
+  for (const label of labelsOf(entry.addedLabels, entry.addedLabelIds)) kinds.push(["labeled", `labeled:${label.id}`, { label: label.name }]);
+  for (const label of labelsOf(entry.removedLabels, entry.removedLabelIds)) kinds.push(["unlabeled", `unlabeled:${label.id}`, { label: label.name }]);
   if (entry.toAssignee) kinds.push(["assigned", "assigned", { assignee: entry.toAssignee.name }]);
   if (entry.toState) {
     const kind = stateKind(entry.fromState?.type ?? null, entry.toState.type);
@@ -138,6 +148,15 @@ function entryKinds(entry: HistoryEntry): [Delivery["kind"], string, Record<stri
   }
   if (kinds.length === 0) kinds.push(["updated", "updated", {}]);
   return kinds;
+}
+
+/**
+ * The labels an entry adds or removes. The ids are the change; the label records may miss a
+ * deleted or hidden label, whose name is then its id.
+ */
+function labelsOf(labels: LinearLabel[] | null, ids: string[] | null | undefined): LinearLabel[] {
+  const names = new Map((labels ?? []).map((label) => [label.id, label.name]));
+  return (ids ?? [...names.keys()]).map((id) => ({ id, name: names.get(id) ?? id }));
 }
 
 /** A move from one state type to another: closed into a finished state, reopened out of one. */
@@ -202,8 +221,9 @@ function markedActor(actor: Delivery["actor"], body: string): Delivery["actor"] 
  * - An Issue `create` is `opened`, with the id `<issue id>:opened`, as a poll gives it.
  * - An Issue `update` reads `updatedFrom`, the old values of what changed: a change of `labelIds`
  *   gives `labeled` or `unlabeled` per label (a removed label's name is not in the payload, so its
- *   fields.label is its id); a change of `stateId` gives `closed`, `reopened` (out of a completed
- *   or canceled issue) or `updated`; a change of `assigneeId` to someone gives `assigned`; a change
+ *   fields.label is its id); a change of `stateId` gives `closed` (into a state of a type in
+ *   CLOSED_TYPES), `reopened` (out of an issue that had `completedAt` or `canceledAt`, which a
+ *   duplicate has too) or `updated`; a change of `assigneeId` to someone gives `assigned`; a change
  *   of a field in UPDATED_FIELDS gives `updated`, once. The id is
  *   `<issue id>:<kind>[:<label, state or assignee id>]:<updatedAt>`.
  * - A Comment `create` is `commented`, with the id `<comment id>:commented`, as a poll gives it.
