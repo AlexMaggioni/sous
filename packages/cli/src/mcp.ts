@@ -210,6 +210,7 @@ function startOf(args: Args, project: string): StartRequest {
 function switchOf(name: string, args: Args, project: string): TriggersSwitch {
   const names = args.names;
   if (names !== undefined && names !== null && (!Array.isArray(names) || !names.every((item) => typeof item === "string"))) throw new Refused(`${name} takes \`names\` as a list of strings.`);
+  if (Array.isArray(names) && args.all === true) throw new Refused(`${name} takes \`names\` or \`all\`, not both.`);
   return { project, ...(Array.isArray(names) ? { names: names as string[] } : {}), ...(args.all === true ? { all: true } : {}) };
 }
 

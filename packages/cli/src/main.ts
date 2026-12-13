@@ -67,6 +67,7 @@ Options:
   --no-open            serve: leaves the page closed.
   --stop               serve: stops the server of this home. Its runs go on.
   --project <path>     trigger: the project folder. Left out, the folder sous runs in.
+  --all                trigger on and off: every trigger of the project, in place of names.
   --delivery <id>      trigger test and fire: a saved delivery of the trigger. Left out, a tick for a clock, else the latest saved one.
   --file <path>        trigger test and fire: a delivery as a JSON file, sent whole.
   --limit N            trigger log: the most lines, the newest. Left out, 50.

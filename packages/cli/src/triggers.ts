@@ -4,7 +4,7 @@
 // as the call gave it. It never reads the home's triggers folder. --file reads a delivery from a
 // JSON file here and sends it whole.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DeliveryJson, TriggerLogLine, TriggerLogView, TriggerRow, TriggerTest, TriggerTestRequest } from "@sous-run/sdk";
 import { parse, Usage, valueOf, type Parsed } from "./args.js";
@@ -54,7 +54,10 @@ function oneTrigger(parsed: Parsed, command: string): string {
   return parsed.positionals[0]!;
 }
 
-/** The delivery of --delivery <id> or --file <path>, or none. A file holds a delivery as a JSON object. */
+/** The most bytes a delivery file may hold: the server takes a body of at most 1 MB. */
+const FILE_LIMIT = 1024 * 1024;
+
+/** The delivery of --delivery <id> or --file <path>, or none. A file holds a delivery as a JSON object of at most 1 MB. */
 function deliveryOf(parsed: Parsed, command: string): TriggerTestRequest["delivery"] {
   const id = valueOf(parsed, "delivery");
   const path = valueOf(parsed, "file");
@@ -62,8 +65,10 @@ function deliveryOf(parsed: Parsed, command: string): TriggerTestRequest["delive
   if (path === undefined) return id;
   let given: unknown;
   try {
+    if (statSync(resolve(path)).size > FILE_LIMIT) throw new Usage(`${path} is over 1 MB, the most a delivery may be.`);
     given = JSON.parse(readFileSync(resolve(path), "utf8"));
   } catch (error) {
+    if (error instanceof Usage) throw error;
     throw new Usage(`${path} is not a JSON delivery: ${(error as Error).message}`);
   }
   if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Usage(`${path} is not a JSON delivery: it holds no JSON object.`);
@@ -96,7 +101,9 @@ const ACTIONS: Record<string, { known: Record<string, boolean>; run: Action }> =
       const project = projectOf(parsed);
       const rows = await (await client()).triggers.list({ project });
       if (parsed.options.json) json(rows);
-      else out(rows.length ? rows.flatMap(rowText).join("\n") : `${project}/.sous/triggers.yaml names no trigger.`);
+      // The answer has no field for a problem of the whole file, which gives no rows, so an empty
+      // list can mean a file that is missing, names no trigger, or does not read.
+      else out(rows.length ? rows.flatMap(rowText).join("\n") : `No trigger: ${project}/.sous/triggers.yaml is missing, names none, or does not read.`);
       return 0;
     },
   },
