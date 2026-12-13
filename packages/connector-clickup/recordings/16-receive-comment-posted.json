@@ -1,0 +1,71 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "CLICKUP_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "event": "taskCommentPosted",
+    "history_items": [
+      {
+        "id": "2800803631413624919",
+        "type": 1,
+        "date": "1765620660000",
+        "field": "comment",
+        "parent_id": "901200001",
+        "data": {},
+        "source": null,
+        "user": {
+          "id": 81234567,
+          "username": "Dana Reyes",
+          "email": "dana@example.com"
+        },
+        "before": null,
+        "after": "648893191",
+        "comment": {
+          "id": "648893191",
+          "date": "1765620660000",
+          "parent": "86c1aaa01",
+          "type": 1,
+          "comment": [
+            {
+              "text": "Please also check the reset link.",
+              "attributes": {}
+            },
+            {
+              "text": "\n",
+              "attributes": {}
+            }
+          ],
+          "text_content": "Please also check the reset link.\n",
+          "user": {
+            "id": 81234567,
+            "username": "Dana Reyes",
+            "email": "dana@example.com"
+          }
+        }
+      }
+    ],
+    "task_id": "86c1aaa01",
+    "webhook_id": "4b67ac88-e506-4a29-9d42-26e504e3435e"
+  },
+  "prove": {
+    "secret": "CLICKUP_WEBHOOK_SECRET",
+    "header": "x-signature",
+    "hmac": "sha256"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "2800803631413624919",
+        "kind": "commented",
+        "item": "clickup:86c1aaa01"
+      }
+    ]
+  }
+}

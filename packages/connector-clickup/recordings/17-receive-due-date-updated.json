@@ -1,0 +1,52 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "CLICKUP_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "event": "taskUpdated",
+    "history_items": [
+      {
+        "id": "2800792714143635886",
+        "type": 1,
+        "date": "1765620720000",
+        "field": "due_date",
+        "parent_id": "901200001",
+        "data": {
+          "due_date_time": true,
+          "old_due_date_time": false
+        },
+        "source": null,
+        "user": {
+          "id": 81234567,
+          "username": "Dana Reyes",
+          "email": "dana@example.com"
+        },
+        "before": "1765706400000",
+        "after": "1765792800000"
+      }
+    ],
+    "task_id": "86c1aaa01",
+    "webhook_id": "4b67ac88-e506-4a29-9d42-26e504e3435e"
+  },
+  "prove": {
+    "secret": "CLICKUP_WEBHOOK_SECRET",
+    "header": "x-signature",
+    "hmac": "sha256"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "2800792714143635886",
+        "kind": "updated",
+        "item": "clickup:86c1aaa01"
+      }
+    ]
+  }
+}
