@@ -110,6 +110,37 @@ export interface Answers {
   report: ReportAnswer;
 }
 
+/** The keys of a delivery, in the order of 4.1. */
+const DELIVERY_KEYS = ["id", "source", "kind", "item", "actor", "title", "body", "link", "at", "labels", "fields", "raw"];
+
+/** An ISO time with a date, a time and a zone, such as 2026-12-13T10:00:00Z. */
+const ISO_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+const isFilledText = (value: unknown): value is string => isText(value) && value !== "";
+
+const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+/** Whether text is an ISO time of a day that exists, such as no 31 February. */
+function isIsoTime(value: unknown): boolean {
+  const match = isText(value) ? ISO_TIME.exec(value) : null;
+  if (!match) return false;
+  const [, year, month, day, hour, minute] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day && hour < 24 && minute < 60 && !Number.isNaN(Date.parse(value as string));
+}
+
+/** The keys of an object that are not in the list, as one sentence each. */
+function extraKeys(value: Record<string, unknown>, keys: string[], what: string): string[] {
+  return Object.keys(value)
+    .filter((key) => !keys.includes(key))
+    .map((key) => `${what} has the key "${key}", which the protocol does not know.`);
+}
+
 /**
  * The problems with a delivery's shape, as plain sentences, or an empty list for a good one.
  * Each key of 4.1 is checked: id, source and kind are text that is not empty, at is an ISO time,
@@ -117,9 +148,81 @@ export interface Answers {
  * is a problem too, so a misspelled key does not pass unseen.
  */
 export function checkDelivery(value: unknown): string[] {
-  void value;
-  throw new Error("checkDelivery is not built yet.");
+  if (!isObject(value)) return ["A delivery must be a JSON object."];
+  const problems: string[] = [];
+  const has = (key: string) => value[key] !== undefined;
+  for (const key of ["id", "source", "kind"]) {
+    if (!isFilledText(value[key])) problems.push(`The delivery's ${key} must be text that is not empty.`);
+  }
+  if (has("item") && !isText(value.item)) problems.push("The delivery's item, when it has one, must be text.");
+  if (has("actor")) {
+    const actor = value.actor;
+    if (!isObject(actor) || !isText(actor.name) || typeof actor.bot !== "boolean" || Object.keys(actor).length !== 2) {
+      problems.push("The delivery's actor, when it has one, must be an object with a name, as text, and bot, true or false.");
+    }
+  }
+  for (const key of ["title", "body", "link"]) {
+    if (has(key) && !isText(value[key])) problems.push(`The delivery's ${key}, when it has one, must be text.`);
+  }
+  if (!isIsoTime(value.at)) {
+    problems.push(`The delivery's at must be an ISO time with its zone, such as 2026-12-13T10:00:00Z, not ${JSON.stringify(value.at) ?? "nothing"}.`);
+  }
+  if (has("labels") && !isTextList(value.labels)) problems.push("The delivery's labels, when it has them, must be a list of text.");
+  if (has("fields")) {
+    const fields = value.fields;
+    if (!isObject(fields)) problems.push("The delivery's fields, when it has them, must be an object.");
+    else {
+      for (const [name, field] of Object.entries(fields)) {
+        if (field !== null && !["string", "number", "boolean"].includes(typeof field)) {
+          problems.push(`The delivery's field "${name}" must be text, a number, true, false or null.`);
+        }
+      }
+    }
+  }
+  if (!has("raw")) problems.push("The delivery's raw must hold the source's own payload. Give null when there is none.");
+  problems.push(...extraKeys(value, DELIVERY_KEYS, "The delivery"));
+  return problems;
 }
+
+/** The problems of each delivery of a list, each after the delivery's place, counted from 1. */
+function checkDeliveries(value: unknown): string[] {
+  if (!Array.isArray(value)) return ["The answer's deliveries must be a list."];
+  return value.flatMap((delivery, at) =>
+    checkDelivery(delivery).map((problem) => `Delivery ${at + 1}: ${problem[0].toLowerCase()}${problem.slice(1)}`),
+  );
+}
+
+/** The verbs a connector may define, other than describe, which the helper answers. */
+const DEFINED_VERBS: string[] = VERBS.filter((verb) => verb !== "describe");
+
+const ANSWER_CHECKS: Record<Verb, (answer: Record<string, unknown>) => string[]> = {
+  describe(answer) {
+    const problems: string[] = [];
+    for (const key of ["name", "version"]) if (!isFilledText(answer[key])) problems.push(`The answer's ${key} must be text that is not empty.`);
+    if (!isTextList(answer.verbs) || answer.verbs.some((verb) => !DEFINED_VERBS.includes(verb))) {
+      problems.push(`The answer's verbs must be a list of ${DEFINED_VERBS.join(", ")}.`);
+    }
+    if (!isTextList(answer.secrets)) problems.push("The answer's secrets must be a list of names.");
+    return [...problems, ...extraKeys(answer, ["name", "version", "verbs", "secrets"], "The answer")];
+  },
+  poll(answer) {
+    const problems = checkDeliveries(answer.deliveries);
+    if (!isText(answer.cursor)) problems.push("The answer's cursor must be text, which the next poll gets back.");
+    return [...problems, ...extraKeys(answer, ["deliveries", "cursor"], "The answer")];
+  },
+  receive(answer) {
+    if (answer.accept === true) return [...checkDeliveries(answer.deliveries), ...extraKeys(answer, ["accept", "deliveries"], "The answer")];
+    if (answer.accept === false) {
+      const problems = isFilledText(answer.why) ? [] : ["The answer's why must say, as text, why the request is refused."];
+      return [...problems, ...extraKeys(answer, ["accept", "why"], "The answer")];
+    }
+    return ["The answer's accept must be true, with deliveries, or false, with why."];
+  },
+  report(answer) {
+    const problems = answer.ok === true ? [] : ["The answer must be { \"ok\": true }."];
+    return [...problems, ...extraKeys(answer, ["ok"], "The answer")];
+  },
+};
 
 /**
  * The problems with a verb's answer, as plain sentences, or an empty list for a good one. Each
@@ -127,7 +230,7 @@ export function checkDelivery(value: unknown): string[] {
  * the delivery's place in the list. A key the verb's answer lacks is a problem.
  */
 export function checkAnswer(verb: string, value: unknown): string[] {
-  void verb;
-  void value;
-  throw new Error("checkAnswer is not built yet.");
+  if (!(VERBS as readonly string[]).includes(verb)) return [`"${verb}" is not a verb of the protocol. The verbs are ${VERBS.join(", ")}.`];
+  if (!isObject(value)) return [`The answer to ${verb} must be a JSON object.`];
+  return ANSWER_CHECKS[verb as Verb](value);
 }

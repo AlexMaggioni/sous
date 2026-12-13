@@ -2,7 +2,8 @@
 // environment to the answer it writes and its exit code. helper.ts reads them from the process.
 // docs/features/triggers/DESIGN.md section 6.3 describes the helper.
 
-import type { PollAnswer, ReceiveAnswer, ReportRequest, Settings } from "./protocol.js";
+import { REPORT_STATUSES, VERBS, checkAnswer, checkDelivery } from "./protocol.js";
+import type { DescribeAnswer, PollAnswer, ReceiveAnswer, ReportRequest, Settings } from "./protocol.js";
 
 /** What every verb's function gets besides its request: each declared secret, by its name. */
 interface WithSecrets {
@@ -71,7 +72,128 @@ export interface ProgramOutput {
  *   exit code 1. Every other answer exits with 0.
  */
 export async function answerCall(definition: ConnectorDefinition, input: ProgramInput): Promise<ProgramOutput> {
-  void definition;
-  void input;
-  throw new Error("answerCall is not built yet.");
+  try {
+    return { answer: await answerVerb(definition, input), code: 0 };
+  } catch (error) {
+    return { answer: { error: sentenceOf(error) }, code: 1 };
+  }
+}
+
+/** An error the helper raises, whose message is the sentence the program answers. */
+class Refusal extends Error {}
+
+/** The sentence of a thrown value. */
+function sentenceOf(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  const text = String(error);
+  return text && text !== "[object Object]" ? text : "The connector failed with no message.";
+}
+
+const DEFINED = ["poll", "receive", "report"] as const;
+
+/** The answer of one call. Throws a Refusal, or what the verb's function throws. */
+async function answerVerb(definition: ConnectorDefinition, { argv, stdin, env }: ProgramInput): Promise<unknown> {
+  const verb = argv[2];
+  if (!verb) throw new Refusal(`Give a verb after the program: ${VERBS.join(", ")}.`);
+  if (!(VERBS as readonly string[]).includes(verb)) throw new Refusal(`"${verb}" is not a verb of the protocol. The verbs are ${VERBS.join(", ")}.`);
+  if (verb === "describe") {
+    const answer: DescribeAnswer = {
+      name: definition.name,
+      version: definition.version,
+      verbs: DEFINED.filter((name) => typeof definition[name] === "function"),
+      secrets: [...(definition.secrets ?? [])],
+    };
+    return answer;
+  }
+  const defined = verb as (typeof DEFINED)[number];
+  if (typeof definition[defined] !== "function") throw new Refusal(`The connector ${definition.name} has no verb ${verb}.`);
+  const request = readRequest(stdin);
+  const settings = request.settings ?? {};
+  if (!isObject(settings)) throw new Refusal("The request's settings must be an object.");
+  if (verb === "poll") {
+    const cursor = request.cursor ?? null;
+    if (cursor !== null && typeof cursor !== "string") throw new Refusal("The request's cursor must be text, or null for the first poll.");
+    const secrets = readSecrets(definition, env);
+    return checked("poll", await definition.poll!({ settings, cursor, secrets }));
+  }
+  if (verb === "receive") {
+    const { headers, body } = readWebhook(request);
+    const secrets = readSecrets(definition, env);
+    return checked("receive", await definition.receive!({ settings, headers, body, secrets }));
+  }
+  const report = readReport(request, settings);
+  const secrets = readSecrets(definition, env);
+  await definition.report!({ ...report, secrets });
+  return { ok: true };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The request, from the stdin text. */
+function readRequest(stdin: string): Record<string, unknown> {
+  let request: unknown;
+  try {
+    request = JSON.parse(stdin);
+  } catch (error) {
+    throw new Refusal(`The request on stdin is not JSON: ${sentenceOf(error)}`);
+  }
+  if (!isObject(request)) throw new Refusal("The request on stdin must be a JSON object.");
+  return request;
+}
+
+/** Each declared secret, from the environment. A missing or empty one is named. */
+function readSecrets(definition: ConnectorDefinition, env: ProgramInput["env"]): Record<string, string> {
+  const names = definition.secrets ?? [];
+  const missing = names.filter((name) => !env[name]);
+  if (missing.length === 1) throw new Refusal(`The secret ${missing[0]} is not in the environment. Add it to the trigger's secrets.`);
+  if (missing.length) throw new Refusal(`The secrets ${missing.join(", ")} are not in the environment. Add them to the trigger's secrets.`);
+  return Object.fromEntries(names.map((name) => [name, env[name] as string]));
+}
+
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+/** The headers, with lower-case names, and the raw body of a receive request. */
+function readWebhook(request: Record<string, unknown>): { headers: Record<string, string>; body: Buffer } {
+  const headers = request.headers ?? {};
+  if (!isObject(headers) || Object.values(headers).some((value) => typeof value !== "string")) {
+    throw new Refusal("The request's headers must be an object of text values.");
+  }
+  if (typeof request.body64 !== "string" || !BASE64.test(request.body64)) throw new Refusal("The request's body64 must be the body in base64.");
+  return {
+    headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value as string])),
+    body: Buffer.from(request.body64, "base64"),
+  };
+}
+
+/** The report request, checked. */
+function readReport(request: Record<string, unknown>, settings: Settings): ReportRequest {
+  const { item, delivery, status, text, run, link, results = {} } = request;
+  const problems = checkDelivery(delivery);
+  if (problems.length) throw new Refusal(`The request's delivery is wrong. ${problems.join(" ")}`);
+  if (!(REPORT_STATUSES as readonly unknown[]).includes(status)) throw new Refusal(`The request's status must be one of ${REPORT_STATUSES.join(", ")}.`);
+  if (typeof text !== "string") throw new Refusal("The request's text must be text.");
+  if (typeof run !== "string" || !run) throw new Refusal("The request's run must be the run's id.");
+  if (item !== undefined && typeof item !== "string") throw new Refusal("The request's item, when it has one, must be text.");
+  if (link !== undefined && typeof link !== "string") throw new Refusal("The request's link, when it has one, must be text.");
+  if (!isObject(results) || Object.values(results).some((value) => typeof value !== "string")) {
+    throw new Refusal("The request's results must be an object of text values.");
+  }
+  return {
+    settings,
+    ...(item === undefined ? {} : { item }),
+    delivery: delivery as ReportRequest["delivery"],
+    status: status as ReportRequest["status"],
+    text,
+    run,
+    ...(link === undefined ? {} : { link }),
+    results: results as Record<string, string>,
+  };
+}
+
+/** The answer of a verb, once it passes checkAnswer. */
+function checked(verb: "poll" | "receive", answer: unknown): unknown {
+  const problems = checkAnswer(verb, answer);
+  if (problems.length) throw new Refusal(`The connector's ${verb} gave a wrong answer. ${problems.join(" ")}`);
+  return answer;
 }
