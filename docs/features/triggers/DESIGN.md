@@ -519,8 +519,14 @@ kinds where the service has them: `opened`, `labeled`, `unlabeled`, `commented`,
 | Jira | `GET /rest/api/3/search/jql` on `updated >=`, with the changelog, cursor the time and the seen keys | a secret in the address | an issue comment | `jira:<key>` |
 | Linear | GraphQL `issueHistory` on `updatedAt >`, cursor the time | `Linear-Signature` HMAC | an issue comment | `linear:<identifier>` |
 
-Each marks a delivery from its token's own user, or from an account the service flags as a bot,
-with `bot: true`.
+Each marks a delivery with `bot: true` in three cases: the service flags its account as a bot or
+an app, it is a comment that sous's own report wrote, or its account is one the trigger's settings
+name as sous's own. A report puts a mark in its comment, such as `<!-- sous -->` where the service
+hides HTML comments, so a later poll or webhook knows it. A connector does not mark every action
+of its token's user, since on one person's machine that token is often the person's own.
+
+A service's poll may lack some kinds. GitHub's issue events have no `opened` and no `commented`,
+so a GitHub trigger that needs them receives webhooks.
 
 ### 6.6 The stand-in connector
 
@@ -894,6 +900,11 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     its file names. A GitHub trigger that polls has a token and no webhook secret, and one that
     receives webhooks has the secret and maybe a token to report. With one list for every verb,
     the helper would refuse the poll for lack of a secret it never reads.
+38. **A bot is a bot account, sous's own comment, or an account the settings name.** The scope
+    asks that sous never react to its own comments. Marking every action of the token's user as
+    a bot's would do that too, but a person who runs sous with their own token would then see
+    their own labels start nothing. So a report marks its comment, and the connector knows the
+    mark. A person who gives sous a machine account names it in the trigger's settings.
 
 ## 13. Build
 

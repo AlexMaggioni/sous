@@ -64,6 +64,8 @@ export interface ReceiveRequest {
   settings: Settings;
   /** The webhook request's headers, with lower-case names. */
   headers: Record<string, string>;
+  /** The webhook address's query parameters, as texts. */
+  query: Record<string, string>;
   /** The raw body, in base64. */
   body64: string;
 }
