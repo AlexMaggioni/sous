@@ -4,11 +4,10 @@ name: Release
 # packages and the GitHub release.
 #
 # npm takes the packages through trusted publishing: GitHub's OIDC token proves the run is this
-# workflow of this repository, so no npm token is stored. Both @sous-run/harnesses and
-# @sous-run/cli name this repository and release.yml as their trusted publisher on npmjs.com. npm
-# only lets a package that exists have one, so the first version is published by hand.
-# CONTRIBUTING.md has the steps. @sous-run/engine stays on npm at 0.1.0 and is no longer
-# published.
+# workflow of this repository, so no npm token is stored. Each of @sous-run/harnesses,
+# @sous-run/sdk, @sous-run/engine and @sous-run/cli names this repository and release.yml as its
+# trusted publisher on npmjs.com. npm only lets a package that exists have one, so a package's
+# first version is published by hand. CONTRIBUTING.md has the steps.
 on:
   push:
     tags: ["v*"]
@@ -43,14 +42,14 @@ jobs:
       - run: pnpm test
       - name: Publish to npm
         # pnpm pack turns workspace:* into the version. npm publishes, since trusted publishing
-        # needs npm 11.5.1 or newer. A version already on the registry is skipped, so a rerun of
-        # this job is safe.
+        # needs npm 11.5.1 or newer. Each package goes after the ones it depends on. A version
+        # already on the registry is skipped, so a rerun of this job is safe.
         run: |
           npm install --global npm@11
           tag="${{ steps.version.outputs.prerelease == 'true' && 'next' || 'latest' }}"
           version="${{ steps.version.outputs.version }}"
           mkdir -p packed
-          for name in harnesses cli; do
+          for name in harnesses sdk engine cli; do
             if npm view "@sous-run/$name@$version" version >/dev/null 2>&1; then
               echo "@sous-run/$name@$version is on npm already"
               continue

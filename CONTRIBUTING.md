@@ -47,23 +47,45 @@ the push when it fails.
 
 ## Releases
 
-A release is one version for the two published packages, `@sous-run/cli` and
-`@sous-run/harnesses`. Write its section in `CHANGELOG.md` as `## 0.2.0 (unreleased)`, then run
-`pnpm release 0.2.0` on `main`. That dates the section, sets the version, commits and tags
-`v0.2.0`. Pushing the tag starts `.github/workflows/release.yml`, which runs the tests, publishes
-to npm and makes the GitHub release. A version such as `0.2.0-rc.1` goes to npm's `next` tag.
-
-The workflow publishes through npm's trusted publishing, so the repository stores no npm token.
-npm only lets a package that exists name its trusted publisher, so a new package's first version
-goes out by hand, once, from a machine logged in to npm with an account in the `sous-run` org:
+A release is one version for the four published packages, `@sous-run/cli`, `@sous-run/engine`,
+`@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
+`## 0.4.0 (unreleased)`. Then, on an up-to-date `main`:
 
 ```sh
-pnpm install && pnpm build
-pnpm release 0.1.0
-for name in harnesses cli; do (cd packages/$name && pnpm publish --access public); done
-git push origin main v0.1.0
+pnpm release 0.4.0
+git push origin HEAD:release-0.4.0
+gh pr create --base main --head release-0.4.0 --title "Release 0.4.0" --body "Release 0.4.0."
 ```
 
-Then, on npmjs.com, open each package. Under Settings, add a trusted publisher: GitHub Actions,
-the repository `AlexMaggioni/sous`, the workflow `release.yml`. Every later version goes out
-through the tag alone.
+`pnpm release` dates the section, sets the version, commits and tags `v0.4.0`. `main` takes changes
+only through a pull request. Once the pull request's checks pass, merge it with a merge commit, so
+the tagged commit is on `main`. Then push the tag:
+
+```sh
+git push origin v0.4.0
+```
+
+The tag starts `.github/workflows/release.yml`, which runs the tests, publishes to npm and makes the
+GitHub release. It skips a package whose version npm has already. A version such as `0.4.0-rc.1`
+goes to npm's `next` tag.
+
+The workflow publishes through npm's trusted publishing, so the repository stores no npm token.
+npm only lets a package that exists name its trusted publisher, so a package npm does not have yet
+gets its first version by hand, once, from a machine logged in to npm with an account in the
+`sous-run` org. `@sous-run/sdk` is new in 0.4.0. Do this after the merge and before you push the
+tag. The loop publishes only the packages `npm view` does not find, so the tag's workflow still
+publishes the rest, with its tests and provenance:
+
+```sh
+git checkout main && git pull
+pnpm install && pnpm build
+for name in harnesses sdk engine cli; do
+  npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
+done
+```
+
+Then, on npmjs.com, open each package the loop published. Under Settings, add a trusted publisher:
+GitHub Actions, the repository `AlexMaggioni/sous`, the workflow `release.yml`. A package npm has
+at an older version needs no step by hand. Check that its Settings still name that trusted
+publisher, and the workflow publishes the new version over the old one. Every later version goes
+out through the tag alone.
