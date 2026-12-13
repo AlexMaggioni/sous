@@ -201,3 +201,15 @@ test("a signed body that is not JSON, or a mapped event with no delivery id, is 
   assert.equal(answer.accept, false);
   assert.match((answer as { why: string }).why, /X-GitHub-Delivery/);
 });
+
+test("an issues webhook whose issue has no time, or a comment with none, is refused with a sentence", async () => {
+  const issue = { ...(labeled.body as { issue: object }).issue, updated_at: undefined, created_at: undefined };
+  const noIssueTime = await runReceive({ ...labeled, body: { ...(labeled.body as object), issue } });
+  assert.deepEqual(checkAnswer("receive", noIssueTime), []);
+  assert.equal(noIssueTime.accept, false);
+  assert.match((noIssueTime as { why: string }).why, /updated_at/);
+  const comment = { ...(commented.body as { comment: object }).comment, created_at: undefined };
+  const noCommentTime = await runReceive({ ...commented, body: { ...(commented.body as object), comment } });
+  assert.equal(noCommentTime.accept, false);
+  assert.match((noCommentTime as { why: string }).why, /created_at/);
+});
