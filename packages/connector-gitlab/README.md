@@ -1,0 +1,151 @@
+# @sous-run/connector-gitlab
+
+The sous connector for GitLab issues. A trigger with it starts a run when an issue of a GitLab
+project opens, closes, gets a label or a comment, and posts the run's reports as notes on the
+issue. It polls GitLab's REST API, or receives the project's webhooks.
+
+```yaml
+# .sous/triggers.yaml
+triggers:
+  issues-labeled:
+    connector: "@sous-run/connector-gitlab@0.2.0"
+    settings:
+      project: acme/app
+    secrets: [GITLAB_TOKEN]
+    poll: 1m
+    when:
+      kind: labeled
+      fields.label: sous
+    workflow: implement-ticket
+    inputs:
+      ticket: "{{ item }}"
+      title: "{{ title }}"
+    report:
+      to: source
+      link: pr_url
+```
+
+## Settings
+
+| Setting | What it takes | Left out |
+|---|---|---|
+| `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll and to report. A webhook without it names the project by the payload's `path_with_namespace`. |
+| `api` | The address of GitLab's REST API, such as `https://gitlab.example.com/api/v4` for a self-managed GitLab. | `https://gitlab.com/api/v4` |
+| `user` | The username of the token's own user. Webhooks carry no token, so this is how a webhook's delivery learns that the token's user made it. | Polls learn the user from `GET /user`. |
+
+A setting with a problem fails the call with a sentence that names it, such as "The setting
+project is missing."
+
+## Secrets
+
+Each verb reads only the secret it needs, from `~/.sous/secrets.env`:
+
+| Verb | Secret | What it is |
+|---|---|---|
+| `poll` | `GITLAB_TOKEN` | An access token with the `api` scope, sent as `PRIVATE-TOKEN`. `read_api` is enough for polling alone. |
+| `receive` | `GITLAB_WEBHOOK_SECRET` | The webhook's secret token. |
+| `report` | `GITLAB_TOKEN` | The same token. It needs the `api` scope to post notes. |
+
+A project access token is the best fit: it reaches the one project, and GitLab names its user
+`project_<id>_bot_<random>`, which the connector always marks as a bot.
+
+## What it gives
+
+Every delivery's `item` is `gitlab:<project>#<iid>`, such as `gitlab:acme/app#3`, and its
+`source` is `gitlab`. `actor.name` is the GitLab username. `title`, `link` and `labels` are the
+issue's. `at` is GitLab's time of the event. `fields.state` is GitLab's word for the issue's state
+after the event: `opened` or `closed`. `raw` is GitLab's own payload.
+
+| Kind | Poll | Webhook | Id | Also |
+|---|---|---|---|---|
+| `opened` | an issue event `opened` | Issue Hook, action `open` | `event-<id>`, or `issue-<id>-<at>-opened` | `body` is the description |
+| `closed` | an issue event `closed` | Issue Hook, action `close` | `event-<id>`, or `issue-<id>-<at>-closed` | |
+| `reopened` | an issue event `reopened` | Issue Hook, action `reopen` | `event-<id>`, or `issue-<id>-<at>-reopened` | |
+| `labeled`, `unlabeled` | a label event `add` or `remove` | Issue Hook, action `update`, with `changes.labels` | `label-<id>`, or `issue-<id>-<at>-labeled-<label id>` | `fields.label`, the label's name |
+| `commented` | a note event on an issue | Note Hook on an issue, action `create` | `note-<note id>` for both | `body` and `fields.comment`, the note's text; `link` goes to the note |
+| `assigned` | none | Issue Hook, action `update`, with `changes.assignees` | `issue-<id>-<at>-assigned-<username>` | `fields.assignee`, the username |
+| `updated` | none | Issue Hook, action `update`, with other changes, such as the title or the description | `issue-<id>-<at>-updated` | |
+
+A poll and a webhook give the same id for a comment, since GitLab gives the note's id to both. The
+other kinds have no id that both share, so a trigger should poll or receive, not both.
+
+GitLab's events API has no label or assignee events. So a poll also lists the issues updated since
+the poll before, and reads each one's label events. Assignments and other edits come only from
+webhooks. System notes, such as "added ~bug label", give no delivery: the label event gives it.
+
+A delivery has `actor.bot` true when the username is the token's own user, or a project or group
+access token's bot user (`project_<id>_bot_<random>` or `group_<id>_bot_<random>`). A poll asks
+`GET /user` who the token's user is. A webhook uses the `user` setting.
+
+## Polling
+
+The first poll is a baseline: it gives no deliveries, and its cursor is the newest event's id and
+the newest issue update. Each later poll reads:
+
+1. `GET /user`, for the token's user.
+2. `GET /projects/:id/events?target_type=issue`, then `target_type=note`, newest first, in pages
+   of 100, until the page that reaches the cursor's event id. It reads 10 pages at most per list.
+   With more than 1000 new events of one type since the poll before, the older ones are skipped.
+3. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc`, in pages of 100, 10
+   at most. When it stops at that cap, the next poll goes on from the last issue it read.
+4. `GET /projects/:id/issues/:iid/resource_label_events` for each of those issues.
+5. `GET /projects/:id/issues?iids[]=...` for an event's issue that step 3 did not list.
+
+The deliveries come oldest first. The cursor is a small JSON text: the newest event id read, the
+time the next issue list starts from, and the time after which a label event is new. GitLab's
+issue list takes `updated_after` on or after that time, so an issue can come twice. Its label
+events then give the same ids, and sous drops a repeated id.
+
+## Webhooks
+
+In the project on GitLab, go to Settings, Webhooks, Add new webhook:
+
+1. URL: the trigger's address, which `sous trigger list` prints, behind a public address such as a
+   tunnel to `sous serve`.
+2. Secret token: the value of `GITLAB_WEBHOOK_SECRET`.
+3. Triggers: Issues events and Comments.
+
+The trigger has no `poll`, and its `secrets` list both names:
+
+```yaml
+triggers:
+  issue-comment:
+    connector: "@sous-run/connector-gitlab@0.2.0"
+    settings:
+      project: acme/app
+      user: sous-reporter
+    secrets: [GITLAB_WEBHOOK_SECRET, GITLAB_TOKEN]
+    when:
+      kind: commented
+    workflow: answer-comment
+    inputs:
+      ticket: "{{ item }}"
+      comment: "{{ fields.comment }}"
+```
+
+GitLab sends the secret token as it is in the `X-Gitlab-Token` header. The connector compares it
+with the secret in constant time, and refuses a webhook with no header or another value. It does
+not read GitLab's newer signing token, `webhook-signature`. A webhook of another kind, such as a
+push or a note on a merge request, is accepted with no delivery.
+
+## Reports
+
+A report posts its text as a note on the item's issue, with `POST
+/projects/:id/issues/:iid/notes`. A finished run's link goes on a line of its own after the text.
+A report whose item is not `gitlab:<project>#<iid>` fails with a sentence. The note's author is the
+token's user, so its own Note Hook and its poll give `bot: true`.
+
+## GitLab's documentation
+
+The recordings in `recordings/` follow these pages, field for field where the connector reads a
+field:
+
+- Events API: https://docs.gitlab.com/api/events/
+- Resource label events API: https://docs.gitlab.com/api/resource_label_events/
+- Issues API, the list and its `updated_after` and `iids[]`: https://docs.gitlab.com/api/issues/
+- Notes API, creating an issue note: https://docs.gitlab.com/api/notes/
+- Users API, `GET /user`: https://docs.gitlab.com/api/users/
+- Webhooks, the `X-Gitlab-Token` header: https://docs.gitlab.com/user/project/integrations/webhooks/
+- Webhook events, Issue and Comment events: https://docs.gitlab.com/user/project/integrations/webhook_events/
+- Project access tokens and their bot users: https://docs.gitlab.com/user/project/settings/project_access_tokens/
+- Pagination, `page` and `per_page`: https://docs.gitlab.com/api/rest/

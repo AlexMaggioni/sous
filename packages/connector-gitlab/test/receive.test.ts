@@ -13,10 +13,15 @@ const cases = readdirSync(new URL("../recordings/", import.meta.url)).filter((fi
 const opened = recording("10-receive-opened.json");
 const hook = { "x-gitlab-event": "Issue Hook", "content-type": "application/json" };
 
-test("each receive case of recordings/ is accepted with its deliveries", async () => {
-  assert.ok(cases.length >= 8, cases.join(", "));
+test("each receive case of recordings/ is accepted with its deliveries, or refused when it expects so", async () => {
+  assert.ok(cases.length >= 9, cases.join(", "));
   for (const file of cases) {
     const it = recording(file);
+    if (it.expect?.accept === false) {
+      assert.equal(it.prove, undefined, file);
+      assert.equal((await receive(it.body, it.headers!, it.settings)).accept, false, file);
+      continue;
+    }
     assert.deepEqual(it.prove, { secret: "GITLAB_WEBHOOK_SECRET", header: "x-gitlab-token" }, file);
     const answer = await receive(it.body, { ...it.headers, "x-gitlab-token": "test-secret" }, it.settings);
     const deliveries = accepted(answer);
