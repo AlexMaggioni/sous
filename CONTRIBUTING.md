@@ -29,9 +29,10 @@ sous is developed on macOS, and CI runs the tests on Linux.
 | [`packages/sdk`](packages/sdk) | the types of the API, the client that calls it, and `connect`, which finds or starts the server |
 | [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
+| [`packages/connector`](packages/connector) | the protocol a connector program speaks, and `defineConnector` to write one |
 
-An architecture test keeps the five in line: what each may import, which outside libraries it uses
-and what it exports.
+An architecture test keeps the packages in line: what each may import, which outside libraries it
+uses and what it exports.
 
 ## Tests
 
@@ -50,8 +51,8 @@ the push when it fails.
 
 ## Releases
 
-A release is one version for the four published packages, `@sous-run/cli`, `@sous-run/engine`,
-`@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
+A release is one version for the published packages, `@sous-run/cli`, `@sous-run/connector`,
+`@sous-run/engine`, `@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
 `## 0.4.0 (unreleased)`. Then, on an up-to-date `main`:
 
 ```sh
@@ -75,8 +76,9 @@ goes to npm's `next` tag.
 The workflow publishes through npm's trusted publishing, so the repository stores no npm token.
 npm only lets a package that exists name its trusted publisher, so a package npm does not have yet
 gets its first version by hand, once, from a machine logged in to npm with an account in the
-`sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0. Do this after the merge
-and before you push the tag, on the machine that made the tag. Check out the tagged commit itself,
+`sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0, and
+`@sous-run/connector` is new with triggers. Do this after the merge and before you push the tag,
+on the machine that made the tag. Check out the tagged commit itself,
 so a later merge to `main` can't reach npm in a first version. The loop publishes only the packages
 `npm view` does not find, so the tag's workflow still publishes the rest, with its tests and
 provenance:
@@ -84,7 +86,7 @@ provenance:
 ```sh
 git checkout v0.4.0
 pnpm install && pnpm build
-for name in harnesses sdk engine cli; do
+for name in connector harnesses sdk engine cli; do
   npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
 done
 ```

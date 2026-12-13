@@ -49,7 +49,7 @@ jobs:
           tag="${{ steps.version.outputs.prerelease == 'true' && 'next' || 'latest' }}"
           version="${{ steps.version.outputs.version }}"
           mkdir -p packed
-          for name in harnesses sdk engine cli; do
+          for name in connector harnesses sdk engine cli; do
             if npm view "@sous-run/$name@$version" version >/dev/null 2>&1; then
               echo "@sous-run/$name@$version is on npm already"
               continue
