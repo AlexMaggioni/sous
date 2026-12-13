@@ -13,7 +13,8 @@ ClickUp a label is a tag.
 2. In it, a space and a list, such as `sous test`. Note the list's id, the number after `/li/` in
    the list's address.
 3. The tag `sous` in that space.
-4. A personal API token, from Settings, Apps: `pk_...`.
+4. Your own personal API token, from Settings, Apps: `pk_...`. The story uses your own token,
+   as a person on one machine would, so no setting names it as sous's.
 5. A public `https` address that reaches the sous server, such as a tunnel to it.
 
 ## What to have on the machine
@@ -24,21 +25,13 @@ ClickUp a label is a tag.
 
 ## Steps
 
-1. Learn the token's user id:
-
-   ```sh
-   curl -s -H "Authorization: pk_..." https://api.clickup.com/api/v2/user
-   ```
-
-   It shows `{"user": {"id": ..., "username": ...}}`. Keep `user.id`.
-
-2. Add the token to `~/.sous/secrets.env`:
+1. Add the token to `~/.sous/secrets.env`:
 
    ```
    CLICKUP_TOKEN=pk_...
    ```
 
-3. Add the trigger to the project's `.sous/triggers.yaml`, with the connector from this branch's
+2. Add the trigger to the project's `.sous/triggers.yaml`, with the connector from this branch's
    folder, and commit it:
 
    ```yaml
@@ -47,7 +40,6 @@ ClickUp a label is a tag.
        connector: /path/to/sous/packages/connector-clickup
        settings:
          team: "<workspace id>"
-         user: <user id>
        secrets: [CLICKUP_TOKEN, CLICKUP_WEBHOOK_SECRET]
        when:
          kind: labeled
@@ -60,7 +52,7 @@ ClickUp a label is a tag.
          link: pr_url
    ```
 
-4. Turn it on, and read its address:
+3. Turn it on, and read its address:
 
    ```sh
    sous trigger on clickup-sous
@@ -69,7 +61,7 @@ ClickUp a label is a tag.
 
    `sous trigger list` shows the trigger on, with its address `/hooks/<project>/clickup-sous`.
 
-5. Create the webhook on the list, with the public address in front of that path:
+4. Create the webhook on the list, with the public address in front of that path:
 
    ```sh
    curl -s -X POST "https://api.clickup.com/api/v2/team/<workspace id>/webhook" \
@@ -87,23 +79,28 @@ ClickUp a label is a tag.
    CLICKUP_WEBHOOK_SECRET=<webhook.secret>
    ```
 
-6. Check the setup with `sous doctor`. It shows the trigger's connector answers `describe` and
+5. Check the setup with `sous doctor`. It shows the trigger's connector answers `describe` and
    both secrets are in the file.
 
-7. In the list, create the task `Add a dark theme`, with a line of text, and no tag yet.
+6. In the list, create the task `Add a dark theme`, with a line of text, and no tag yet.
    `sous trigger log clickup-sous` shows the `opened` delivery, filtered, since its kind is not
    `labeled`, and no run.
 
-8. Give the task the tag `sous`. Within seconds:
+7. Give the task the tag `sous`. Within seconds:
    - `sous trigger log clickup-sous` shows one `labeled` delivery that started a run, and its
      duplicate from `taskUpdated` dropped as `duplicate`.
    - `sous status` shows the run.
-   - The task shows a comment from the token's user saying the run started.
+   - The task shows a comment from you saying the run started, with `Reported by sous.` as its
+     last line. Your own tag started the run although the token is yours.
 
-9. Let the run finish. The task shows a second comment, that the run finished, with the pull
-   request's address on its last line.
+8. Let the run finish. The task shows a second comment, that the run finished, with the pull
+   request's address on the line before `Reported by sous.`
 
-10. `sous trigger log clickup-sous` shows the two comments' deliveries as `bot`, and no second run.
+9. `sous trigger log clickup-sous` shows the two comments' deliveries as `bot`, by their last
+   line, and no second run.
+
+10. Post a comment of your own on the task, such as `Looks good.` The log shows a `commented`
+    delivery, filtered, not `bot`, since it lacks the mark.
 
 ## What else to check while it runs
 

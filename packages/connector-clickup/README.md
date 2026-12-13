@@ -14,7 +14,7 @@ comments. It calls ClickUp's API v2 with the person's API token. Its deliveries 
 | `team` | The workspace id, the number after `app.clickup.com/` in the workspace's address. Poll needs it. | poll refuses |
 | `list` | A list id, or a list of them. Poll reads only these lists. | every list |
 | `space` | A space id, or a list of them. Poll reads only these spaces. | every space |
-| `user` | The id of the token's user. Receive marks that user's changes as from a bot. | only ClickBot is a bot on webhooks |
+| `user` | The user id of an account you gave sous as its own. Its tasks and changes are a bot's. | no account is sous's |
 | `api` | ClickUp's API address. The conformance kit sets it to its own server. | `https://api.clickup.com/api` |
 
 An id is a number, or text of digits. A setting of another shape fails the call with a sentence
@@ -61,9 +61,6 @@ id is `<task id>@<date_updated>`, so a later change gives a new delivery and the
 twice gives the same id. ClickUp names no one who updated or closed a task, so those have no
 actor.
 
-Poll learns the token's own user from `GET /v2/user`, only when a task is new. A task that user or
-ClickBot made is from a bot, so sous drops it.
-
 Poll gives no `labeled`, `unlabeled`, `commented`, `assigned` or `reopened`. Those need the
 webhook. A deleted task gives nothing. A report's comment changes the task's `date_updated`, so a
 poll trigger that matches `kind: updated` on a state alone starts again after each run. Filter on
@@ -99,14 +96,11 @@ duplicate. A tag's id adds `:<tag name>`. Each delivery has the task as `item` a
 entry's `date` as `at`, its `user` as actor, and the whole body as `raw`. Webhook deliveries have
 no title or labels, since ClickUp's body does not give the task.
 
-The token's user is a bot when `settings.user` names it, since receive has no token to ask with.
-Set it, so the report's own comments do not start runs. ClickBot, which acts for ClickUp's
-automations, is always a bot.
-
 ### Setting up the webhook
 
-Create the webhook with the API, with the token of the user it acts for. The endpoint is the address `sous trigger list` prints for the trigger, behind a tunnel or a
-public address, since ClickUp needs `https`.
+Create the webhook with the API, with the token of the user it acts for. The endpoint is the
+address `sous trigger list` prints for the trigger, behind a tunnel or a public address, since
+ClickUp needs `https`.
 
 ```sh
 curl -X POST "https://api.clickup.com/api/v2/team/<team>/webhook" \
@@ -117,14 +111,28 @@ curl -X POST "https://api.clickup.com/api/v2/team/<team>/webhook" \
        "list_id": <list id>}'
 ```
 
-The answer's `webhook.secret` goes into `~/.sous/secrets.env` as `CLICKUP_WEBHOOK_SECRET`. The
-token's user id is `user.id` of `GET /v2/user`, for `settings.user`.
+The answer's `webhook.secret` goes into `~/.sous/secrets.env` as `CLICKUP_WEBHOOK_SECRET`.
+
+## Bots
+
+sous drops a delivery from a bot, so it never answers its own reports. A delivery is a bot's in
+three cases, and only these (design choice 38):
+
+- Its user is ClickBot, which acts for ClickUp's automations.
+- It is a comment whose last line is `Reported by sous.`, the mark each report's comment ends
+  with. ClickUp shows a comment's text as it is, and a comment has no hidden field, so the mark is
+  a short line the reader sees. Poll reads no comments, so only the webhook gives one.
+- Its user is the account `settings.user` names. Set it when you give sous an account of its own.
+  That account's id is `user.id` of `GET /v2/user` with its token.
+
+The token's own user is a person unless `settings.user` names it. With your own token, a tag you
+add starts a run, and the connector never asks ClickUp who the token is.
 
 ## Report
 
 Report posts the report's text as a comment on the item's task, `POST /v2/task/{id}/comment`, with
-the link on a line of its own when the report has one, and `notify_all: false`. An item that is
-not `clickup:<task id>`, or no item, fails with a sentence.
+the link on a line of its own when the report has one, the line `Reported by sous.` last, and
+`notify_all: false`. An item that is not `clickup:<task id>`, or no item, fails with a sentence.
 
 ## A trigger
 
@@ -136,7 +144,6 @@ triggers:
     connector: "@sous-run/connector-clickup@0.2.0"
     settings:
       team: "9012345678"
-      user: 90000001
     secrets: [CLICKUP_TOKEN, CLICKUP_WEBHOOK_SECRET]
     when:
       kind: labeled
@@ -171,8 +178,8 @@ ones that name a thing.
 
 - [Get Filtered Team Tasks](https://developer.clickup.com/reference/getfilteredteamtasks): the
   task list, its parameters and the task's fields.
-- [Get Authorized User](https://developer.clickup.com/reference/getauthorizeduser): the token's
-  user.
+- [Get Authorized User](https://developer.clickup.com/reference/getauthorizeduser): the id of
+  an account's user, for `settings.user`.
 - [Create Task Comment](https://developer.clickup.com/reference/createtaskcomment): the report.
 - [Webhooks](https://developer.clickup.com/docs/webhooks): the events and their retries.
 - [Webhook signature](https://developer.clickup.com/docs/webhooksignature): `X-Signature`.
