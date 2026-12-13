@@ -1,0 +1,190 @@
+# @sous-run/connector-clickup
+
+The sous connector for ClickUp tasks. A trigger with it starts a workflow when a task changes in a
+ClickUp workspace, and the run's reports come back as comments on the task.
+
+It polls the workspace's task list, or receives ClickUp's webhooks, and posts reports as task
+comments. It calls ClickUp's API v2 with the person's API token. Its deliveries have the source
+`clickup` and the item `clickup:<task id>`.
+
+## Settings
+
+| Setting | What it takes | Left out |
+|---|---|---|
+| `team` | The workspace id, the number after `app.clickup.com/` in the workspace's address. Poll needs it. | poll refuses |
+| `list` | A list id, or a list of them. Poll reads only these lists. | every list |
+| `space` | A space id, or a list of them. Poll reads only these spaces. | every space |
+| `user` | The id of the token's user. Receive marks that user's changes as from a bot. | only ClickBot is a bot on webhooks |
+| `api` | ClickUp's API address. The conformance kit sets it to its own server. | `https://api.clickup.com/api` |
+
+An id is a number, or text of digits. A setting of another shape fails the call with a sentence
+that names it.
+
+## Secrets
+
+Each verb gets only its own secret, from `~/.sous/secrets.env`:
+
+| Verb | Secret | What it is |
+|---|---|---|
+| poll | `CLICKUP_TOKEN` | A personal API token, `pk_...`, from ClickUp's Settings, Apps. It goes as `Authorization: <token>`. |
+| receive | `CLICKUP_WEBHOOK_SECRET` | The `secret` ClickUp answers when the webhook is created. |
+| report | `CLICKUP_TOKEN` | The same token. |
+
+A trigger lists the names it uses in `secrets`.
+
+## Poll
+
+Poll reads `GET /v2/team/{team}/task` with `order_by=updated`, `subtasks=true` and
+`include_closed=true`, so it sees every list, subtask and closed task the token can see.
+
+- The first poll is the baseline. It reads one page, newest first, gives no delivery, and keeps
+  the latest `date_updated` as its cursor, or `0` for a workspace with no task.
+- Each later poll asks for `date_updated_gt=<cursor>` with `reverse=true`, oldest first. It reads
+  pages of 100 tasks while a page is full, at most 5 pages, so one poll gives at most 500
+  deliveries. Its next cursor is the latest `date_updated` it read, and the tasks past the fifth
+  page come in the next poll.
+- It skips a task updated at or before the cursor, and answers the deliveries oldest first.
+
+ClickUp's API gives no task history, so poll gives one delivery for each task updated since the
+cursor, and its kind comes from the task's own times:
+
+| Kind | When | `at` | Actor |
+|---|---|---|---|
+| `opened` | the task was made after the cursor | `date_created` | the creator |
+| `closed` | its status type is `closed` or `done`, and it closed after the cursor | `date_closed`, else `date_done` | none |
+| `updated` | any other change | `date_updated` | none |
+
+Every poll delivery has the task's name as `title`, its `text_content` as `body` when it has some,
+its tags as `labels`, its `url` as `link`, its status as `fields.state`, and the task as `raw`. Its
+id is `<task id>@<date_updated>`, so a later change gives a new delivery and the same change read
+twice gives the same id. ClickUp names no one who updated or closed a task, so those have no
+actor.
+
+Poll learns the token's own user from `GET /v2/user`, only when a task is new. A task that user or
+ClickBot made is from a bot, so sous drops it.
+
+Poll gives no `labeled`, `unlabeled`, `commented`, `assigned` or `reopened`. Those need the
+webhook. A deleted task gives nothing. A report's comment changes the task's `date_updated`, so a
+poll trigger that matches `kind: updated` on a state alone starts again after each run. Filter on
+`kind: opened`, have the workflow move the task to another status, or use the webhook.
+
+## Webhooks
+
+Receive checks `X-Signature`, the hex HMAC SHA-256 of the raw body keyed by
+`CLICKUP_WEBHOOK_SECRET`, in constant time. A missing or wrong signature, or a body that is not
+JSON, is refused.
+
+It gives deliveries for each entry of the body's `history_items`, by the entry's `field`:
+
+| Field | Kind | Fields |
+|---|---|---|
+| `task_creation` | `opened` | |
+| `status`, into a `closed` or `done` type | `closed` | `state` |
+| `status`, out of a `closed` or `done` type | `reopened` | `state` |
+| `status`, any other | `updated` | `state` |
+| `tag` | `labeled`, one for each tag added | `label` |
+| `tag` with no tag added, or `tag_removed` | `unlabeled`, one for each tag removed | `label` |
+| `assignee_add` | `assigned` | `assignee`, the user's name |
+| `comment` | `commented`, with the comment as `body` | `comment` |
+| any other, such as `due_date` or `priority` | `updated` | `field`, its name |
+
+The first status of a new task, whose `before` has the type `removed`, gives nothing: its
+`task_creation` entry gives `opened`. An event with no task or no history, such as `taskDeleted` or
+`listUpdated`, is accepted with no delivery.
+
+The id is the history entry's id. ClickUp sends one change twice, as `taskUpdated` and as its own
+event such as `taskStatusUpdated`, with the same entry id, so sous drops the second as a
+duplicate. A tag's id adds `:<tag name>`. Each delivery has the task as `item` and `link`, the
+entry's `date` as `at`, its `user` as actor, and the whole body as `raw`. Webhook deliveries have
+no title or labels, since ClickUp's body does not give the task.
+
+The token's user is a bot when `settings.user` names it, since receive has no token to ask with.
+Set it, so the report's own comments do not start runs. ClickBot, which acts for ClickUp's
+automations, is always a bot.
+
+### Setting up the webhook
+
+Create the webhook with the API, with the token of the user it acts for. The endpoint is the address `sous trigger list` prints for the trigger, behind a tunnel or a
+public address, since ClickUp needs `https`.
+
+```sh
+curl -X POST "https://api.clickup.com/api/v2/team/<team>/webhook" \
+  -H "Authorization: $CLICKUP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"endpoint": "https://<public address>/hooks/<project>/<trigger>",
+       "events": ["taskCreated", "taskUpdated", "taskStatusUpdated", "taskTagUpdated",
+                  "taskAssigneeUpdated", "taskCommentPosted"],
+       "list_id": <list id>}'
+```
+
+The answer's `webhook.secret` goes into `~/.sous/secrets.env` as `CLICKUP_WEBHOOK_SECRET`. The
+token's user id is `user.id` of `GET /v2/user`, for `settings.user`.
+
+## Report
+
+Report posts the report's text as a comment on the item's task, `POST /v2/task/{id}/comment`, with
+the link on a line of its own when the report has one, and `notify_all: false`. An item that is
+not `clickup:<task id>`, or no item, fails with a sentence.
+
+## A trigger
+
+A trigger that starts `implement-ticket` when a task gets the tag `sous`, by webhook:
+
+```yaml
+triggers:
+  clickup-sous:
+    connector: "@sous-run/connector-clickup@0.2.0"
+    settings:
+      team: "9012345678"
+      user: 90000001
+    secrets: [CLICKUP_TOKEN, CLICKUP_WEBHOOK_SECRET]
+    when:
+      kind: labeled
+      fields.label: sous
+    workflow: implement-ticket
+    inputs:
+      ticket: "{{ item }}"
+      link: "{{ link }}"
+    report:
+      to: source
+      link: pr_url
+```
+
+The same trigger by polling adds `poll: 1m`, and matches new tasks that have the tag, since poll
+gives no `labeled`:
+
+```yaml
+    poll: 1m
+    when:
+      kind: opened
+      labels: { contains: sous }
+```
+
+## Recordings
+
+`recordings/` holds the conformance kit's cases: the baseline poll, a poll with each poll kind, a
+poll after a restart, a receive case for each webhook kind, a deleted task, and a report. Their
+response bodies follow ClickUp's documented shapes, cut to the fields the connector reads and the
+ones that name a thing.
+
+## What it follows
+
+- [Get Filtered Team Tasks](https://developer.clickup.com/reference/getfilteredteamtasks): the
+  task list, its parameters and the task's fields.
+- [Get Authorized User](https://developer.clickup.com/reference/getauthorizeduser): the token's
+  user.
+- [Create Task Comment](https://developer.clickup.com/reference/createtaskcomment): the report.
+- [Webhooks](https://developer.clickup.com/docs/webhooks): the events and their retries.
+- [Webhook signature](https://developer.clickup.com/docs/webhooksignature): `X-Signature`.
+- [Task webhook payloads](https://developer.clickup.com/docs/webhooktaskpayloads): the history
+  entries of each task event.
+- [Create Webhook](https://developer.clickup.com/reference/createwebhook): the webhook's secret.
+- [The API's page index](https://developer.clickup.com/llms.txt), which lists no task history.
+
+Three points the pages leave open, which the live story checks:
+
+- Which way `reverse=true` turns the order of `order_by=updated`. The connector reads that the
+  default is newest first and the reverse is oldest first. Either way a poll reads every page up
+  to its cap, so the guess matters only past 500 tasks in one poll.
+- The shape of a removed tag. The pages show an added one in `after`. The connector reads a removed
+  one from `before`, as for a status.
+- ClickBot's user. The connector knows it by the name `ClickBot`.
