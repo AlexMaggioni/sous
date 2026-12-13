@@ -13,11 +13,10 @@ const FILE = `triggers:
 `;
 
 test("a run request with no answer fails after the time limit, and the next minute still fires", async () => {
-  const s = await setup((options) => triggersPart({ ...options, requestLimit: 200 }), FILE, new Date("2027-01-04T10:00:30.000Z"));
+  const s = await setup((options) => triggersPart({ ...options, requestLimit: 1000 }), FILE, new Date("2027-01-04T10:00:30.000Z"));
   try {
     await s.call("POST", ["on"], { body: { project: s.project, names: ["nightly"] } });
-    const late = () => new Promise<{ status: number; json: unknown }>((done) => setTimeout(() => done({ status: 201, json: { id: "run-1" } }), 2000));
-    s.engine.answer = (_start, index) => (index === 0 ? late() : { status: 201, json: { id: "run-2" } });
+    s.engine.answer = (_start, index) => (index === 0 ? new Promise(() => {}) : { status: 201, json: { id: "run-2" } });
     for (const time of ["2027-01-04T10:01:05.000Z", "2027-01-04T10:02:05.000Z"]) {
       s.clock.now = new Date(time);
       await s.part.tick!();
@@ -27,7 +26,7 @@ test("a run request with no answer fails after the time limit, and the next minu
     assert.deepEqual(
       lines.map((line) => [line.outcome, line.why ?? line.run]),
       [
-        ["failed", "The server did not answer the run request within 0.2 seconds. The run may have started: sous status shows it."],
+        ["failed", "The server did not answer the run request within 1 second. The run may have started: sous status shows it."],
         ["started", "run-2"],
       ],
     );
