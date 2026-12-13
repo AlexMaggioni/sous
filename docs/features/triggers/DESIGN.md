@@ -621,10 +621,10 @@ A trigger with no `report` key reports to its source only when the source's conn
 lane, with no secret and the doctor's limit of 10 seconds. An answer without `report` drops the
 run's reports with no line in the log. A local connector folder is asked once per run, and an npm
 connector once while the part runs. A `describe` that fails or passes its limit counts as a failed
-try of the run's first report, with no line: the reports wait for the next try, 10 seconds, 1, 5
+try of the run's first report, with no line. The reports wait for the next try, 10 seconds, 1, 5
 and 15 minutes later, and go once it answers. After the fifth failure they are dropped with one
 `error` line, and later runs of that connector whose `describe` fails drop theirs with no line until
-it answers again. A trigger that says `report: source`, or names a connector, is never asked: its
+it answers again. A trigger that says `report: source`, or names a connector, is never asked. Its
 reports go as above, and a connector without `report` fails each one in the log (choice 45).
 
 The base already raises a desktop notification when a run waits, so an approval in a triggered
