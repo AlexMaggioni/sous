@@ -45,13 +45,23 @@ Poll reads `GET /v2/team/{team}/task` with `order_by=updated`, `subtasks=true` a
   deliveries. Its next cursor is the latest `date_updated` it read.
 - It skips a task updated at or before the cursor, and answers the deliveries oldest first.
 - For each `updated` task it reads the task's comments, `GET /v2/task/{id}/comment`, at most 50
-  in one poll, to tell a report's comment (see [Bots](#bots)). So one poll makes at most 55
-  requests, under the 100 a minute ClickUp allows a token on most plans.
-- When the fifth page or the fiftieth comment read stops a poll, the next cursor is the latest
+  in one poll, to tell a report's comment (see [Bots](#bots)). When the fiftieth read falls inside
+  a group of tasks with one `date_updated`, poll gives the rest of that group without the check,
+  so an update of the report's among them would read as a person's. It stops at the next later
+  task.
+- When the fifth page or the comment reads stop a poll, the next cursor is the latest
   `date_updated` before the time it stopped at. The next poll reads the tasks of that time again,
   so a task that shares that millisecond with one it read is not lost. The ones it gave come back
-  with the same ids, and sous drops them as duplicates. When every task it read shares that one
-  time, the cursor is that time, and the tasks of that time it did not read are lost.
+  with the same ids, and sous drops them as duplicates. When the fifth page stops a poll whose 500
+  tasks all share one time, the cursor is that time, and the tasks of that time past the fifth
+  page are lost.
+- One poll makes at most 55 requests: 5 pages and 50 comment reads. ClickUp allows a token 100
+  requests a minute on most plans, and every call with the same token counts, reports too. So
+  these numbers stay under the limit with `poll: 1m` or slower. A busy workspace polled every
+  `10s` or `30s` can pass it. ClickUp then answers 429, and the poll fails with the sentence
+  `ClickUp answered 429 to ...`. sous keeps the cursor and tries the poll again after 30 seconds,
+  then 1, 2 and 4 minutes, up to 30, so no task is lost, only late. A quiet workspace makes one
+  request a poll, plus one for each updated task, so a short poll is fine there.
 - ClickUp pages by offset. When a task the poll read on one page changes before it reads the
   next, every later task moves up one place, and the first task of the next page is skipped, for
   good unless it changes again. The window is the few milliseconds between two pages of one
