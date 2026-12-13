@@ -41,7 +41,7 @@ export function triggerKey(hash: string, name: string): string {
  * lines, each may start with `export`, a value may be in quotes, and a line that is empty or starts
  * with # is skipped. Pure.
  */
-export function parseSecrets(text: string): Record<string, string> {
+function parseSecrets(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of text.split("\n")) {
     const line = raw.trim();

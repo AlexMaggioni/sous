@@ -25,7 +25,7 @@ export type Proof = NonNullable<Trigger["webhook"]>;
  * Whether `given` equals `wanted`, in a time that does not depend on where they differ. Text of
  * another length fails, after a compare of the same length, so the time says nothing of the bytes.
  */
-export function same(given: string, wanted: string): boolean {
+function same(given: string, wanted: string): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(wanted);
   if (a.length !== b.length) {

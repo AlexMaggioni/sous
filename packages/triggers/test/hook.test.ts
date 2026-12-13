@@ -94,6 +94,9 @@ const bearer = (value = BEARER) => ({ headers: { authorization: `Bearer ${value}
 /** A request of the hook, as the helper sends it. */
 type Sent = NonNullable<Parameters<Setup["hook"]>[1]>;
 
+/** A request with one header. */
+const header = (name: string, value: string): Sent => ({ headers: { [name]: value } });
+
 /** A trigger of each proof: the request that proves the sender of `body`, and requests that do not. */
 const PROOFS: { trigger: string; secret: string; right: (body: string) => Sent; wrong: (body: string) => Sent[] }[] = [
   {
@@ -111,23 +114,23 @@ const PROOFS: { trigger: string; secret: string; right: (body: string) => Sent; 
   {
     trigger: "by-signature",
     secret: "HOOK_SIGNING",
-    right: (body) => ({ headers: { "X-Signature-256": `sha256=${hmac(SIGNING, body)}` } }),
+    right: (body) => header("X-Signature-256", `sha256=${hmac(SIGNING, body)}`),
     wrong: (body) => [
-      { headers: { "X-Signature-256": `sha256=${hmac("signing-key-0b45", body)}` } },
-      { headers: { "X-Signature-256": `sha256=${hmac(SIGNING, `${body} `)}` } },
-      { headers: { "X-Signature-256": hmac(SIGNING, body) } },
-      { headers: { "X-Hub-Signature": `sha256=${hmac(SIGNING, body)}` } },
+      header("X-Signature-256", `sha256=${hmac("signing-key-0b45", body)}`),
+      header("X-Signature-256", `sha256=${hmac(SIGNING, `${body} `)}`),
+      header("X-Signature-256", hmac(SIGNING, body)),
+      header("X-Hub-Signature", `sha256=${hmac(SIGNING, body)}`),
       {},
     ],
   },
   {
     trigger: "by-header",
     secret: "HOOK_SIGNING",
-    right: (body) => ({ headers: { "X-Hub-Signature": `v1=${hmac(SIGNING, body)}` } }),
+    right: (body) => header("X-Hub-Signature", `v1=${hmac(SIGNING, body)}`),
     wrong: (body) => [
-      { headers: { "X-Hub-Signature": `sha256=${hmac(SIGNING, body)}` } },
-      { headers: { "X-Signature-256": `v1=${hmac(SIGNING, body)}` } },
-      { headers: { "X-Hub-Signature": `v1=${hmac(TOKEN, body)}` } },
+      header("X-Hub-Signature", `sha256=${hmac(SIGNING, body)}`),
+      header("X-Signature-256", `v1=${hmac(SIGNING, body)}`),
+      header("X-Hub-Signature", `v1=${hmac(TOKEN, body)}`),
       {},
     ],
   },
