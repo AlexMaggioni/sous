@@ -1,16 +1,20 @@
 // The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
 // second and its doctor checks. The tick reads on.json and each project's trigger file again when
 // they change, fires the clock triggers whose minute came, and starts their run requests without
-// waiting.
+// waiting. Once a day it also starts a look that drops old work items (design choice 42).
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { hook } from "./hook.js";
 import { projectHash, readSecrets, triggerKey } from "./home.js";
+import { prune } from "./items.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
+
+/** How often the tick looks for work items to drop, in ms. */
+const LOOK_EVERY = 24 * 60 * 60_000;
 
 /**
  * The global fetch, with a time limit of `limit` ms on each call, so a run request the server
@@ -31,6 +35,9 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, lim
   const pipeline = createPipeline({ client, store, now, limit });
   const context: Context = { client, store, files: projectFiles(), pipeline, now, url, secrets: () => readSecrets(home) };
   let stopped = false;
+  /** When the tick last looked for old work items, in ms, and that look, which stop waits for. */
+  let looked: number | undefined;
+  let looking: Promise<void> = Promise.resolve();
 
   /** The on triggers of each project. */
   function byProject(): Map<string, OnEntry[]> {
@@ -84,6 +91,10 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, lim
     hook: (call) => hook(context, call),
     async tick() {
       if (stopped) return;
+      if (looked === undefined || now().getTime() - looked >= LOOK_EVERY) {
+        looked = now().getTime();
+        looking = looking.then(() => prune(client, store, now())).catch(() => undefined);
+      }
       for (const [project, entries] of byProject()) {
         const problems = context.files.of(project).problems;
         if (problems.length) noteProblem(project, entries, problems.join(" "));
@@ -102,6 +113,7 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, lim
     async stop() {
       stopped = true;
       await context.pipeline.idle();
+      await looking;
     },
   };
 }

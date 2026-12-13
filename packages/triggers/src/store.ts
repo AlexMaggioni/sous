@@ -1,10 +1,10 @@
 // The triggers part's files under the home (triggers design 11): on.json, each trigger's state and
-// saved deliveries, the work items, and the delivery log. Each file but the log is written whole to a temporary
-// name and renamed, so a crash never leaves half a file. The log only grows, one line per append,
-// a reader skips a line a crash cut short, and the next line starts on a line of its own. Every
-// call is synchronous, so a read and the write after it never interleave with another. A
-// trigger's state stays in memory, with its file as the store behind it, so the tick reads a
-// state file only when something else changed it.
+// saved deliveries, the work items, and the delivery log. Each file but the log is written whole
+// to a temporary name and renamed, so a crash never leaves half a file. The log only grows, one
+// line per append, a reader skips a line a crash cut short, and the next line starts on a line of
+// its own. Every call is synchronous, so a read and the write after it never interleave with
+// another. A trigger's state stays in memory, with its file as the store behind it, so the tick
+// reads a state file only when something else changed it.
 
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -134,6 +134,8 @@ export function openStore(home: string) {
       writeWhole(files.state(key), `${JSON.stringify(state, null, 2)}\n`);
       states.set(key, { stamp: stampOf(files.state(key)), state: structuredClone(state) });
     },
+    /** The path of items.json, for a sentence that names it. */
+    itemsPath: files.items,
     /** The work items of every trigger, read now. */
     items(): Items {
       return JSON.parse(readText(files.items) ?? "{}") as Items;

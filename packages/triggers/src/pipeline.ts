@@ -9,7 +9,7 @@ import type { Delivery } from "@sous-run/connector";
 import { type Client, SousError, type TriggerLogLine, type TriggerOutcome } from "@sous-run/sdk";
 import type { Trigger } from "./file.js";
 import { failingPath } from "./filter.js";
-import { addRun, busy, prune } from "./items.js";
+import { addRun, busy } from "./items.js";
 import { type Place, runRequest } from "./request.js";
 import { triggerKey } from "./home.js";
 import type { Store } from "./store.js";
@@ -79,18 +79,26 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
         state.seen[delivery.id] = now().toISOString();
       });
     }
-    let line: TriggerLogLine;
+    let answer: { id: string; status?: unknown };
     try {
-      const answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
-      const queued = (answer as { status?: unknown }).status === "queued";
-      if (delivery.item) addRun(store, key, delivery.item, answer.id, now());
-      line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
+      answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
     } catch (error) {
       const why = error instanceof SousError ? error.message : unanswered(error, limit);
-      line = lineOf(now(), place, trigger, delivery, "failed", { why });
+      const line = lineOf(now(), place, trigger, delivery, "failed", { why });
+      store.log(line);
+      return line;
+    }
+    const line = lineOf(now(), place, trigger, delivery, answer.status === "queued" ? "queued" : "started", { run: answer.id });
+    let unwritten: string | undefined;
+    if (delivery.item) {
+      try {
+        addRun(store, key, delivery.item, answer.id, now());
+      } catch (error) {
+        unwritten = `sous could not write ${store.itemsPath}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}. Run ${answer.id} is not among the runs of ${delivery.item}, so a later delivery on the item may start a second run.`;
+      }
     }
     store.log(line);
-    if (line.run) await prune(client, store, now());
+    if (unwritten) store.log(lineOf(now(), place, trigger, delivery, "error", { run: answer.id, why: unwritten }));
     return line;
   }
 
