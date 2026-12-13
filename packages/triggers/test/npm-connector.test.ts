@@ -2,7 +2,9 @@
 // ~/.sous/connectors/, without install scripts, and the trigger then finds its entry. A stand-in
 // npm registry serves a package that the test packs with `npm pack`, so no test reaches the
 // network. npm finds the registry through npm_config_registry, which its child inherits. Each test
-// gives npm a new cache, so a tarball an earlier test fetched is fetched again.
+// gives npm a new cache, so a tarball an earlier test fetched is fetched again. Every npm the tests
+// start sends what is not for 127.0.0.1 to a stand-in proxy, which answers nothing, and each test
+// fails when that proxy got a request.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -25,6 +27,53 @@ import { tempFolder } from "./helpers/stand-in.js";
 const FIXTURE = fileURLToPath(new URL("./fixtures/npm-connector/", import.meta.url));
 const AT = new Date("2027-01-04T10:00:30.000Z");
 
+/** A stand-in proxy that keeps the address of each request it gets, and answers none. */
+interface Guard {
+  url: string;
+  requests: string[];
+  close(): Promise<void>;
+}
+
+async function guard(): Promise<Guard> {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(`${request.method} ${request.url}`);
+    response.writeHead(403).end();
+  });
+  server.on("connect", (request: { url?: string }, socket: { destroy(): void }) => {
+    requests.push(`CONNECT ${request.url}`);
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    requests,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/**
+ * The environment names that point an npm at the registry `registry`, the new cache `cache` and the
+ * proxy `proxy` for every address but 127.0.0.1 and localhost. They leave npm's update check as it
+ * is, so the tests see an install that does not turn it off.
+ */
+function npmNames(registry: string, cache: string, proxy: string): Record<string, string> {
+  const local = "127.0.0.1,localhost";
+  return {
+    npm_config_registry: `${registry}/`,
+    npm_config_cache: cache,
+    npm_config_proxy: proxy,
+    npm_config_https_proxy: proxy,
+    npm_config_noproxy: local,
+    HTTP_PROXY: proxy,
+    HTTPS_PROXY: proxy,
+    http_proxy: proxy,
+    https_proxy: proxy,
+    NO_PROXY: local,
+    no_proxy: local,
+  };
+}
+
 interface Registry {
   url: string;
   /** The path of every request the registry got, in order. */
@@ -32,27 +81,31 @@ interface Registry {
   close(): Promise<void>;
 }
 
-/** Packs the fixture connector as the package `name` at `version`, and gives the tarball's bytes. */
-async function pack(name: string, version: string): Promise<Buffer> {
+/** Packs the fixture connector as the package `name` at `version`, with npm behind `proxy`, and gives the tarball's bytes. */
+async function pack(name: string, version: string, proxy: string): Promise<Buffer> {
   const folder = join(tempFolder(), "package");
   cpSync(FIXTURE, folder, { recursive: true });
   const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Record<string, unknown>;
   writeFileSync(join(folder, "package.json"), JSON.stringify({ ...manifest, name, version }, null, 2));
   const out = tempFolder();
-  await promisify(execFile)("npm", ["pack", "--ignore-scripts", "--cache", tempFolder(), "--pack-destination", out], { cwd: folder });
+  const env = { ...process.env, ...npmNames(proxy, tempFolder(), proxy), npm_config_update_notifier: "false" };
+  await promisify(execFile)("npm", ["pack", "--ignore-scripts", "--pack-destination", out], { cwd: folder, env });
   const [file] = readdirSync(out);
   return readFileSync(join(out, file!));
 }
 
-/** A stand-in npm registry that serves each package of `packages` at the one version packed. */
-async function registry(packages: Array<{ name: string; version: string }>): Promise<Registry> {
+/**
+ * A stand-in npm registry that serves each package of `packages` at the one version packed. Its
+ * documents say not to cache them, so every npm run asks for the document again.
+ */
+async function registry(packages: Array<{ name: string; version: string }>, proxy: string): Promise<Registry> {
   const tarballs = new Map<string, Buffer>();
-  for (const { name, version } of packages) tarballs.set(`${name}@${version}`, await pack(name, version));
+  for (const { name, version } of packages) tarballs.set(`${name}@${version}`, await pack(name, version, proxy));
   const requests: string[] = [];
   const server = createServer((request, response) => {
     const path = decodeURIComponent((request.url ?? "/").split("?")[0]!);
     requests.push(path);
-    const send = (status: number, body: Buffer | string, type = "application/json") => response.writeHead(status, { "content-type": type }).end(body);
+    const send = (status: number, body: Buffer | string, type = "application/json") => response.writeHead(status, { "content-type": type, "cache-control": "no-store" }).end(body);
     const tarball = /^\/tarballs\/(.+)\.tgz$/.exec(path);
     if (tarball) {
       const bytes = tarballs.get(tarball[1]!);
@@ -95,18 +148,30 @@ const fileOf = (connector: string) => `triggers:
     workflow: implement-ticket
 `;
 
-/** Runs the body on a fresh setup and a registry that serves `packages`, then closes both. */
+/**
+ * Runs the body on a fresh setup and a registry that serves `packages`, with the npm names of the
+ * environment set for the npm that the part starts, then puts the environment back and closes
+ * them. It fails when an npm sent a request anywhere but the registry.
+ */
 async function within(connector: string, packages: Array<{ name: string; version: string }>, body: (s: Setup, r: Registry) => Promise<void>): Promise<void> {
-  const r = await registry(packages);
-  process.env.npm_config_registry = `${r.url}/`;
-  process.env.npm_config_cache = tempFolder();
+  const proxy = await guard();
+  const r = await registry(packages, proxy.url);
+  const names = npmNames(r.url, tempFolder(), proxy.url);
+  const before = Object.fromEntries(Object.keys(names).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, names);
   const s = await setup(triggersPart, fileOf(connector), AT);
   try {
     await body(s, r);
   } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     await s.close();
     await r.close();
+    await proxy.close();
   }
+  assert.deepEqual(proxy.requests, [], "an npm sent a request past the stand-in registry");
 }
 
 const turnOn = (s: Setup) => s.call("POST", ["on"], { body: { project: s.project, names: ["ticket"] } });
@@ -126,7 +191,7 @@ test("on installs name@1.2.3 without its install scripts, and the trigger then f
     assert.equal(turned.status, 200, JSON.stringify(turned.json));
     assert.equal(await isOn(s), true);
     assert.deepEqual(installed(s), ["sous-test-connector@1.2.3"]);
-    assert.ok(r.requests.some((path) => path.endsWith(".tgz")), r.requests.join(" "));
+    assert.deepEqual(r.requests, ["/sous-test-connector", "/tarballs/sous-test-connector@1.2.3.tgz"]);
     const found = connectorEntry("sous-test-connector@1.2.3", s.project, s.home, "ticket");
     assert.ok("entry" in found, JSON.stringify(found));
     assert.ok(found.entry.startsWith(join(s.home, "connectors", "sous-test-connector@1.2.3")), found.entry);
@@ -156,7 +221,7 @@ test("two on calls at once install the package once", async () => {
       both.map((one) => one.status),
       [200, 200],
     );
-    assert.equal(r.requests.filter((path) => path.endsWith(".tgz")).length, 1, r.requests.join(" "));
+    assert.deepEqual(r.requests, ["/sous-test-connector", "/tarballs/sous-test-connector@1.2.3.tgz"]);
     assert.deepEqual(installed(s), ["sous-test-connector@1.2.3"]);
   });
 });
