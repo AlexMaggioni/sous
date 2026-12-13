@@ -20,6 +20,8 @@ export interface FakeEngine {
   statuses: Map<string, string>;
   /** Left out, GET /runs/<id> answers at once. Set, it answers once this promise settles. */
   beforeStatus?: () => Promise<void>;
+  /** The runs whose status GET /runs/<id> cannot give: it answers 500 for them. */
+  unreadable: Set<string>;
   close(): Promise<void>;
 }
 
@@ -43,6 +45,7 @@ export async function fakeEngine(): Promise<FakeEngine> {
     starts: [],
     answer: (_start, index) => ({ status: 201, json: { id: `run-${index + 1}` } }),
     statuses: new Map(),
+    unreadable: new Set(),
     close: async () => {},
   };
   const server = createServer((request, response) => {
@@ -59,6 +62,7 @@ export async function fakeEngine(): Promise<FakeEngine> {
       if (request.method === "GET" && run) {
         const id = decodeURIComponent(run[1]!);
         await engine.beforeStatus?.();
+        if (engine.unreadable.has(id)) return send(response, 500, { error: `The status of ${id} does not read.` });
         const status = engine.statuses.get(id);
         return status === undefined ? send(response, 404, { error: `There is no run ${id}.` }) : send(response, 200, { id, status });
       }
