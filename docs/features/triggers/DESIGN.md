@@ -440,7 +440,8 @@ runs, and a missing one is an error that names it. `describe` lists every name (
 
 `@sous-run/connector/kit` runs a connector against its recorded events, with no network. The
 connector reads its service's address from `settings.api`. The kit points it at a local server that
-answers from the recording and keeps each request it gets.
+answers from the recording and keeps each request it gets. Its answers carry no `Date` header
+unless the recording gives one, so a run of the kit does not depend on the clock.
 
 A recording is a folder of JSON files, one per case. Each case names its verb:
 
@@ -492,15 +493,18 @@ the report must make, each request with its `body`.
 
 The kit checks that:
 
-1. `describe` answers with a name, a version, its verbs and its secrets.
-2. Each delivery has the shape of 4.1, and each `expect` matches by id, kind and item.
+1. `describe` answers with a name, a version, its verbs and its secrets, and every secret a case
+   gives is one `describe` lists.
+2. Each delivery has the shape of 4.1, no two deliveries of one answer share an id, and each
+   `expect` matches by id, kind and item.
 3. The same case run twice gives the same ids and items.
 4. A poll with no cursor gives a cursor.
 5. A poll from the cursor of the case before it, with the recording's later events, gives each of
    those events once, and none of the first case's. That is what a restart does.
-6. A `receive` case with a good proof is accepted, and the same case with one byte of the proof
-   changed is refused.
-7. A `report` case makes each request its exchanges list, with the body they give.
+6. A `receive` case with a good proof is accepted, and the same case is refused with one byte of
+   the proof changed, and again with the proof left out.
+7. A `report` case makes each request its exchanges list, with the body they give. Each exchange
+   other than a GET gives its body.
 
 Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`, and check 7 when
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
