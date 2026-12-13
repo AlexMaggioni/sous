@@ -349,19 +349,26 @@ deliver 4.2 "7d. a wrong token" token-hook 401 refused refused 0 "$TOKEN_URL?tok
 
 # 8. A body that is not JSON, and a body over 1 MB, each with a good signature.
 deliver 4.2 "8a. a body that is not JSON" signed 400 refused refused 0 "$SIGNED" "$B/not-json.txt" -H "X-Signature-256: $(sign "$B/not-json.txt" "$SIGNING")"
-deliver 4.2 "8b. a body over 1 MB" signed 413 - refused 0 "$SIGNED" "$B/big.json" -H "X-Signature-256: $(sign "$B/big.json" "$SIGNING")"
-note "8b. the 413 answered: $ANSWER"
+# A refused hook tells the sender only its status (4.2), so the 413's body is only the outcome.
+deliver 4.2 "8b. a body over 1 MB" signed 413 refused refused 0 "$SIGNED" "$B/big.json" -H "X-Signature-256: $(sign "$B/big.json" "$SIGNING")"
 
 # 9. Addresses no trigger has, then a trigger that is off.
-NO_HOOK='{"error":"No trigger takes this hook."}'
+# The 404's body is the server's, as docs/reference.md documents it ("No part takes the hook."), and
+# design 4.2 asks that a 404 send the same body whether no trigger matched or one refused.
+NO_HOOK='{"error":"No part takes this hook."}'
 deliver 4.2 "9a. an address of no project" - 404 - - 0 "${SIGNED%/*/*}/00000000/signed" "$B/good.json" -H "X-Signature-256: $(sign "$B/good.json" "$SIGNING")"
-same 4.2 "9a. the 404's body" "$(jq -c . <<<"$ANSWER" 2>/dev/null)" "$NO_HOOK"
+BODY_9A=$(jq -c . <<<"$ANSWER" 2>/dev/null)
+same 4.2 "9a. the 404's body" "$BODY_9A" "$NO_HOOK"
 deliver 4.2 "9b. an address of the project with no such trigger" - 404 - - 0 "${SIGNED%/*}/no-such-trigger" "$B/good.json" -H "X-Signature-256: $(sign "$B/good.json" "$SIGNING")"
-same 4.2 "9b. the 404's body" "$(jq -c . <<<"$ANSWER" 2>/dev/null)" "$NO_HOOK"
+BODY_9B=$(jq -c . <<<"$ANSWER" 2>/dev/null)
+same 4.2 "9b. the 404's body" "$BODY_9B" "$NO_HOOK"
 out=$(sous trigger off token-hook 2>&1)
 same setup "sous trigger off token-hook exits 0 ($out)" "$?" 0
 deliver 4.2 "9c. a good token to a trigger that is off" token-hook 404 - refused 0 "$TOKEN_URL?token=$TOKEN" "$B/token-off.json"
-same 4.2 "9c. the 404's body is the same as for no trigger" "$(jq -c . <<<"$ANSWER" 2>/dev/null)" "$NO_HOOK"
+BODY_9C=$(jq -c . <<<"$ANSWER" 2>/dev/null)
+same 4.2 "9c. the 404's body" "$BODY_9C" "$NO_HOOK"
+same 4.2 "9a, 9b and 9c: a trigger that is off answers the same 404 body as no trigger" "$BODY_9C" "$BODY_9A"
+same 4.2 "9a and 9b: the 404 bodies of no project and of no such trigger are the same" "$BODY_9B" "$BODY_9A"
 WHY=$(log_json | jq -r '.[-1].why // ""')
 note "9c. the line's why: $WHY"
 
@@ -447,6 +454,26 @@ while read -r line; do
 done < <(jq -c '.[]' <<<"$LOG_JSON")
 if [ "$plain_ok" = 1 ]; then pass 7 "each plain line names the JSON line's time, trigger and outcome, in order"; else fail 7 "the plain log differs from the JSON log"; fi
 
+# Every trigger of the project off: the project then has no trigger on this machine, so its
+# address answers as an address no trigger has, a 404 with the same body and no log line.
+echo
+echo "== every trigger of the project off"
+out=$(sous trigger off --all 2>&1)
+same setup "sous trigger off --all exits 0 ($out)" "$?" 0
+before=$(log_json | jq length)
+runs_before=$(run_count)
+printf '%s' '{"id":"qa-7","item":"47","sender":{"login":"ana","bot":false},"labels":["go"]}' >"$B/all-off.json"
+answer=$(curl -s --max-time 30 -o - -w '\n%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary "@$B/all-off.json" -H "X-Signature-256: $(sign "$B/all-off.json" "$SIGNING")" "$SIGNED")
+code=$(tail -n 1 <<<"$answer")
+answer=$(sed '$d' <<<"$answer")
+printf '%s\n' "$answer" >>"$ANSWERS"
+after=$(log_json | jq length)
+echo "     POST $SIGNED -> HTTP $code, body $answer"
+same 4.2 "11. a good signed delivery with every trigger off: HTTP status" "$code" 404
+same 4.2 "11. a good signed delivery with every trigger off: the 404's body is the same as the others" "$(jq -c . <<<"$answer" 2>/dev/null)" "$BODY_9A"
+same 4.2 "11. a good signed delivery with every trigger off: log lines added" "$((after - before))" 0
+same 4.2 "11. a good signed delivery with every trigger off: new runs" "$(($(run_count) - runs_before))" 0
+
 # No secret's value in any answer, log line, server output or file the triggers part wrote.
 echo
 echo "== secrets"
@@ -462,17 +489,6 @@ for pair in "QA_SIGNING:$SIGNING" "QA_BEARER:$BEARER" "QA_TOKEN:$TOKEN"; do
   grep -rqF -- "$value" "$SOUS_HOME/runs" && found="$found runs-folder"
   if [ -z "$found" ]; then pass 4.2 "the value of $name is in no answer, log line, server output, triggers file or run file"; else fail 4.2 "the value of $name appears in:$found"; fi
 done
-
-# Outside the brief's list, printed and not counted: design 4.2 says a trigger that is off answers
-# 404 and logs `refused`. Here every trigger of the project is off.
-echo
-echo "== outside the counted checks: every trigger of the project off"
-sous trigger off --all >/dev/null 2>&1
-before=$(log_json | jq length)
-printf '%s' '{"id":"qa-7","item":"47","sender":{"login":"ana","bot":false},"labels":["go"]}' >"$B/all-off.json"
-answer=$(curl -s --max-time 30 -w ' HTTP %{http_code}' -X POST --data-binary "@$B/all-off.json" -H "X-Signature-256: $(sign "$B/all-off.json" "$SIGNING")" "$SIGNED")
-after=$(log_json | jq length)
-note "a good signed delivery to signed, with every trigger off: $answer, log lines added: $((after - before))"
 
 echo
 echo "== server output"
