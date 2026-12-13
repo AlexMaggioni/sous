@@ -28,54 +28,42 @@ const ts = createRequire(import.meta.url)("typescript");
  *  @sous-run. The fork's scope, @automatalabs, must be gone. */
 const SCOPE = "@sous-run";
 
-/** The only packages. cli is the sous command: it runs the runs and serves their page. harnesses
- *  runs a session on Claude Code or Codex. view is the page that sous serve sends. engine is the
- *  new engine of workflows made of steps, with its server. sdk holds the types of its API and
- *  its client. view2 is the new page, a copy of view that reads the engine's runs through sdk's
- *  contract. cli2 is the sous2 command, which calls that server through the sdk. Until the
- *  switch, cli and view stay as they are. */
-const PACKAGES = ["cli", "harnesses", "view", "engine", "sdk", "view2", "cli2"];
+/** The only packages. cli is the sous command, which calls the server through the sdk and runs
+ *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
+ *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
+ *  its client. view is the page the server sends, which reads the runs through the sdk. */
+const PACKAGES = ["cli", "engine", "harnesses", "sdk", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
 
 /**
  * What each package may import besides node's own modules and its own files. Ours are named
- * without the scope. cli and engine reach the programs only through the harnesses' public entry,
- * and the harnesses and sdk import nothing of ours. `names` lists the only names a package may
+ * without the scope. engine reaches the programs only through the harnesses' public entry, and
+ * the harnesses and sdk import nothing of ours. `names` lists the only names a package may
  * import from one of ours. A package of ours is imported by its name, or by a subpath its
  * package.json exports.
  */
 const MAY_IMPORT = {
-  // cli imports only view's types, from view's contract.
-  cli: { ours: ["harnesses", "view"], outside: ["yaml", "smol-toml"] },
-  harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
-  view: {
-    ours: [],
-    outside: [
-      "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
-      "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
-      "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
-    ],
+  // cli calls the server through the sdk's client. It imports from engine only serve, to run the
+  // server in sous serve, and what serve takes and gives.
+  cli: {
+    ours: ["sdk", "engine"],
+    outside: [],
+    names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
   // engine takes the types of its API from sdk.
   engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
-  // view2 takes the contract of the engine's API, and later its client, from sdk.
-  view2: {
+  // view takes the contract of the server's API and its client from sdk.
+  view: {
     ours: ["sdk"],
     outside: [
       "react", "react-dom", "@tanstack/react-router", "@tanstack/react-query", "@base-ui/react",
       "@xyflow/react", "cmdk", "react-markdown", "remark-gfm",
       "@fontsource/ibm-plex-sans", "@fontsource/ibm-plex-mono", "@fontsource-variable/newsreader",
     ],
-  },
-  // cli2 calls the server through the sdk's client. It imports from engine only serve, to run the
-  // server in sous2 serve, and what serve takes and gives.
-  cli2: {
-    ours: ["sdk", "engine"],
-    outside: [],
-    names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
 };
 
@@ -105,14 +93,14 @@ const HOMES = [
   {
     idea: "making a git worktree",
     pattern: /["'`]worktree["'`]\s*,\s*["'`]add["'`]|worktree add/,
-    home: ["packages/cli/src/place.ts", "packages/engine/src/place.ts"],
+    home: ["packages/engine/src/place.ts"],
   },
   {
-    // cli2 may not import the harnesses, so its home.ts finds the folders each program loads
-    // skills from for sous2 skill, as the harnesses do.
+    // cli may not import the harnesses, so its home.ts finds the folders each program loads
+    // skills from for sous skill, as the harnesses do.
     idea: "naming a program's login or folder variable",
     pattern: /\b(CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CONFIG_DIR|CODEX_HOME)\b/,
-    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/", "packages/cli2/src/home.ts"],
+    home: ["packages/harnesses/src/claude/", "packages/harnesses/src/codex/", "packages/cli/src/home.ts"],
   },
   {
     idea: "starting codex",
@@ -131,7 +119,6 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
-      "packages/cli2/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
@@ -145,8 +132,6 @@ const HOMES = [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
-      "packages/cli2/src/home.ts",
-      "packages/cli/src/command.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
@@ -156,8 +141,8 @@ const HOMES = [
 ];
 
 /** A package listed here exports only what its callers import, together. The harnesses export
- *  only what cli and engine call. */
-const CALLERS = { harnesses: ["cli", "engine"] };
+ *  only what engine calls. */
+const CALLERS = { harnesses: ["engine"] };
 
 /** The node modules that touch the machine: files, processes, the system, the network and vm. */
 const MACHINE = /^(node:)?(fs|fs\/promises|child_process|os|vm|net|http|https|worker_threads)$/;
@@ -172,20 +157,11 @@ const TOUCHES_MACHINE = [
   "packages/harnesses/src/codex/rpc.ts",
   "packages/harnesses/src/codex/run.ts",
   "packages/harnesses/src/lookup.ts",
-  "packages/cli/src/agents.ts",
-  "packages/cli/src/catalog.ts",
-  "packages/cli/src/main.ts",
-  "packages/cli/src/command.ts",
-  "packages/cli/src/endpoint.ts",
-  "packages/cli/src/env.ts",
   "packages/cli/src/home.ts",
-  "packages/cli/src/place.ts",
+  "packages/cli/src/join.ts",
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
-  "packages/cli/src/service.ts",
   "packages/cli/src/skill.ts",
-  "packages/cli/src/store.ts",
-  "packages/cli/src/workflow.ts",
   "packages/engine/src/endpoint.ts",
   "packages/engine/src/entries.ts",
   "packages/engine/src/env.ts",
@@ -205,11 +181,6 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/notify.ts",
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
-  "packages/cli2/src/home.ts",
-  "packages/cli2/src/join.ts",
-  "packages/cli2/src/runs.ts",
-  "packages/cli2/src/serve.ts",
-  "packages/cli2/src/skill.ts",
 ];
 
 /**
@@ -245,9 +216,9 @@ const BREAKS = {
   cycles: [],
   homes: [],
   reach: [],
-  // The harnesses entry exports the types the old engine used. The switch kept harnesses as it was.
-  // The new engine imports one of them, the type McpServer, so one name fewer goes unused.
-  exports: { "harnesses exports names cli and engine never import": 11 },
+  // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The
+  // engine names three, createHarness, Harness and McpServer, and uses the rest without naming them.
+  exports: { "harnesses exports names engine never imports": 11 },
   contract: [],
   tests: [],
   scripts: [],
