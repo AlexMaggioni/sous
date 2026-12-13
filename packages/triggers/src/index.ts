@@ -10,6 +10,8 @@ import { Lanes } from "./runner.js";
 export interface TriggersOptions {
   /** The clock. Left out, the time now. */
   now?: () => Date;
+  /** The time limit of each call the part makes to the server, such as a run request, in ms. Left out, 2 minutes. */
+  requestLimit?: number;
   /** The values of the named secrets. Left out, none, until the secrets file is read. */
   secrets?: () => Record<string, string>;
   /** The lanes of the connector calls, one per trigger key. Left out, the part's own. */
@@ -19,8 +21,9 @@ export interface TriggersOptions {
 /** The triggers part that `sous serve` gives the server. */
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
+  const limit = options.requestLimit ?? 120_000;
   const secrets = options.secrets ?? (() => ({}));
-  return (context) => makePart(context, now, { secrets, lanes: options.lanes ?? new Lanes() });
+  return (context) => makePart(context, { now, limit, secrets, lanes: options.lanes ?? new Lanes() });
 }
 
 // The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket

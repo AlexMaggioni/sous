@@ -28,6 +28,8 @@ export interface FakeEngine {
   events: Map<string, Array<EventView | { seq: number; at: string; frame: string; kind: "status"; status: string; reason?: string }>>;
   /** Each call the stand-in took, as "<method> <path and query>", in order. */
   calls: string[];
+  /** Left out, GET /runs/<id> answers at once. Set, it answers once this promise settles. */
+  beforeStatus?: () => Promise<void>;
   close(): Promise<void>;
 }
 
@@ -70,6 +72,7 @@ export async function fakeEngine(): Promise<FakeEngine> {
       const run = /^\/api\/v1\/runs\/([^/]+)(\/events)?$/.exec(url.pathname);
       if (request.method === "GET" && run) {
         const id = decodeURIComponent(run[1]!);
+        await engine.beforeStatus?.();
         const status = engine.statuses.get(id);
         if (status === undefined) return send(response, 404, { error: `There is no run ${id}.` });
         if (run[2]) {
@@ -84,6 +87,10 @@ export async function fakeEngine(): Promise<FakeEngine> {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   engine.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  engine.close = () => new Promise<void>((done) => server.close(() => done()));
+  engine.close = () =>
+    new Promise<void>((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
   return engine;
 }
