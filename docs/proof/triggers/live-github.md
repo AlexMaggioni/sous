@@ -6,9 +6,12 @@ runs it once they do.
 > Part 2 of design section 14: a ticket gets a label, one run starts, and the ticket shows started,
 > then finished with the pull request's link.
 
-The story uses a throwaway repository and a token that reaches it alone. Part A polls. Part B, which
-needs a public address for the sous server, receives webhooks and shows that a report's own comment
-starts nothing.
+The story uses a throwaway repository and a token that reaches it alone. The token is the owner's
+own, and the owner adds the label and writes the comments with the same account. Under design
+choice 38 that account is not a bot, so its label starts a run. Only the reports' comments, which
+end with the `<!-- sous -->` mark, count as a bot's. Part A polls. Part B, which needs a public
+address for the sous server, receives webhooks and shows that a report's own comment starts
+nothing.
 
 ## What to create on GitHub
 
@@ -111,8 +114,8 @@ Run each command in the project folder.
 | 2 | `sous serve` in a terminal of its own | The server's address. |
 | 3 | `sous trigger on issues-labeled` | The trigger is on. |
 | 4 | `sous trigger log issues-labeled`, after 30 seconds | One `baseline` line. No run starts. |
-| 5 | On GitHub, add the label `sous` to the issue | |
-| 6 | `sous trigger log issues-labeled`, within a minute | A line for the `labeled` delivery, its item `github:<you>/sous-live-github#1`, the outcome `started` and the run's id. |
+| 5 | On GitHub, with the account that made the token, add the label `sous` to the issue | |
+| 6 | `sous trigger log issues-labeled`, within a minute | A line for the `labeled` delivery, its item `github:<you>/sous-live-github#1`, its actor your login and not a bot, the outcome `started` and the run's id. |
 | 7 | `sous status <run>` | The run is `done`, with the result `pr_url`. |
 | 8 | The issue on GitHub | A comment that says the run started, then one that says it finished, with the pull request's link. The `<!-- sous -->` mark does not show. |
 | 9 | The pull request on GitHub | One pull request, `A line for issue 1`. |
@@ -136,8 +139,6 @@ This part needs a public address for the sous server. A tunnel such as
    ```yaml
      comment-go:
        connector: /path/to/sous/packages/connector-github
-       settings:
-         self: <your login>
        secrets: [GITHUB_WEBHOOK_SECRET, GITHUB_TOKEN]
        when:
          kind: commented
@@ -150,8 +151,8 @@ This part needs a public address for the sous server. A tunnel such as
          link: pr_url
    ```
 
-   `self` is your own login only because the token is yours, so the run's own comments come from
-   you. Comment `go` from a second account, or leave `self` out: the mark still marks the reports.
+   It has no `self` setting, since the token is your own and your own comment must start a run.
+   The run's reports come from your account too, and the mark tells them apart.
 
 3. `sous trigger on comment-go`, then `sous trigger list`. It prints the trigger's address.
 4. On GitHub, Settings, Webhooks, Add webhook: the tunnel's address followed by the trigger's
@@ -161,9 +162,9 @@ This part needs a public address for the sous server. A tunnel such as
 | Step | Action | What it shows when it works |
 |---|---|---|
 | 5 | GitHub's webhook page, Recent Deliveries | The `ping` answered 202. |
-| 6 | Comment `go` on the issue, from an account other than `self` | `sous trigger log comment-go` gives a `commented` delivery, `started`. Its id is the `X-GitHub-Delivery` of the request on GitHub's page. |
+| 6 | Comment `go` on the issue, from your own account | `sous trigger log comment-go` gives a `commented` delivery, `started`. Its id is the `X-GitHub-Delivery` of the request on GitHub's page. |
 | 7 | The issue | The started and finished comments, with the new pull request's link. |
-| 8 | `sous trigger log comment-go` | The webhooks of the run's own comments give `bot`, and no run. |
+| 8 | `sous trigger log comment-go` | The webhooks of the run's own comments, from your account with the mark, give `bot`, and no run. |
 | 9 | Recent Deliveries, Redeliver on the `go` comment | The log gives `duplicate`. |
 | 10 | Change the webhook's secret on GitHub, and comment `go` again | GitHub's page shows 401, and the log gives `refused`. |
 

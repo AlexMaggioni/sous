@@ -35,13 +35,17 @@ GITHUB_TOKEN=github_pat_...
 
 Then `sous trigger on issues-labeled` in the project folder. The first poll only sets the cursor.
 
+The token can be your own. A label you add with your own account starts a run, since sous counts
+only GitHub's bot accounts, the `self` logins, and its own report comments as bots. See
+[Bots](#bots).
+
 ## Settings
 
 | Setting | What it takes | Left out |
 |---|---|---|
 | `repo` | The repository as `owner/name`, such as `acme/app`. Poll needs it. | an error for poll |
 | `api` | The REST API's address. GitHub Enterprise Server's is `https://<host>/api/v3`. The conformance kit sets it to its replay server. | `https://api.github.com` |
-| `self` | A login, or a list of logins, whose events count as a bot's. Set it to the report token's user on a webhook trigger. | none |
+| `self` | A login, or a list of logins, whose events count as a bot's. Set it when you give sous a machine account of its own. | none |
 
 A setting of the wrong form is an error that says the form it takes.
 
@@ -61,10 +65,13 @@ when it reports.
 
 ## Poll
 
-Poll reads `GET /repos/{repo}/issues/events?per_page=100`. GitHub lists the events newest first,
-so poll reads page after page until it reaches an event at or before its cursor, or a page with
-fewer than 100 events, or 10 pages. It answers the new events oldest first. The cursor is the id
-of the newest event it read.
+Poll reads `GET /repos/{repo}/issues/events?per_page=100`. GitHub's page on the list names no
+order. In practice the list comes newest first: a review saw strictly falling ids on 100 events
+each of nodejs/node and microsoft/vscode. So poll reads page after page until a newest first page
+reaches an event at or before its cursor, or a page with fewer than 100 events, or 10 pages. A
+page out of that order does not stop the reading at the cursor: poll reads on until a page holds
+no event after the cursor. Poll answers the new events oldest first, each once. The cursor is the
+id of the newest event it read.
 
 - A poll with no cursor is the baseline. It reads one page and answers no deliveries, with the
   newest event's id as the cursor, or `0` for a repository with no events.
@@ -138,16 +145,19 @@ paragraph. GitHub hides the mark when it shows the comment. A report whose item 
 
 ## Bots
 
-A delivery's actor has `bot: true` when GitHub gives its type as `Bot`, as for an app or a
-`[bot]` account, or when its login is the token's own user. sous never reacts to a bot, so it
-never reacts to its own reports.
+sous never reacts to a bot. Following design choice 38, a delivery's actor has `bot: true` in
+three cases, and only these:
 
-- Poll learns the token's own user from `GET /user`. An app's installation token may not read it.
-  GitHub then answers 403, and poll goes on: the app's own events come from its `[bot]` user,
-  whose type is `Bot`.
-- A webhook carries no token, so receive takes the token's user from the `self` setting. A comment
-  that holds the mark of a report is a bot's too, so a report's own comment webhook never starts
-  a run, with `self` or without it.
+1. GitHub gives the account's type as `Bot`, as for an app's `[bot]` user or a bot account such
+   as `renovate[bot]`.
+2. The delivery is a comment that holds the report's mark, `<!-- sous -->`. Every report ends
+   with it, and GitHub's Markdown hides an HTML comment, so the reader never sees it. Only
+   webhooks give comments, so the mark matters on receive.
+3. The account's login is one the `self` setting names.
+
+The token's own user is not a bot. On one person's machine the token is often the person's own,
+and their own label must start a run. The connector never asks GitHub who the token is. Give sous
+a machine account and name it in `self` when you want every one of its actions ignored.
 
 ## Recordings
 
@@ -163,7 +173,6 @@ The recordings' shapes and the rules above come from these pages:
 - [List issue events for a repository](https://docs.github.com/en/rest/issues/events?apiVersion=2022-11-28#list-issue-events-for-a-repository): the event list and its fields.
 - [Issue event types](https://docs.github.com/en/rest/using-the-rest-api/issue-event-types?apiVersion=2022-11-28): each event's own fields (`label`, `assignee`, `rename`), and that `commented` is not in the issue events list.
 - [Create an issue comment](https://docs.github.com/en/rest/issues/comments?apiVersion=2022-11-28#create-an-issue-comment): the comment's request and its 201 answer.
-- [Get the authenticated user](https://docs.github.com/en/rest/users/users?apiVersion=2022-11-28#get-the-authenticated-user): `GET /user`.
 - [Using pagination in the REST API](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api): `per_page` and `page`.
 - [Webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads): the `issues` and `issue_comment` payloads, their actions, and the delivery headers.
 - [Validating webhook deliveries](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries): `X-Hub-Signature-256`, and the example secret, payload and signature the tests check.
