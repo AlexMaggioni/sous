@@ -101,9 +101,7 @@ const ACTIONS: Record<string, { known: Record<string, boolean>; run: Action }> =
       const project = projectOf(parsed);
       const rows = await (await client()).triggers.list({ project });
       if (parsed.options.json) json(rows);
-      // The answer has no field for a problem of the whole file, which gives no rows, so an empty
-      // list can mean a file that is missing, names no trigger, or does not read.
-      else out(rows.length ? rows.flatMap(rowText).join("\n") : `No trigger: ${project}/.sous/triggers.yaml is missing, names none, or does not read.`);
+      else out(rows.length ? rows.flatMap(rowText).join("\n") : `${project}/.sous/triggers.yaml names no trigger.`);
       return 0;
     },
   },

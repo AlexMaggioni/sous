@@ -65,10 +65,15 @@ function triggerOf(file: TriggerFile, project: string, name: unknown): Trigger {
   return trigger;
 }
 
-/** GET /triggers?project=: each trigger of the project's file. */
+/**
+ * GET /triggers?project=: each trigger of the project's file. A file with problems that names no
+ * trigger, such as one that does not read as YAML, is refused with its problems. A file with
+ * problems that still names triggers gives the problems on each row.
+ */
 function list(context: Context, query: URLSearchParams): TriggerRow[] {
   const project = projectOf(query.get("project") ?? undefined);
   const file = context.files.of(project);
+  if (!file.triggers.length) readable(context, project);
   const on = new Set(context.store.on().filter((entry) => entry.project === project).map((entry) => entry.trigger));
   const last = new Map<string, TriggerLogLine>();
   for (const line of context.store.lines()) if (line.project === project) last.set(line.trigger, line);
