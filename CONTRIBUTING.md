@@ -27,7 +27,7 @@ sous is developed on macOS, and CI runs the tests on Linux.
 | [`packages/engine`](packages/engine) | the runs and their workers, the workflow and agent files, the tools the agents call, and the server with its API |
 | [`packages/harnesses`](packages/harnesses) | runs a turn on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
 | [`packages/sdk`](packages/sdk) | the types of the API, the client that calls it, and `connect`, which finds or starts the server |
-| [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
+| [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, which call the server through the SDK's client. `sous serve` runs the engine's server with the triggers part |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
 | [`packages/dispatcher`](packages/dispatcher) | the queue and the caps: which run begins when. The engine keeps its queue in a file and starts each run it says |
 | [`packages/triggers`](packages/triggers) | the part `sous serve` runs for triggers: it reads `.sous/triggers.yaml`, turns clocks, polls and webhooks into run requests and sends reports back. It reaches the engine only through the API |

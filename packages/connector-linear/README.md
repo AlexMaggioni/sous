@@ -10,7 +10,7 @@ runs it as a separate program, `node dist/main.js <verb>`, through the protocol 
 ```yaml
 triggers:
   linear-labeled:
-    connector: "@sous-run/connector-linear@0.2.0"
+    connector: "@sous-run/connector-linear@0.4.0"
     settings:
       team: ENG
     secrets: [LINEAR_API_KEY]
@@ -20,12 +20,13 @@ triggers:
       fields.label: sous
     workflow: implement-ticket
     inputs:
-      ticket: "{{ item }}"
-      title: "{{ title }}"
-    report:
-      to: source
-      link: pr_url
+      ticket: "{{ link }}"
 ```
+
+`implement-ticket` is the workflow of
+[`examples/implement-ticket`](../../examples/implement-ticket/README.md), which takes the issue's
+address as `ticket`. The trigger has no `report` key, so its reports go to its source, and the
+connector posts them as comments on the issue.
 
 `~/.sous/secrets.env` holds the key, one line:
 

@@ -8,7 +8,7 @@ issue. It polls GitLab's REST API, or receives the project's webhooks.
 # .sous/triggers.yaml
 triggers:
   issues-labeled:
-    connector: "@sous-run/connector-gitlab@0.2.0"
+    connector: "@sous-run/connector-gitlab@0.4.0"
     settings:
       project: acme/app
     secrets: [GITLAB_TOKEN]
@@ -16,7 +16,7 @@ triggers:
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-issue
     inputs:
       ticket: "{{ item }}"
       title: "{{ title }}"
@@ -24,6 +24,11 @@ triggers:
       to: source
       link: pr_url
 ```
+
+`fix-issue` stands for a workflow of your own. It needs the inputs `ticket`, the issue as
+`gitlab:acme/app#3`, and `title`, since the server refuses a run that gives an input its workflow
+lacks. The done report links the run's named result `pr_url`, so the workflow's `results` names
+the file a step saves with the merge request's address.
 
 ## Settings
 
@@ -166,7 +171,7 @@ The trigger has no `poll`, and its `secrets` list both names:
 ```yaml
 triggers:
   issue-comment:
-    connector: "@sous-run/connector-gitlab@0.2.0"
+    connector: "@sous-run/connector-gitlab@0.4.0"
     settings:
       project: acme/app
     secrets: [GITLAB_WEBHOOK_SECRET, GITLAB_TOKEN]
@@ -177,6 +182,8 @@ triggers:
       ticket: "{{ item }}"
       comment: "{{ fields.comment }}"
 ```
+
+`answer-comment` stands for a workflow of your own, with the inputs `ticket` and `comment`.
 
 GitLab sends the secret token as it is in the `X-Gitlab-Token` header. The connector compares it
 with the secret in constant time, and refuses a webhook with no header or another value. It does
