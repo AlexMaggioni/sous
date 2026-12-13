@@ -49,6 +49,8 @@ export interface StandIn {
   comments: Comment[];
   /** Each request, in order, by its operation name. */
   asked: Asked[];
+  /** At most this many records a page, whatever the query asks, as a server under load may answer. */
+  pageLimit?: number;
   close(): Promise<void>;
 }
 
@@ -95,11 +97,11 @@ function respond(standIn: StandIn, { operation, query, variables }: Asked): unkn
   }
   if (operation === "SousIssues") {
     const found = standIn.issues.filter((issue) => onTeam(issue.identifier) && time(issue.updatedAt) > since).sort(byTime("updatedAt"));
-    return { issues: page(query, "issues", found, variables.page, (issue) => issueNode(query, issue)) };
+    return { issues: page(query, "issues", found, variables.page, (issue) => issueNode(query, issue), false, standIn.pageLimit) };
   }
   if (operation === "SousHistory") {
     const issue = issueOf(standIn, String(variables.issue));
-    return { issue: { history: page(query, "history", newestFirst(issue.history), variables.page, (entry) => entry, true) } };
+    return { issue: { history: page(query, "history", newestFirst(issue.history), variables.page, (entry) => entryNode(query, entry), true, standIn.pageLimit) } };
   }
   if (operation === "SousComments") {
     const upper = variables.upper === undefined ? Infinity : time(variables.upper);
@@ -110,8 +112,20 @@ function respond(standIn: StandIn, { operation, query, variables }: Asked): unkn
       comments: page(query, "comments", found, variables.page, (comment) => {
         const issue = issueOf(standIn, comment.issue);
         return { ...comment, issue: { id: issue.id, identifier: issue.identifier, title: issue.title, url: issue.url, state: issue.state, labels: { nodes: issue.labels } } };
-      }),
+      }, false, standIn.pageLimit),
     };
+  }
+  if (operation === "SousLabels") {
+    // The labels named anywhere in the records; a label no record names is deleted.
+    const known = new Map<string, string>();
+    for (const issue of standIn.issues) {
+      for (const label of issue.labels) known.set(label.id, label.name);
+      for (const entry of issue.history) {
+        for (const field of ["addedLabels", "removedLabels"]) for (const label of (entry[field] as { id: string; name: string }[] | null) ?? []) known.set(label.id, label.name);
+      }
+    }
+    const ids = (variables.ids as string[]) ?? [];
+    return { issueLabels: { nodes: ids.filter((id) => known.has(id)).map((id) => ({ id, name: known.get(id) })), pageInfo: { hasNextPage: false, endCursor: null } } };
   }
   throw new Error(`The stand-in does not know the operation "${operation}".`);
 }
@@ -119,18 +133,25 @@ function respond(standIn: StandIn, { operation, query, variables }: Asked): unkn
 /** An issue as the issues query gives it, with its newest history entries first. */
 function issueNode(query: string, issue: Issue): unknown {
   const { history, labels, ...rest } = issue;
-  return { ...rest, labels: { nodes: labels }, history: page(query, "history", newestFirst(history), null, (entry) => entry, true) };
+  return { ...rest, labels: { nodes: labels }, history: page(query, "history", newestFirst(history), null, (entry) => entryNode(query, entry), true) };
+}
+
+/** A history entry with only the label lists the query asks for. */
+function entryNode(query: string, entry: Entry): Entry {
+  const { addedLabels, removedLabels, ...rest } = entry;
+  return { ...rest, ...(/addedLabels \{/.test(query) ? { addedLabels, removedLabels } : {}) };
 }
 
 /**
  * One page of a connection, from records in oldest-first order. `first: n` gives the newest n
  * after the `after` cursor, newest first; `last: n` gives the oldest n after the `before` cursor,
  * oldest first. A cursor is a record's id. `newest` says the records are already newest first.
+ * `limit` caps the page below the size asked; pageInfo still says whether more records follow.
  */
-function page<T extends { id: string }>(query: string, field: string, records: T[], cursor: unknown, node: (record: T) => unknown, newest = false): unknown {
+function page<T extends { id: string }>(query: string, field: string, records: T[], cursor: unknown, node: (record: T) => unknown, newest = false, limit = Infinity): unknown {
   const size = new RegExp(`${field}\\((?:[^)]*?)\\b(first|last): (\\d+)`).exec(query);
   const ordered = newest ? records : size?.[1] === "last" ? records : [...records].reverse();
-  const count = size ? Number(size[2]) : 50;
+  const count = Math.min(size ? Number(size[2]) : 50, limit);
   const start = typeof cursor === "string" ? ordered.findIndex((record) => record.id === cursor) + 1 : 0;
   const nodes = ordered.slice(start, start + count);
   const more = start + count < ordered.length;

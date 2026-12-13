@@ -61,17 +61,31 @@ function isConnection(field: Field): boolean {
   return "first" in field.args || "last" in field.args || (field.children ?? []).some((child) => child.name === "nodes" || child.name === "edges");
 }
 
-/** The points of the fields: 0.1 a property, 1 an object, and a connection's children times its page size. */
-function points(fields: Field[]): number {
+/**
+ * The fields with a selection that are lists but not connections, from Linear's schema. The
+ * rate-limiting page says only connections multiply, but if Linear's estimator also multiplies a
+ * plain list by 50, the worst case below still has to fit.
+ */
+const PLAIN_LISTS = new Set(["addedLabels", "removedLabels"]);
+
+/** The fields with a selection that are one object, from Linear's schema. */
+const OBJECTS = new Set(["nodes", "pageInfo", "state", "creator", "botActor", "actor", "fromState", "toState", "toAssignee", "user", "issue", "commentCreate", "comment"]);
+
+/**
+ * The points of the fields: 0.1 a property, 1 an object, and a connection's children times its
+ * page size. A plain list counts as `listSize` records.
+ */
+function points(fields: Field[], listSize = 1): number {
   let total = 0;
   for (const field of fields) {
     if (field.children === null) {
       total += 0.1;
       continue;
     }
-    const inner = points(field.children);
+    const inner = points(field.children, listSize);
     if (!isConnection(field)) {
-      total += 1 + inner;
+      // Each record of a plain list is an object of 1 point with its fields.
+      total += (PLAIN_LISTS.has(field.name) ? listSize : 1) * (1 + inner);
       continue;
     }
     const size = field.args.first ?? field.args.last;
@@ -80,6 +94,14 @@ function points(fields: Field[]): number {
     total += 1 + pages * inner;
   }
   return total;
+}
+
+/** The fields with a selection that are neither a connection nor in a table above. */
+function unknownObjects(fields: Field[], path = ""): string[] {
+  return fields.flatMap((field) => [
+    ...(field.children !== null && !isConnection(field) && !PLAIN_LISTS.has(field.name) && !OBJECTS.has(field.name) ? [`${path}${field.name}`] : []),
+    ...unknownObjects(field.children ?? [], `${path}${field.name}.`),
+  ]);
 }
 
 function connectionsWithoutSize(fields: Field[], path = ""): string[] {
@@ -93,6 +115,8 @@ function connectionsWithoutSize(fields: Field[], path = ""): string[] {
 async function sentQueries(): Promise<string[]> {
   const issue = makeIssue(1, "2026-12-01T09:00:00.000Z");
   for (let n = 0; n < 80; n++) label(issue, `entry-${String(n).padStart(3, "0")}`, new Date(Date.parse("2026-12-13T10:00:00.000Z") + (n + 1) * 1000).toISOString());
+  // One entry removes a label the issue no longer has, so its name has to be looked up.
+  issue.history.push({ ...issue.history[0]!, id: "entry-gone", createdAt: "2026-12-13T10:00:00.500Z", addedLabels: null, addedLabelIds: null, removedLabels: [{ id: "label-bug", name: "bug" }], removedLabelIds: ["label-bug"] });
   const standIn = await startStandIn([issue], [makeComment("comment-1", issue, "2026-12-13T10:00:30.000Z")]);
   const queries: string[] = [];
   try {
@@ -132,4 +156,13 @@ test("every query the connector sends costs less than Linear's limit of 10,000 p
 
 test("every connection the connector asks for gives its page size", async () => {
   for (const query of await sentQueries()) assert.deepEqual(connectionsWithoutSize(parse(query)), [], query);
+});
+
+test("every query costs less than 10,000 points even if Linear multiplies a plain list by 50", async () => {
+  const queries = await sentQueries();
+  for (const query of queries) {
+    assert.deepEqual(unknownObjects(parse(query)), [], `look these fields up in Linear's schema: ${query}`);
+    const cost = Math.ceil(points(parse(query), 50));
+    assert.ok(cost < LIMIT, `this query costs ${cost} points when a plain list counts 50: ${query}`);
+  }
 });

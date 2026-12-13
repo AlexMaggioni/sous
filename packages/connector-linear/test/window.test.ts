@@ -55,3 +55,36 @@ test("the cursor is the upper time read before the lists, not a later time read 
     await standIn.close();
   }
 });
+
+test("an issue changed while a capped poll reads its pages comes in a later poll", async () => {
+  const cursor = "2026-12-13T10:00:00.000Z";
+  const at = (seconds: number) => new Date(Date.parse(cursor) + seconds * 1000).toISOString();
+  const issues = Array.from({ length: 48 }, (_, n) => {
+    const issue = makeIssue(n + 1, "2026-12-01T09:00:00.000Z");
+    label(issue, `entry-${String(n + 1).padStart(2, "0")}`, at(n + 1));
+    return issue;
+  });
+  const late = ["A", "B", "C"].map((name, n) => ({ name, issue: makeIssue(100 + n, "2026-12-01T09:00:00.000Z"), seconds: 100 + n }));
+  let changed = false;
+  // After poll 1 asks for its upper time, three more issues get the label, past that time.
+  const standIn = await startStandIn([...issues, ...late.map((one) => one.issue)], [], (asked) => {
+    if (changed || asked.operation !== "SousLatest") return;
+    changed = true;
+    for (const one of late) label(one.issue, `late-${one.name}`, at(one.seconds));
+  });
+  try {
+    const ids: string[] = [];
+    let next = cursor;
+    for (let n = 0; n < 6; n++) {
+      const answer = await poll(standIn, next);
+      ids.push(...answer.deliveries.map((delivery) => delivery.id));
+      next = answer.cursor;
+    }
+    assert.ok(changed, "the poll never asked for its upper time");
+    const expected = [...issues.map((_, n) => `entry-${String(n + 1).padStart(2, "0")}:labeled:label-sous`), ...late.map((one) => `late-${one.name}:labeled:label-sous`)];
+    assert.deepEqual([...new Set(ids)].sort(), expected.sort());
+    assert.equal(next, at(102));
+  } finally {
+    await standIn.close();
+  }
+});
