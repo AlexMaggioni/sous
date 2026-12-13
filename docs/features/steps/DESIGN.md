@@ -709,7 +709,8 @@ Every script and `run` line gets:
 - for a script step, `SOUS_FILES`: the files to read of 5.2's part 4, one line each, its name, a
   tab and its absolute path. An input no entry has saved yet is left out.
 - each run input as `SOUS_INPUT_<NAME>`, as today's route commands
-- the variables of `--env-file` and of `.sous/secrets.env`, as today's route commands
+- the variables of `--env-file` and of `.sous/secrets.env`, as today's route commands. Every
+  session of the run gets the `--env-file` variables too, as the old engine gave them.
 
 A script runs in a process group of its own, through the gate of `runCommand` in
 `packages/cli/src/command.ts`, so a stop ends what it started. sous keeps the last 200,000
@@ -801,12 +802,13 @@ entry at work then shows `stopped`.
 ### 6.9 Place, setup and teardown
 
 A run works in a new worktree at `~/.sous/worktrees/<run>` on the branch `sous/<run>`, made from
-`HEAD`, unless `place` or `--place` says `folder`. `copy` lists the ignored files to copy in. This
-is today's `packages/cli/src/place.ts`.
+`HEAD`, unless `place` or `--place` says `folder`. A project that is not a git repository, or has
+no commit yet, has no `HEAD` to make one from, so its run works in the project folder. `copy`
+lists the ignored files to copy in. This is today's `packages/cli/src/place.ts`.
 
 The project's `.sous/config.json` takes `setup` and `teardown`, each the path of a script in the
-project. sous runs `setup` in each new worktree it makes, the run's and each parallel branch's,
-before any step works there. It runs `teardown` in the worktree before `sous discard` removes it.
+project. sous runs `setup` in each new worktree it makes, the run's, each parallel branch's and
+each helper's (8.3), before any step works there. It runs `teardown` in the worktree before `sous discard` removes it.
 Both get `SOUS_RUN_ID`, `SOUS_PROJECT`, `SOUS_FOLDER` and `SOUS_BRANCH`, and that is how a project
 gives each run its own ports and database. A setup that fails ends the run as failed, with its
 output as the reason. They replace the setup member of the old engine.
@@ -933,8 +935,9 @@ path in the run's folder (5.2). The agent reads what it needs. Nothing is pasted
 ### 7.4 Enforcing outputs
 
 sous refuses a handoff while a declared output is missing from the output folder (5.3). A script
-step whose command exits 0 gets the same checks, 6 and 7 of 5.3. When one fails, sous fails the
-step, and its record says which file is missing or how it breaks its schema.
+step whose command exits 0 gets the same checks, 6 and 7 of 5.3. When one fails, the step has
+failed: it takes its `on_fail` exit, or blocks the run when it has none (6.4, decision 66), and
+its record says which file is missing or how it breaks its schema.
 
 An output with a `schema` is a JSON file. sous parses it and checks it against the schema at the
 handoff. It checks these JSON Schema keywords: `type`, `properties`, `required`,
@@ -1102,7 +1105,7 @@ for something that is not there, and 409 for a call the run's state refuses.
 
 | Method and path | What it does |
 | --- | --- |
-| `GET /health` | `{ name: "sous", version, home, pid }` |
+| `GET /health` | `{ name: "sous", version, home, userHome, pid }` (decision 95) |
 | `GET /runs` | The runs, newest first, each as a row: id, status, title, project, workflow, what it waits for. `?project=` and `?status=` narrow it. |
 | `POST /runs` | Starts a run. Body: `project`, and `workflow` with `inputs`, or `prompt` with `agent`. Optional: `set`, `place`, `handsOff`, `overseer`, `envFile`. Answers `{ id }`. |
 | `GET /runs/<id>` | The run: its record, its frames with each step and entry, what it waits for, its events, its result. |
@@ -1110,7 +1113,7 @@ for something that is not there, and 409 for a call the run's state refuses.
 | `POST /runs/<id>/tell` | Body: `text`, optional `entry` and `by`. Answers a question or steers a turn. `by` is the entry of the agent that sends it (decision 99). |
 | `POST /runs/<id>/approve` | Body: optional `entry`, `exit`, `note`. |
 | `POST /runs/<id>/stop`, `POST /runs/<id>/resume` | `resume` takes optional `set`. |
-| `DELETE /runs/<id>` | Discards a run that ended, with its worktrees and branches. |
+| `DELETE /runs/<id>` | Discards a run that does not run, with its worktrees and branches. |
 | `GET /runs/<id>/transcript?entry=<path>&after=<n>` | The transcript lines of an entry after line `n`. |
 | `GET /runs/<id>/artifacts` | Every artifact of the run: entry, file, path, bytes, time. |
 | `GET /runs/<id>/artifact?entry=<path>&file=<name>` | The file's content, with its type. |
@@ -1301,7 +1304,7 @@ imports from it. Where the new engine needs what an old file does, it gets its o
 | `loop.ts` | Deleted. The step machine in `packages/engine` replaces it. |
 | `workflow.ts` | Deleted. The YAML reader and `sous check` in the engine replace it. The input rules (`readInputs`, `bindInputs`) and `readCopy` are carried over. |
 | `helpers.ts`, `tree.ts` | Deleted. Helpers are child frames (8.3), and the tree is the run's frames. |
-| `words.ts` | Deleted. The engine has the new words of section 5. The Codex git lines are carried over. |
+| `words.ts` | Deleted. The engine has the new words of section 5. The Codex git lines were carried over, then removed by decision 127. |
 | `endpoint.ts` | Carried to the engine, with the tools of section 5. |
 | `command.ts` | `runCommand` is carried to the engine for scripts. `runByHand` goes to the new CLI for `sous join`. `joinApps` and `openIn` go to the engine for the page's Join. |
 | `store.ts` | Deleted. The lock (`locked`, `lockFile`), `newRunId` and `alive` are carried to the engine. The run's files are new (7.1). |
@@ -1338,9 +1341,10 @@ imports from it. Where the new engine needs what an old file does, it gets its o
 - `packages/view` is copied to `packages/view2` and changed there (10.4). At the switch `view2`
   becomes `packages/view`.
 - `test/fakes` stays and serves the engine's tests. The fake programs make the calls a rule lists
-  in `calls`, on the server `sous`, with any tool name. A rule with no `calls` key makes the fake
-  call a tool named `report`, which the new endpoint lacks, so every rule of the engine's tests
-  lists its calls, and `calls: []` for a silent turn.
+  in `calls`, on the server `sous`, with any tool name. Until the switch, a rule with no `calls`
+  key made the fake call a tool named `report`, which the new endpoint lacks, so every rule of the
+  engine's tests lists its calls, and `calls: []` for a silent turn. The switch makes a rule with
+  no `calls` key call `handoff` with the turn's text.
 - `packages/cli/skill/sous/SKILL.md` is rewritten at the switch for steps, the new commands and
   the MCP server.
 - `docs/reference.md`, `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `packages/cli/README.md` and
@@ -1351,6 +1355,9 @@ imports from it. Where the new engine needs what an old file does, it gets its o
   redaction, are carried with it.
 
 ## 13. Packages
+
+This section describes the build. After the switch, the packages are the five named at its end,
+the command is `sous`, its home is `~/.sous` and its port 4318.
 
 Until the switch:
 
