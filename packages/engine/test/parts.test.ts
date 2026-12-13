@@ -166,13 +166,14 @@ test("a hook gets its raw bytes, its path, its query and its lower-case headers,
   assert.equal((takes.got.at(-1) as Parameters<NonNullable<Part["hook"]>>[0]).body.length, 1024 * 1024);
 });
 
-test("a hook body over 1 MB answers 413 and no part sees it, and a hook no part takes answers 404", async (t) => {
+test("a hook body over 1 MB reaches no part as bytes, and a hook no part takes answers 404", async (t) => {
   const w = world(t);
   const takes = fake("takes", { hook: async (call) => (takes.got.push(call), { status: 200, json: {} }) });
   const s = await server(t, w, { parts: [takes.factory] });
   const over = await s.raw("/hooks/big", { method: "POST", body: Buffer.alloc(1024 * 1024 + 1, "a").toString() });
-  assert.equal(over.status, 413);
-  assert.equal(takes.got.length, 0);
+  assert.equal(over.status, 200, "the server answers what the part answers");
+  const call = takes.got[0] as Parameters<NonNullable<Part["hook"]>>[0];
+  assert.deepEqual([takes.got.length, call.body, call.tooLarge], [1, undefined, true], "the part gets no byte of the body, and tooLarge");
   const after = await s.raw("/hooks/small", { method: "POST", body: "{}" });
   assert.equal(after.status, 200, "the server takes the next hook");
 
