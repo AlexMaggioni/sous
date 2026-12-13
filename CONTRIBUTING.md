@@ -52,7 +52,7 @@ the push when it fails.
 ## Releases
 
 A release is one version for the published packages, `@sous-run/cli`, `@sous-run/connector`,
-`@sous-run/engine`, `@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
+`@sous-run/engine`, `@sous-run/harnesses`, `@sous-run/sdk` and `@sous-run/triggers`. Write its section in `CHANGELOG.md` as
 `## 0.4.0 (unreleased)`. Then, on an up-to-date `main`:
 
 ```sh
@@ -77,7 +77,8 @@ The workflow publishes through npm's trusted publishing, so the repository store
 npm only lets a package that exists name its trusted publisher, so a package npm does not have yet
 gets its first version by hand, once, from a machine logged in to npm with an account in the
 `sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0, and
-`@sous-run/connector` is new with triggers. Do this after the merge and before you push the tag,
+`@sous-run/connector` is new with triggers. `@sous-run/triggers` is new with triggers too, and
+needs its first version by hand the same way. Do this after the merge and before you push the tag,
 on the machine that made the tag. Check out the tagged commit itself,
 so a later merge to `main` can't reach npm in a first version. The loop publishes only the packages
 `npm view` does not find, so the tag's workflow still publishes the rest, with its tests and
@@ -86,7 +87,7 @@ provenance:
 ```sh
 git checkout v0.4.0
 pnpm install && pnpm build
-for name in connector harnesses sdk engine cli; do
+for name in connector harnesses sdk triggers engine cli; do
   npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
 done
 ```

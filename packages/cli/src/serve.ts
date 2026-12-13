@@ -1,13 +1,16 @@
-// sous serve (design 9.1): runs the engine's server in this process, with the page's folder, until
-// Ctrl-C or serve --stop. serve --stop stops the server of this home, which stops no run. When a
-// server of this version already runs, serve opens its page and ends. The page is the packed view
-// folder of this package, else the build of packages/view in a checkout.
+// sous serve (design 9.1): runs the engine's server in this process, with the page's folder and
+// the triggers part, until Ctrl-C or serve --stop. A server that connect starts in the background
+// runs sous serve too, so every server of sous has the triggers part. serve --stop stops the
+// server of this home, which stops no run. When a server of this version already runs, serve
+// opens its page and ends. The page is the packed view folder of this package, else the build of
+// packages/view in a checkout.
 
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homePaths, serve as runServer, type ServerFile } from "@sous-run/engine";
+import { triggersPart } from "@sous-run/triggers";
 import { noArguments, parse, Usage, valueOf } from "./args.js";
 import { home, ownCommand, VERSION } from "./home.js";
 import { out } from "./show.js";
@@ -102,7 +105,7 @@ export const serve: Command = async (args) => {
   // A server of another version gives way, as connect does (design 9.2).
   if (found) await stopServer(found.pid);
   const page = pageFolder();
-  const served = await runServer({ home: homePaths(home), ...(port !== undefined ? { port } : {}), ...(page !== undefined ? { page } : {}), command: ownCommand });
+  const served = await runServer({ home: homePaths(home), parts: [triggersPart()], ...(port !== undefined ? { port } : {}), ...(page !== undefined ? { page } : {}), command: ownCommand });
   out(`Serving the page at ${served.url}\nCtrl-C stops it.`);
   if (!parsed.options["no-open"]) openBrowser(served.url);
   await served.closed;
