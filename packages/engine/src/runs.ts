@@ -62,13 +62,35 @@ export interface Launch {
 export const FROM_FOLDER = "A run `from` a remote works in a worktree of its own, so it does not take `place: folder`.";
 
 /** True for a name an attached file may have: not empty, not . or .., with no / and no NUL. */
-export const isPlainName = (name: string): boolean => name !== "" && name !== "." && name !== ".." && !/[/\0]/.test(name);
+const isPlainName = (name: string): boolean => name !== "" && name !== "." && name !== ".." && !/[/\0]/.test(name);
 
-/** Writes the attached files into the run's attached folder. */
+/** The most bytes a file system takes in one name. */
+const NAME_BYTES = 255;
+
+/**
+ * The sentence that refuses the names of a run's attached files, or undefined when each one is
+ * fine. A name is a plain file name of at most 255 bytes. Two names that differ only by case or by
+ * Unicode form are refused, since a file system that ignores case, as macOS's does, keeps one file.
+ */
+export function attachedProblem(files: { name: string }[]): string | undefined {
+  const seen = new Map<string, string>();
+  for (const { name } of files) {
+    if (!isPlainName(name)) return `The attached file name ${JSON.stringify(name)} is not a plain file name. A name is not empty, has no /, and is not . or ..`;
+    if (Buffer.byteLength(name) > NAME_BYTES) return `The attached file name ${JSON.stringify(name)} is longer than ${NAME_BYTES} bytes, which a file system does not take.`;
+    const key = name.normalize("NFC").toLowerCase();
+    const before = seen.get(key);
+    if (before === name) return `Two attached files are named ${JSON.stringify(name)}.`;
+    if (before !== undefined) return `The attached files ${JSON.stringify(before)} and ${JSON.stringify(name)} differ only by case or by Unicode form, and a file system that ignores case keeps one of them.`;
+    seen.set(key, name);
+  }
+  return undefined;
+}
+
+/** Writes the attached files into the run's attached folder. A file is never written over another. */
 function writeAttached(folder: string, files: { name: string; text: string }[]): void {
   if (!files.length) return;
   mkdirSync(folder, { recursive: true });
-  for (const file of files) writeFileSync(join(folder, file.name), file.text);
+  for (const file of files) writeFileSync(join(folder, file.name), file.text, { flag: "wx" });
 }
 
 /**
@@ -85,8 +107,8 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
   const from = launch.from;
   if (from && launch.place === "folder") throw new Problem(FROM_FOLDER);
   const files = launch.files ?? [];
-  const bad = files.find((file) => !isPlainName(file.name));
-  if (bad) throw new Problem(`The attached file name ${JSON.stringify(bad.name)} is not a plain file name.`);
+  const badFiles = attachedProblem(files);
+  if (badFiles !== undefined) throw new Problem(badFiles);
   const own = [launch.setup, launch.teardown].filter((path): path is string => path !== undefined);
   const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])], from?.commit);
   const id = launch.id ?? newRunId();

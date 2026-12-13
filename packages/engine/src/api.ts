@@ -21,7 +21,7 @@ import { check, resolvePlan } from "./resolve.js";
 import { newRunId } from "./lock.js";
 import type { Plan } from "./plan.js";
 import { dropStart, fetchStart } from "./remote.js";
-import { discardRun, FROM_FOLDER, isPlainName, startRun, type Launch } from "./runs.js";
+import { attachedProblem, discardRun, FROM_FOLDER, startRun, type Launch } from "./runs.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
@@ -197,22 +197,21 @@ function fromOf(body: Body): { remote: string; branch?: string } | undefined {
   return { remote, ...(branch !== undefined ? { branch } : {}) };
 }
 
-/** The `files` of a start: each one's plain name, its text and its about. Two files of one name are refused. */
+/** The `files` of a start: each one's name, its text and its about. attachedProblem refuses the names. */
 function filesOf(body: Body): Launch["files"] {
   const files = body.files;
   if (files === undefined) return undefined;
   const shape = "`files` must be a list of objects, each with the texts `name` and `text`, and the text `about` when it has one.";
   if (!Array.isArray(files)) throw new Usage(shape);
-  const names = new Set<string>();
-  return files.map((file: unknown) => {
+  const given = files.map((file: unknown) => {
     if (!isObject(file)) throw new Usage(shape);
     const { name, text, about } = file;
     if (typeof name !== "string" || typeof text !== "string" || (about !== undefined && typeof about !== "string")) throw new Usage(shape);
-    if (!isPlainName(name)) throw new Usage(`The attached file name ${JSON.stringify(name)} is not a plain file name. A name is not empty, has no /, and is not . or ..`);
-    if (names.has(name)) throw new Usage(`Two attached files are named ${JSON.stringify(name)}.`);
-    names.add(name);
     return { name, text, ...(about !== undefined ? { about } : {}) };
   });
+  const bad = attachedProblem(given);
+  if (bad !== undefined) throw new Usage(bad);
+  return given;
 }
 
 /** The `title` of a start, which may not be blank. */

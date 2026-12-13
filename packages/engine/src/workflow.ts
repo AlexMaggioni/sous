@@ -91,7 +91,7 @@ const STEP_KINDS = ["prompt", "approval", "script", "run", "workflow", "parallel
 const BRANCH_KINDS = ["prompt", "script", "run", "workflow"];
 const KIND_OF: Record<string, Kind> = { prompt: "agent", approval: "approval", script: "script", run: "script", workflow: "workflow", parallel: "parallel" };
 /** The flags of `sous run`, which an input's name cannot take. */
-const FLAGS = ["place", "set"];
+const FLAGS = ["from", "place", "set"];
 
 /** A step id, an exit's name, a session's name and an input's name: letters, digits, dashes and underscores. */
 const WORD = /^[A-Za-z0-9_-]+$/;
