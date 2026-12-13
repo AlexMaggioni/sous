@@ -91,10 +91,11 @@ export function openStore(home: string) {
   let onCache: { stamp: string; entries: OnEntry[] } | undefined;
   /** Each trigger's state as last read or written, with the stamp of its file then. */
   const states = new Map<string, { stamp: string; state: TriggerState }>();
+  /** A file's inode, modification time and size, so a change or a rename by another writer shows. */
   const stampOf = (path: string) => {
     try {
       const stat = statSync(path);
-      return `${stat.mtimeMs}:${stat.size}`;
+      return `${stat.ino}:${stat.mtimeMs}:${stat.size}`;
     } catch {
       return "none";
     }
