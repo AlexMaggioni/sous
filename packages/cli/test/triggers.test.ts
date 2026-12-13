@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { TriggerLogView, TriggerRow, TriggerTest } from "@sous-run/sdk";
 import { COMMANDS, commandOf } from "../src/main.js";
 import { git, world, type World } from "./helpers/world.js";
@@ -70,15 +71,36 @@ async function ok(w: World, ...args: string[]): Promise<string> {
   return ran.out;
 }
 
+/**
+ * Runs a call between two reads of the project's triggers. The clock row's next minute moves on
+ * at 03:00, so a call's answer must match the read before it or the read after it.
+ */
+async function between<T>(w: World, call: () => Promise<T>): Promise<{ got: T; reads: TriggerRow[][] }> {
+  const before = await w.client().triggers.list({ project: w.projectDir });
+  const got = await call();
+  const after = await w.client().triggers.list({ project: w.projectDir });
+  return { got, reads: [before, after] };
+}
+
+/** What trigger list prints when nightly is on and deploy-hook is off. */
+const nightlyOn = (rows: TriggerRow[]) => `nightly  on  clock 0 3 * * *  workflow one\n  next: ${rows[0]!.next}\ndeploy-hook  off  webhook  workflow one\n`;
+
 test("trigger list shows each trigger on or off with its source and workflow, on and off switch them, and --project names another folder", async (t) => {
   const w = await triggerWorld(t);
   assert.equal(await ok(w, "trigger", "list"), "nightly  off  clock 0 3 * * *  workflow one\ndeploy-hook  off  webhook  workflow one\n");
 
   assert.equal(await ok(w, "trigger", "on", "nightly"), "nightly is on.\n");
-  const rows = await w.client().triggers.list({ project: w.projectDir });
-  assert.equal(typeof rows[0]!.next, "string", "a clock that is on has its next minute");
-  assert.equal(await ok(w, "trigger", "list"), `nightly  on  clock 0 3 * * *  workflow one\n  next: ${rows[0]!.next}\ndeploy-hook  off  webhook  workflow one\n`);
-  assert.deepEqual(JSON.parse(await ok(w, "trigger", "list", "--json")) as TriggerRow[], rows);
+  const plain = await between(w, () => ok(w, "trigger", "list"));
+  for (const rows of plain.reads) {
+    const next = new Date(rows[0]!.next!);
+    assert.deepEqual([next.getHours(), next.getMinutes(), next.getSeconds(), next.getMilliseconds()], [3, 0, 0, 0], "a clock that is on has its next minute, 03:00 local time");
+  }
+  assert.ok(plain.reads.map(nightlyOn).includes(plain.got), plain.got);
+  const listed = await between(w, () => ok(w, "trigger", "list", "--json"));
+  assert.ok(
+    listed.reads.some((rows) => isDeepStrictEqual(rows, JSON.parse(listed.got))),
+    listed.got,
+  );
 
   assert.equal(await ok(w, "trigger", "on", "--all"), "nightly is on.\ndeploy-hook is on.\n");
   assert.equal(await ok(w, "trigger", "off", "deploy-hook"), "deploy-hook is off.\n");
@@ -89,8 +111,9 @@ test("trigger list shows each trigger on or off with its source and workflow, on
       ["deploy-hook", false],
     ],
   );
-  const elsewhere = await w.sousWith({ cwd: w.dir }, "trigger", "list", "--project", "project");
-  assert.deepEqual([elsewhere.code, elsewhere.out, elsewhere.err], [0, `nightly  on  clock 0 3 * * *  workflow one\n  next: ${rows[0]!.next}\ndeploy-hook  off  webhook  workflow one\n`, ""]);
+  const elsewhere = await between(w, () => w.sousWith({ cwd: w.dir }, "trigger", "list", "--project", "project"));
+  assert.deepEqual([elsewhere.got.code, elsewhere.got.err], [0, ""]);
+  assert.ok(elsewhere.reads.map(nightlyOn).includes(elsewhere.got.out), elsewhere.got.out);
   assert.equal(await ok(w, "trigger", "off", "--all"), "nightly is off.\n");
   assert.equal(await ok(w, "trigger", "off", "--all"), "No trigger was on.\n");
 
