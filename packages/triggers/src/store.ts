@@ -1,16 +1,17 @@
 // The triggers part's files under the home (triggers design 11): on.json, each trigger's state and
-// saved deliveries, the runs the reports follow, and the delivery log. Each file but the log is written whole to a temporary
-// name and renamed, so a crash never leaves half a file. The log only grows, one line per append,
-// a reader skips a line a crash cut short, and the next line starts on a line of its own. Every
-// call is synchronous, so a read and the write after it never interleave with another. A
-// trigger's state stays in memory, with its file as the store behind it, so the tick reads a
-// state file only when something else changed it.
+// saved deliveries, the work items, the runs the reports follow, and the delivery log. Each file
+// but the log is written whole to a temporary name and renamed, so a crash never leaves half a
+// file. The log only grows, one line per append, a reader skips a line a crash cut short, and the
+// next line starts on a line of its own. Every call is synchronous, so a read and the write after
+// it never interleave with another. A trigger's state stays in memory, with its file as the store
+// behind it, so the tick reads a state file only when something else changed it.
 
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delivery } from "@sous-run/connector";
 import type { TriggerLogLine } from "@sous-run/sdk";
 import { homeFiles } from "./home.js";
+import type { Items } from "./items.js";
 
 /** A trigger turned on, on this machine. */
 export interface OnEntry {
@@ -27,8 +28,18 @@ export interface TriggerState {
   seen: Record<string, string>;
   /** The clock's last minute that fired, as an ISO time. */
   minute?: string;
-  /** The problem the log last recorded for the trigger's file. */
+  /** The problem the log last recorded for the trigger's file, or for its connector's folder. */
   problem?: string;
+  /** The connector's cursor, from the last poll that ended well. */
+  cursor?: string;
+  /** What the cursor belongs to: a hash of the connector, its settings and when the trigger turned on. */
+  cursorFor?: string;
+  /** The polls that failed in a row since the last one that ended well. */
+  failures?: number;
+  /** When the trigger turned on, as an ISO time, for the failures: turned on again, it counts from none. */
+  failuresFor?: string;
+  /** Whether the part sent its notification for these failures. */
+  notified?: boolean;
 }
 
 const SEEN_FOR = 30 * 24 * 60 * 60_000;
@@ -132,6 +143,18 @@ export function openStore(home: string) {
       change(state);
       writeWhole(files.state(key), `${JSON.stringify(state, null, 2)}\n`);
       states.set(key, { stamp: stampOf(files.state(key)), state: structuredClone(state) });
+    },
+    /** The path of items.json, for a sentence that names it. */
+    itemsPath: files.items,
+    /** The work items of every trigger, read now. */
+    items(): Items {
+      return JSON.parse(readText(files.items) ?? "{}") as Items;
+    },
+    /** Changes the work items and writes them whole, with no wait between the read and the write. */
+    changeItems(change: (items: Items) => void): void {
+      const items = this.items();
+      change(items);
+      writeWhole(files.items, `${JSON.stringify(items, null, 2)}\n`);
     },
     saved(key: string): Delivery[] {
       return readLines<Delivery>(files.saved(key));

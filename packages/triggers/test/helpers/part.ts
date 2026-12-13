@@ -7,7 +7,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Part } from "@sous-run/sdk";
-import type { triggersPart } from "../../src/index.js";
+import type { triggersPart, TriggersOptions } from "../../src/index.js";
 import { fakeEngine, type FakeEngine } from "./engine.js";
 
 export interface Setup {
@@ -38,8 +38,11 @@ export interface Setup {
   close(): Promise<void>;
 }
 
-/** A project with the trigger file `yaml`, a home, the stand-in and the part `make` gives, at the time `at`. */
-export async function setup(make: typeof triggersPart, yaml: string, at: Date): Promise<Setup> {
+/**
+ * A project with the trigger file `yaml`, a home, the stand-in and the part `make` gives, at the
+ * time `at`, with the part's other options.
+ */
+export async function setup(make: typeof triggersPart, yaml: string, at: Date, options: Omit<TriggersOptions, "now"> = {}): Promise<Setup> {
   const root = await realpath(await mkdtemp(join(tmpdir(), "sous-triggers-part-")));
   const project = join(root, "project");
   const home = join(root, "home");
@@ -49,7 +52,7 @@ export async function setup(make: typeof triggersPart, yaml: string, at: Date): 
   const engine = await fakeEngine();
   const clock = { now: at };
   const part = await Promise.resolve()
-    .then(() => make({ now: () => clock.now })({ url: engine.url, token: engine.token, home }))
+    .then(() => make({ ...options, now: () => clock.now })({ url: engine.url, token: engine.token, home }))
     .catch(async (error: unknown) => {
       await engine.close();
       throw error;

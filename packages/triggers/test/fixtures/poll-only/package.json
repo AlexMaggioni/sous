@@ -1,0 +1,1 @@
+{ "name": "poll-only", "private": true, "type": "module", "sousConnector": "connector.mjs" }
