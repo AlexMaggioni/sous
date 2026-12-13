@@ -2479,20 +2479,22 @@ project cloned at a fixed commit, and drives five runs, A to E, through `SOUS`. 
 haiku at low effort, except the decide step of the shipped ticket workflow, which ran on sonnet
 at low effort from try 7 on, after haiku's decide twice let the work through when its ticket
 said to send it back. The seventh try, at f0f9aef0, passed all seven gates on macOS with 134
-checks.
+checks. The same script and models passed all seven on Linux, in a container, with 134 checks.
 
-| Gate | Result on macOS | Checks |
-| --- | --- | --- |
-| 1. The shipped ticket workflow, as `sous init` wrote it, on a real repository | Passed | 59 |
-| 2. Two runs at once | Passed | 2 |
-| 3. A run killed and resumed ends done | Passed | 13 |
-| 4. A run reaches a cap and blocks | Passed | 10 |
-| 5. An agent edits its handoff script and the handoff still fails | Passed | 13 |
-| 6. The result arrives with its artifacts | Passed | 21 |
-| 7. An outside agent drives a run through the MCP server | Passed | 16 |
+| Gate | macOS | Linux | Checks on each |
+| --- | --- | --- | --- |
+| 1. The shipped ticket workflow, as `sous init` wrote it, on a real repository | Passed | Passed | 59 |
+| 2. Two runs at once | Passed | Passed | 2 |
+| 3. A run killed and resumed ends done | Passed | Passed | 13 |
+| 4. A run reaches a cap and blocks | Passed | Passed | 10 |
+| 5. An agent edits its handoff script and the handoff still fails | Passed | Passed | 13 |
+| 6. The result arrives with its artifacts | Passed | Passed | 21 |
+| 7. An outside agent drives a run through the MCP server | Passed | Passed | 16 |
 
-Rerun with `bash docs/proof/steps/slice-5/scenario.sh`. The log is `scenario-macos.log` and the
-runs' files are in `scenario-macos/`.
+Rerun with `bash docs/proof/steps/slice-5/scenario.sh` on macOS, and with
+`bash docs/proof/steps/slice-5/linux/run.sh` for Linux, which needs a Claude Code token in a file
+it names. The logs are `scenario-macos.log` and `scenario-linux.log`, and the runs' files are in
+`scenario-macos/` and `scenario-linux/`.
 
 In gate 1, run A went through plan.1, approve-plan.1, implement.1, both review branches in their
 own worktrees at once, decide.1, which sent the work back, implement.2, which added the test
@@ -2515,16 +2517,24 @@ script, and each script change is in a `script-fixes-after-try-*.diff` file.
 - Try 3: haiku's decide judged its blocker met and let the work through.
 - Try 4: haiku's plan step asked a question with the text "placeholder", and the run waited on it.
 - Try 5: Claude Code's auto mode classifier refused implement's `git commit`, so the change
-  stayed uncommitted. Section 16 records this.
+  stayed uncommitted. Decision 127 settles it.
 - Try 6: haiku's decide in run C let the work through, so run C never reached its cap.
 
 Tries 6 and 7 ran on f0f9aef0, with ticket 12b. Tries 1 to 5 ran on 78902ed2.
 
-Linux was not proven. The image in `docs/proof/steps/slice-5/linux/` builds Node 22, git, pnpm 10
-and Claude Code, and installs the packed sous. Gate 1 passed 21 of its 22 checks there. The one
-that failed is `sous2 doctor`, which says "Claude Code: Nobody is logged in to Claude Code."
-Gates 2 to 7 need a Claude Code turn and did not run, since no token was given to the container.
-The log is `scenario-linux.log`.
+On Linux, the image in `docs/proof/steps/slice-5/linux/` runs Debian with Node 22, git, pnpm 10
+and Claude Code 2.1.346 as an ordinary user on arm64, and installs the packed sous built from
+f0f9aef0. The owner gave a token made with `claude setup-token`. The script passes it to the
+container only through an env file of mode 600, deleted after the run, and no file of the
+evidence holds it. The second try passed all seven gates. Its runs were A 20261213-013247-a3b2,
+B 20261213-013248-f4b8, C 20261213-013248-282d, D 20261213-013248-e1c8 and E
+20261213-013250-842e. In gate 3, implement went on in the same Claude Code session after the
+resume. The first try failed for two reasons. Claude Code's auto mode classifier refused
+implement.1's file edit in run A, and the agent asked a question and waited. The QA's script then
+stopped with an unbound variable when run A had no decide entry. `scenario-linux-try-1/` keeps
+that try, and `script-fixes-after-linux-try-1.diff` makes the artifact checks fail instead of
+stopping the script, with no check weakened. The run with no token, where only `sous2 doctor`
+failed, is kept as `scenario-linux-no-token.log`.
 
 What the QA found outside the gates:
 
