@@ -3,6 +3,7 @@
 // what it reads to deliveries.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { createRequire } from "node:module";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
 import { MARK, commentDelivery, issueDeliveries, webhookDeliveries, type HistoryEntry, type LinearComment, type LinearIssue } from "./linear.js";
 
@@ -73,7 +74,8 @@ interface Position {
 
 export const connector: ConnectorDefinition = {
   name: "linear",
-  version: "0.2.0",
+  // The version of the package.json one folder up. src/ and dist/ both sit one folder below it.
+  version: (createRequire(import.meta.url)("../package.json") as { version: string }).version,
   secrets: { poll: ["LINEAR_API_KEY"], receive: ["LINEAR_WEBHOOK_SECRET"], report: ["LINEAR_API_KEY"] },
   poll,
   receive,

@@ -3,6 +3,7 @@
 // with defineConnector. README.md describes each verb.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { createRequire } from "node:module";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall } from "@sous-run/connector";
 import { MARK, eventDelivery, hookDeliveries, name, type IssueEvent, type Unnamed } from "./map.js";
 import { apiOf, repoOf, selfOf } from "./settings.js";
@@ -96,7 +97,8 @@ function payloadOf(body: Buffer, contentType: string | undefined): unknown {
 
 export const connector = {
   name,
-  version: "0.2.0",
+  // The version of the package.json one folder up. src/ and dist/ both sit one folder below it.
+  version: (createRequire(import.meta.url)("../package.json") as { version: string }).version,
   secrets: { poll: ["GITHUB_TOKEN"], receive: ["GITHUB_WEBHOOK_SECRET"], report: ["GITHUB_TOKEN"] },
 
   /**

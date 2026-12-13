@@ -7,6 +7,7 @@
 // report posts a comment on the issue that ends with the report's mark.
 
 import { createHash, timingSafeEqual } from "node:crypto";
+import { createRequire } from "node:module";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
 import { issueDeliveries, jiraTime, REPORT_MARK, webhookDeliveries, type Context } from "./map.js";
 
@@ -200,7 +201,8 @@ function commentOf(text: string, link: string | undefined): unknown {
 
 export const jira = {
   name: "jira",
-  version: "0.2.0",
+  // The version of the package.json one folder up. src/ and dist/ both sit one folder below it.
+  version: (createRequire(import.meta.url)("../package.json") as { version: string }).version,
   secrets: { poll: ["JIRA_EMAIL", "JIRA_API_TOKEN"], receive: ["JIRA_WEBHOOK_SECRET"], report: ["JIRA_EMAIL", "JIRA_API_TOKEN"] },
   async poll({ settings, cursor, secrets }: PollCall): Promise<PollAnswer> {
     const site = siteOf(settings);
