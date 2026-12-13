@@ -295,11 +295,13 @@ It answers `initialize`, `ping`, `tools/list` and `tools/call`, in the protocol 
 `~/.agents/skills/sous` for Codex. Each copy has a `.sous.json` with the version of sous it came
 from. It prints "The sous skill of sous V is installed:", the folders, and "A session that starts
 from now on loads it.". It refuses a folder it did not write: "<folder> holds something sous did
-not put there. Move it aside, then run sous skill install again."
+not put there. Move it aside, then run sous skill install again." A link there, or a chain of
+links, that ends at a `cli/skill/sous` folder is one a person made to a sous package's skill. Install
+puts a copy in its place and removes only the first link, never the rest of the chain or the folder.
 
-`sous skill uninstall` removes the copies sous wrote, and leaves any other folder. `sous skill
-status` names each folder and the version of its copy, and says when the copy is from another
-sous: "Run sous skill install to update it."
+`sous skill uninstall` removes the copies sous wrote and those links, and leaves any other folder.
+`sous skill status` names each folder and the version of its copy, or for a link the folder its
+chain ends at, and says when the copy is from another sous: "Run sous skill install to update it."
 
 ## The home and the server
 

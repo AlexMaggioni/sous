@@ -5,7 +5,7 @@
 // own, and how sous doctor knows the skill is current. A copy that sous 0.2.0 installed carries the
 // mark too, so install puts this skill in its place (decision 106).
 
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { joined, parse, Usage } from "./args.js";
@@ -20,7 +20,7 @@ const SKILL = fileURLToPath(new URL(`../skill/${NAME}`, import.meta.url));
 
 /** The file that marks a copy as one sous made: { version }. */
 const MARK = ".sous.json";
-/** The end of the cli package's skill folder. A link that ends so is one sous 0.1.0 or a person made to it. */
+/** The end of the cli package's skill folder. A link, or a chain of links, that ends so is one sous 0.1.0 or a person made to it. */
 const TAIL = ["cli", "skill", NAME].join(sep);
 type Program = "claude" | "codex";
 const PROGRAMS: Array<{ id: Program; name: string }> = [
@@ -34,13 +34,13 @@ interface SkillPlace {
   /** The program's name, as a person reads it. */
   name: string;
   place: string;
-  /** nothing, a copy sous made, a link to a sous package's skill folder, or anything else. */
+  /** nothing, a copy sous made, a link (or a chain of links) to a sous package's skill folder, or anything else. */
   held: "none" | "copy" | "link" | "other";
   /** The version that wrote the copy. */
   version?: string;
-  /** Where the link points. */
+  /** Where the link's chain ends: the folder it reaches, or the last target it names when it is broken. */
   target?: string;
-  /** A copy whose files are not the package's, or a link whose folder is gone. */
+  /** A copy whose files are not the package's, or a link whose chain is broken. */
   stale: boolean;
 }
 
@@ -72,6 +72,29 @@ function markOf(place: string): string | undefined {
   }
 }
 
+/** Whether a path is a link, and not a missing file. */
+function isLink(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+}
+
+/**
+ * Where the chain of links that starts at a link ends. That is the folder the file system resolves
+ * it to, or, when it resolves nowhere, the last target a link of the chain names, which is gone.
+ */
+function chainEnd(link: string): { target: string; gone: boolean } {
+  try {
+    return { target: realpathSync(link), gone: false };
+  } catch {
+    const seen = new Set<string>();
+    let target = link;
+    while (isLink(target) && !seen.has(target)) {
+      seen.add(target);
+      target = resolve(dirname(target), readlinkSync(target));
+    }
+    return { target, gone: true };
+  }
+}
+
 /** What the place of each program holds. */
 function skillPlaces(): SkillPlace[] {
   const folders = skillFolders();
@@ -85,9 +108,9 @@ function skillPlaces(): SkillPlace[] {
       return { ...base, held: "none", stale: false };
     }
     if (link) {
-      const target = resolve(dirname(place), readlinkSync(place));
+      const { target, gone } = chainEnd(place);
       if (!target.endsWith(sep + TAIL)) return { ...base, held: "other", stale: false };
-      return { ...base, held: "link", target, stale: !existsSync(target) };
+      return { ...base, held: "link", target, stale: gone };
     }
     const version = markOf(place);
     if (version === undefined) return { ...base, held: "other", stale: false };
@@ -95,7 +118,7 @@ function skillPlaces(): SkillPlace[] {
   });
 }
 
-/** Removes what a place holds: the link itself, never the folder it points at, or the copy. rmSync leaves a broken link there. */
+/** Removes what a place holds: the link itself, never a link further down its chain or the folder it ends at, or the copy. rmSync leaves a broken link there. */
 function clear(one: SkillPlace): void {
   if (one.held === "link") unlinkSync(one.place);
   else rmSync(one.place, { recursive: true, force: true });
@@ -103,7 +126,8 @@ function clear(one: SkillPlace): void {
 
 /**
  * A copy of the package's skill folder in each program's place, in place of an older copy or of a
- * link to a sous package's skill folder. A place that holds anything else refuses before any write.
+ * link whose chain ends at a sous package's skill folder. A place that holds anything else refuses
+ * before any write.
  * Each copy is built beside its place and moved in, so a session never reads half of one.
  */
 function install(asJson: boolean): number {
@@ -130,7 +154,7 @@ function install(asJson: boolean): number {
   return 0;
 }
 
-/** Removes each copy and each link to a sous package's skill folder. Anything else stays, and is named. */
+/** Removes each copy and each link whose chain ends at a sous package's skill folder. Anything else stays, and is named. */
 function uninstall(asJson: boolean): number {
   const places = skillPlaces();
   const ours = places.filter((one) => one.held === "copy" || one.held === "link");
