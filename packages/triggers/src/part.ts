@@ -1,20 +1,31 @@
 // The triggers part of the server (triggers design 2.1): its calls, its tick every second and its
 // doctor checks. The tick reads on.json and each project's trigger file again when they change,
-// fires the clock triggers whose minute came, and starts their run requests without waiting.
+// fires the clock triggers whose minute came, and starts their run requests without waiting. It
+// also starts the reports' work of each run they follow (reports.ts).
 
 import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
-import { projectHash, triggerKey } from "./home.js";
+import { machineEnv, projectHash, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
+import { createReports } from "./reports.js";
+import type { Lanes } from "./runner.js";
 import { openStore, type OnEntry } from "./store.js";
 
+/** What the part shares with the connector calls: the named secrets and the lanes of the triggers. */
+interface Connectors {
+  secrets: () => Record<string, string>;
+  lanes: Lanes;
+}
+
 /** The triggers part, on the server at `url` and the sous home `home`. */
-export function makePart({ url, token, home }: PartContext, now: () => Date): Part {
+export function makePart({ url, token, home }: PartContext, now: () => Date, { secrets, lanes }: Connectors): Part {
   const client = createClient({ url, token });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
+  const reports = createReports({ client, store, now, secrets, base: machineEnv, lane: (key, call) => lanes.run(key, call) });
+  const pipeline = createPipeline({ client, store, now, onRun: reports.follow });
+  const context: Context = { client, store, files: projectFiles(), pipeline, now };
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -77,6 +88,7 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
         else gone.push(...fireClocks(project, entries));
       }
       if (gone.length) store.setOn(store.on().filter((entry) => !gone.includes(entry)));
+      reports.tick();
     },
     async checks(): Promise<DoctorCheck[]> {
       const checks: DoctorCheck[] = [];
@@ -90,6 +102,7 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     async stop() {
       stopped = true;
       await context.pipeline.idle();
+      await reports.stop();
     },
   };
 }

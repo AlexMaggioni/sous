@@ -7,14 +7,15 @@ triggers.
 
 `triggersPart()` gives the part's factory. Its calls live under `/api/v1/triggers`: the list,
 `on`, `off`, `test`, `fire` and `log`. The server calls its `tick` every second and its `checks`
-from `sous doctor`.
+from `sous doctor`. Each run a trigger started is followed, and its reports go to a connector.
 
 ## What each file holds
 
 | File | What it holds |
 |---|---|
-| `src/index.ts` | `triggersPart(options)`, the part's factory. A test may give it a clock. |
+| `src/index.ts` | `triggersPart(options)`, the part's factory. A test may give it a clock, the secrets' values and the lanes. |
 | `src/part.ts` | The part: its tick, its doctor checks and its stop. |
+| `src/reports.ts` | The runs the triggers started: their events read into reports, sent in order and tried again. |
 | `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. |
 | `src/file.ts` | The reader of `.sous/triggers.yaml`, with one sentence per problem. |
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
@@ -38,4 +39,5 @@ and its name.
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
 | `triggers/state/<key>.json` | The delivery ids the trigger saw in the last 30 days, the clock's last minute, and the file's problem once logged. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
-| `triggers/log.jsonl` | One line per delivery, with its outcome and run, and one per problem. |
+| `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. |
+| `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, and one per failed report. |

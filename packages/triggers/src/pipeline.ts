@@ -40,8 +40,11 @@ function lineOf(at: Date, place: Place, trigger: Trigger, delivery: Delivery, ou
   return line;
 }
 
+/** What the pipeline calls once a run request answers started or queued. */
+export type OnRun = (place: Place, trigger: Trigger, delivery: Delivery, run: string, queued: boolean) => void;
+
 /** The pipeline of the part: it takes each delivery of a trigger after the ones before it. */
-export function createPipeline({ client, store, now }: { client: Client; store: Store; now: () => Date }) {
+export function createPipeline({ client, store, now, onRun }: { client: Client; store: Store; now: () => Date; onRun?: OnRun }) {
   /** The last delivery taken of each trigger, by its key, which the next one waits for. */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -59,15 +62,18 @@ export function createPipeline({ client, store, now }: { client: Client; store: 
       state.seen[delivery.id] = now().toISOString();
     });
     let line: TriggerLogLine;
+    let started: { run: string; queued: boolean } | undefined;
     try {
       const answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
       const queued = (answer as { status?: unknown }).status === "queued";
+      started = { run: answer.id, queued };
       line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     } catch (error) {
       const why = error instanceof SousError ? error.message : `The server did not answer: ${(error as Error).message}`;
       line = lineOf(now(), place, trigger, delivery, "failed", { why });
     }
     store.log(line);
+    if (started) onRun?.(place, trigger, delivery, started.run, started.queued);
     return line;
   }
 

@@ -4,17 +4,23 @@
 
 import type { PartFactory } from "@sous-run/sdk";
 import { makePart } from "./part.js";
+import { Lanes } from "./runner.js";
 
 /** What a test may change of the part. */
 export interface TriggersOptions {
   /** The clock. Left out, the time now. */
   now?: () => Date;
+  /** The values of the named secrets. Left out, none, until the secrets file is read. */
+  secrets?: () => Record<string, string>;
+  /** The lanes of the connector calls, one per trigger key. Left out, the part's own. */
+  lanes?: Lanes;
 }
 
 /** The triggers part that `sous serve` gives the server. */
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
-  return (context) => makePart(context, now);
+  const secrets = options.secrets ?? (() => ({}));
+  return (context) => makePart(context, now, { secrets, lanes: options.lanes ?? new Lanes() });
 }
 
 // The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket
