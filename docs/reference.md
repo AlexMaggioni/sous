@@ -1252,9 +1252,9 @@ first out. A run behind one that waits for a full group begins when its own grou
 looks at the queue after each start, when a worker ends, and every 2 seconds. A queued run begins
 with its worktree made from the project's latest commit then, or from a fetch of its `from` remote
 then, and a `running` status event. A begin that fails makes the run `failed` with the reason in a
-status event: a remote that lacks the branch, a project folder that is gone ("The project folder
-<folder> is not a folder."), or a run that wants a worktree in a repository with no commit ("The
-project folder <folder> has no git commit, so sous cannot make the run's worktree."). A run that
+status event: a remote that lacks the branch, a project folder that is gone (`The project folder
+<folder> is not a folder.`), or a run that wants a worktree in a repository with no commit (`The
+project folder <folder> has no git commit, so sous cannot make the run's worktree.`). A run that
 wants a worktree in a folder that is in no repository works in the project folder. A
 `queue.json` that is not JSON is kept as `queue.json.bad`, and sous makes the queue again from the
 queued runs.
