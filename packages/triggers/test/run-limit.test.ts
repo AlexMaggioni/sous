@@ -27,7 +27,7 @@ test("a run request with no answer fails after the time limit, and the next minu
     assert.deepEqual(
       lines.map((line) => [line.outcome, line.why ?? line.run]),
       [
-        ["failed", "The server did not answer the run request within 0.2 seconds."],
+        ["failed", "The server did not answer the run request within 0.2 seconds. The run may have started: sous status shows it."],
         ["started", "run-2"],
       ],
     );

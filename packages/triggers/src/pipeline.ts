@@ -41,9 +41,16 @@ function lineOf(at: Date, place: Place, trigger: Trigger, delivery: Delivery, ou
   return line;
 }
 
-/** Why a run request got no answer: the time limit of `limit` ms passed, or the call failed. */
+/**
+ * Why a run request got no answer: the time limit of `limit` ms passed, or the call failed. After
+ * the limit the server may still start the run, and the id is already seen, so the sentence says
+ * where to look.
+ */
 function unanswered(error: unknown, limit: number): string {
-  if ((error as Error).name === "TimeoutError") return `The server did not answer the run request within ${limit / 1000} seconds.`;
+  if ((error as Error).name === "TimeoutError") {
+    const seconds = limit / 1000;
+    return `The server did not answer the run request within ${seconds} second${seconds === 1 ? "" : "s"}. The run may have started: sous status shows it.`;
+  }
   return `The server did not answer: ${(error as Error).message}`;
 }
 
