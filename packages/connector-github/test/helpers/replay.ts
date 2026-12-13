@@ -1,6 +1,7 @@
 // A local server that answers from a recording's exchanges, as the conformance kit's does (design
 // 6.4). It answers each request with the first unused exchange of the same method and path, and
 // keeps every request it gets. A request the recording lacks gets a 404 and is kept as unmatched.
+// Like the kit's, its answers carry no Date header, so no test depends on the clock.
 
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -32,6 +33,7 @@ export async function replay(exchanges: Exchange[]): Promise<Replay> {
   const unused = [...exchanges];
   const seen: Seen[] = [];
   const server = createServer((request, response) => {
+    response.sendDate = false;
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
