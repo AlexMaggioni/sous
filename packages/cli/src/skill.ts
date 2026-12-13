@@ -38,7 +38,7 @@ interface SkillPlace {
   held: "none" | "copy" | "link" | "other";
   /** The version that wrote the copy. */
   version?: string;
-  /** Where the link's chain ends: the folder it reaches, or the last target it names when it is broken. */
+  /** Where the link's chain ends: the folder it reaches, or the last target sous can read when it is broken. */
   target?: string;
   /** A copy whose files are not the package's, or a link whose chain is broken. */
   stale: boolean;
@@ -72,14 +72,21 @@ function markOf(place: string): string | undefined {
   }
 }
 
-/** Whether a path is a link, and not a missing file. */
-function isLink(path: string): boolean {
-  return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+/**
+ * The target a link names, from the folder the link is really in, as the file system reads it. It
+ * is undefined when the path is no link, or sous cannot read it, whatever the error.
+ */
+function hop(path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? resolve(realpathSync(dirname(path)), readlinkSync(path)) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Where the chain of links that starts at a link ends. That is the folder the file system resolves
- * it to, or, when it resolves nowhere, the last target a link of the chain names, which is gone.
+ * it to, or, when it resolves nowhere, the last target it can read, which is gone.
  */
 function chainEnd(link: string): { target: string; gone: boolean } {
   try {
@@ -87,9 +94,9 @@ function chainEnd(link: string): { target: string; gone: boolean } {
   } catch {
     const seen = new Set<string>();
     let target = link;
-    while (isLink(target) && !seen.has(target)) {
+    for (let next = hop(target); next !== undefined && !seen.has(target); next = hop(target)) {
       seen.add(target);
-      target = resolve(dirname(target), readlinkSync(target));
+      target = next;
     }
     return { target, gone: true };
   }
