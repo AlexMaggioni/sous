@@ -19,22 +19,41 @@ import {
 /** GitLab's API address, when settings.api is left out. */
 export const DEFAULT_API = "https://gitlab.com/api/v4";
 
-/** The most pages of 100 a poll reads from one list. */
+/** The most pages of 100 a poll reads from one list of events. */
 export const PAGES = 10;
 
 const PER_PAGE = 100;
 
+/**
+ * The most issues whose label events one poll reads. With the two event lists, the issue list and
+ * the issues of new events, a poll makes about 45 requests, under GitLab.com's limit of 100 a
+ * minute on the Free plan. A poll after more updates goes on from there the next time.
+ */
+const LABEL_READS = 40;
+
 /** The time a poll of a project with no issue starts from. */
 const FIRST = "1970-01-01T00:00:00.000Z";
 
-/** Where the poll before stopped: the newest event id it read, and the times its lists reach. */
+/**
+ * Where an event list stopped: the newest event id read, or, before the list showed any event, the
+ * time its events must be after.
+ */
+type Mark = number | string;
+
+/** Where the poll before stopped. */
 interface Cursor {
-  /** The newest event id read. A poll gives the events after it. */
-  event: number;
+  /** The issue events after this mark are new. */
+  issue: Mark;
+  /** The comments after this mark are new. */
+  note: Mark;
   /** The updated_after of the next issue list. */
   issues: string;
-  /** The label events after this time are new. */
+  /** The page of that list to read, past 1 only when more issues than a page share that time. */
+  page: number;
+  /** The label events after this time are new, unless seen names them. */
   labels: string;
+  /** The label events after the labels time that a poll gave already, by id, with their time. */
+  seen: [number, string][];
 }
 
 /** A trigger's settings, read and checked. */
@@ -85,8 +104,11 @@ async function messageOf(response: Response): Promise<string> {
   return body.slice(0, 300);
 }
 
-/** Calls GitLab's API with the token, and gives the JSON answer. An answer that is not 2xx throws. */
-async function call(settings: Settings, token: string, method: string, path: string, body?: unknown): Promise<unknown> {
+/**
+ * Calls GitLab's API with the token, and gives the JSON answer and whether a list has a next page,
+ * by its x-next-page header or a Link header with rel="next". An answer that is not 2xx throws.
+ */
+async function request(settings: Settings, token: string, method: string, path: string, body?: unknown): Promise<{ json: unknown; more: boolean }> {
   const response = await fetch(`${settings.api}${path}`, {
     method,
     headers: {
@@ -97,18 +119,25 @@ async function call(settings: Settings, token: string, method: string, path: str
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (!response.ok) throw new Error(`GitLab answered ${response.status} to ${method} ${path}: ${await messageOf(response)}`);
-  return response.json();
+  const more = Boolean(response.headers.get("x-next-page")?.trim()) || /rel="next"/.test(response.headers.get("link") ?? "");
+  return { json: await response.json(), more };
 }
 
-/** A list answer, or a sentence that says GitLab gave something else. */
-async function listOf<T>(settings: Settings, token: string, path: string): Promise<T[]> {
-  const answer = await call(settings, token, "GET", path);
-  if (!Array.isArray(answer)) throw new Error(`GitLab answered GET ${path} with something other than a list.`);
-  return answer as T[];
+/** One page of a list, and whether a next page follows; or a sentence that says GitLab gave something else. */
+async function pageOf<T>(settings: Settings, token: string, path: string): Promise<{ items: T[]; more: boolean }> {
+  const { json, more } = await request(settings, token, "GET", path);
+  if (!Array.isArray(json)) throw new Error(`GitLab answered GET ${path} with something other than a list.`);
+  return { items: json as T[], more };
 }
 
 /** The project as it goes in a path: a path such as acme/app becomes acme%2Fapp. */
 const projectPath = (settings: Settings) => `/projects/${encodeURIComponent(settings.project)}`;
+
+/** Whether a text is a time Date can read. */
+const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/** Whether a value is a mark: an event id, or a time. */
+const isMark = (value: unknown): value is Mark => (typeof value === "number" && Number.isInteger(value) && value >= 0) || isTime(value);
 
 /** The cursor a poll wrote, or a sentence that says the text is not one. */
 function readCursor(text: string): Cursor {
@@ -121,11 +150,15 @@ function readCursor(text: string): Cursor {
   const cursor = parsed as Partial<Cursor> | undefined;
   if (
     !cursor ||
-    typeof cursor.event !== "number" ||
-    typeof cursor.issues !== "string" ||
-    typeof cursor.labels !== "string" ||
-    Number.isNaN(Date.parse(cursor.issues)) ||
-    Number.isNaN(Date.parse(cursor.labels))
+    !isMark(cursor.issue) ||
+    !isMark(cursor.note) ||
+    !isTime(cursor.issues) ||
+    !isTime(cursor.labels) ||
+    typeof cursor.page !== "number" ||
+    !Number.isInteger(cursor.page) ||
+    cursor.page < 1 ||
+    !Array.isArray(cursor.seen) ||
+    !cursor.seen.every((pair) => Array.isArray(pair) && typeof pair[0] === "number" && isTime(pair[1]))
   ) {
     throw new Error(`The cursor ${JSON.stringify(text)} is not one the gitlab connector wrote. Remove the trigger's state to start again.`);
   }
@@ -135,35 +168,61 @@ function readCursor(text: string): Cursor {
 /** The later of two ISO times. */
 const later = (a: string, b: string) => (Date.parse(b) > Date.parse(a) ? b : a);
 
+/** Whether an event is after a mark: a higher id than the mark's, or a later time. */
+const isAfter = (event: GitLabEvent, mark: Mark) => (typeof mark === "number" ? event.id > mark : Date.parse(event.created_at) > Date.parse(mark));
+
+/** The path of a page of the events of a target type, newest first. */
+const eventsPath = (settings: Settings, target: string, page: number) =>
+  `${projectPath(settings)}/events?${new URLSearchParams({ target_type: target, per_page: String(PER_PAGE), page: String(page) })}`;
+
 /**
- * The events of a target type after an id, newest first. It reads pages of 100 newest first, and
- * stops at the page that reaches the id, at a page shorter than a full one, or after PAGES pages.
+ * The events of a target type after a mark, newest first, and the mark the next poll starts from.
+ * It reads pages of 100 newest first. GitLab leaves out the events the token may not see after it
+ * pages them, so a page can be short or empty while later pages hold events: it stops at a page
+ * that reaches an event not after the mark, at the last page, or after PAGES pages.
  */
-async function eventsAfter(settings: Settings, token: string, target: string, after: number): Promise<GitLabEvent[]> {
-  const found: GitLabEvent[] = [];
+async function eventsAfter(settings: Settings, token: string, target: string, mark: Mark): Promise<{ events: GitLabEvent[]; mark: Mark }> {
+  const found = new Map<number, GitLabEvent>();
   for (let page = 1; page <= PAGES; page += 1) {
-    const query = new URLSearchParams({ target_type: target, per_page: String(PER_PAGE), page: String(page) });
-    const events = await listOf<GitLabEvent>(settings, token, `${projectPath(settings)}/events?${query}`);
-    found.push(...events.filter((event) => event.id > after));
-    if (events.length < PER_PAGE || events.some((event) => event.id <= after)) break;
+    const { items, more } = await pageOf<GitLabEvent>(settings, token, eventsPath(settings, target, page));
+    for (const event of items) if (isAfter(event, mark) && !found.has(event.id)) found.set(event.id, event);
+    if (!more || items.some((event) => !isAfter(event, mark))) break;
   }
-  return found;
+  const events = [...found.values()];
+  return { events, mark: events.length > 0 ? Math.max(...events.map((event) => event.id)) : mark };
 }
 
 /**
- * The issues updated on or after a time, oldest update first, and the time the next poll's list
- * starts from: the newest update read, or, when the list stopped at its page cap, the update of
- * its last issue.
+ * The newest event id of a target type that the token may see, for the baseline. It reads pages of
+ * 100 newest first until one shows an event, up to PAGES pages. When none does, the mark is the
+ * time given, so the first poll still gives only the events after the baseline.
  */
-async function issuesSince(settings: Settings, token: string, since: string): Promise<{ issues: GitLabIssue[]; next: string; whole: boolean }> {
-  const issues: GitLabIssue[] = [];
+async function newestMark(settings: Settings, token: string, target: string, time: string): Promise<Mark> {
   for (let page = 1; page <= PAGES; page += 1) {
-    const query = new URLSearchParams({ updated_after: since, order_by: "updated_at", sort: "asc", per_page: String(PER_PAGE), page: String(page) });
-    const found = await listOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`);
-    issues.push(...found);
-    if (found.length < PER_PAGE) return { issues, next: issues.reduce((time, issue) => later(time, issue.updated_at), since), whole: true };
+    const { items, more } = await pageOf<GitLabEvent>(settings, token, eventsPath(settings, target, page));
+    if (items.length > 0) return Math.max(...items.map((event) => event.id));
+    if (!more) break;
   }
-  return { issues, next: issues.at(-1)?.updated_at ?? since, whole: false };
+  return time;
+}
+
+/**
+ * One page of the issues updated on or after a time, oldest update first, LABEL_READS at most, and
+ * where the next poll's list starts: the newest update read and page 1. When more issues than a
+ * page share the time the list starts from, the next poll reads that time's next page. whole is
+ * true when no page follows.
+ */
+async function issuesSince(
+  settings: Settings,
+  token: string,
+  since: string,
+  page: number,
+): Promise<{ issues: GitLabIssue[]; next: string; page: number; whole: boolean }> {
+  const query = new URLSearchParams({ updated_after: since, order_by: "updated_at", sort: "asc", per_page: String(LABEL_READS), page: String(page) });
+  const { items: issues, more } = await pageOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`);
+  const next = issues.reduce((time, issue) => later(time, issue.updated_at), since);
+  const stuck = more && Date.parse(next) === Date.parse(since);
+  return { issues, next, page: stuck ? page + 1 : 1, whole: !more };
 }
 
 /** The label events of an issue, oldest first, as GitLab lists them, up to PAGES pages. */
@@ -171,9 +230,9 @@ async function labelEvents(settings: Settings, token: string, iid: number): Prom
   const found: GitLabLabelEvent[] = [];
   for (let page = 1; page <= PAGES; page += 1) {
     const query = new URLSearchParams({ per_page: String(PER_PAGE), page: String(page) });
-    const events = await listOf<GitLabLabelEvent>(settings, token, `${projectPath(settings)}/issues/${iid}/resource_label_events?${query}`);
-    found.push(...events);
-    if (events.length < PER_PAGE) break;
+    const { items, more } = await pageOf<GitLabLabelEvent>(settings, token, `${projectPath(settings)}/issues/${iid}/resource_label_events?${query}`);
+    found.push(...items);
+    if (!more) break;
   }
   return found;
 }
@@ -185,7 +244,8 @@ async function issuesByIid(settings: Settings, token: string, iids: number[]): P
   for (let start = 0; start < sorted.length; start += PER_PAGE) {
     const query = new URLSearchParams(sorted.slice(start, start + PER_PAGE).map((iid): [string, string] => ["iids[]", String(iid)]));
     query.set("per_page", String(PER_PAGE));
-    for (const issue of await listOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`)) found.set(issue.iid, issue);
+    const { items } = await pageOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`);
+    for (const issue of items) found.set(issue.iid, issue);
   }
   return found;
 }
@@ -193,24 +253,29 @@ async function issuesByIid(settings: Settings, token: string, iids: number[]): P
 /** The iid of the issue an event is about, when it is about one. */
 const iidOf = (event: GitLabEvent) => (event.note ? event.note.noteable_iid : event.target_type === "Issue" ? event.target_iid : undefined);
 
-/** The first poll: no deliveries, and a cursor at the newest event and the newest issue update. */
+/**
+ * The first poll: no deliveries, and a cursor at the newest issue event and comment the token may
+ * see, and at the newest issue update. An event list that shows no event starts from that update.
+ */
 async function baseline(settings: Settings, token: string): Promise<PollAnswer> {
-  const newest = async (target: string) => {
-    const query = new URLSearchParams({ target_type: target, per_page: "1" });
-    const [event] = await listOf<GitLabEvent>(settings, token, `${projectPath(settings)}/events?${query}`);
-    return event?.id ?? 0;
-  };
-  const event = Math.max(await newest("issue"), await newest("note"));
   const query = new URLSearchParams({ order_by: "updated_at", sort: "desc", per_page: "1" });
-  const [issue] = await listOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`);
-  const time = issue?.updated_at ?? FIRST;
-  return { deliveries: [], cursor: JSON.stringify({ event, issues: time, labels: time } satisfies Cursor) };
+  const { items } = await pageOf<GitLabIssue>(settings, token, `${projectPath(settings)}/issues?${query}`);
+  const time = items[0]?.updated_at ?? FIRST;
+  const cursor: Cursor = {
+    issue: await newestMark(settings, token, "issue", time),
+    note: await newestMark(settings, token, "note", time),
+    issues: time,
+    page: 1,
+    labels: time,
+    seen: [],
+  };
+  return { deliveries: [], cursor: JSON.stringify(cursor) };
 }
 
 /**
  * A poll. With no cursor it is the baseline. From a cursor, it gives the issue events and the
- * comments after the cursor's event, and the label events after its time on the issues updated
- * since, oldest first.
+ * comments after their marks, each list read on its own mark, and the label events after the
+ * cursor's time, and not seen, on one page of the issues updated since, oldest first.
  */
 async function poll({ settings: given, cursor: text, secrets }: PollCall): Promise<PollAnswer> {
   const settings = readSettings(given, true);
@@ -218,16 +283,17 @@ async function poll({ settings: given, cursor: text, secrets }: PollCall): Promi
   if (text === null) return baseline(settings, token);
   const cursor = readCursor(text);
   const context: Context = { project: settings.project, self: settings.user };
-  const events = [
-    ...(await eventsAfter(settings, token, "issue", cursor.event)),
-    ...(await eventsAfter(settings, token, "note", cursor.event)),
-  ];
-  const updated = await issuesSince(settings, token, cursor.issues);
+  const issueEvents = await eventsAfter(settings, token, "issue", cursor.issue);
+  const notes = await eventsAfter(settings, token, "note", cursor.note);
+  const events = [...issueEvents.events, ...notes.events];
+  const updated = await issuesSince(settings, token, cursor.issues, cursor.page);
   const issues = new Map(updated.issues.map((issue) => [issue.iid, issue]));
+  const seen = new Map(cursor.seen);
   const deliveries: Delivery[] = [];
   for (const issue of updated.issues) {
     for (const event of await labelEvents(settings, token, issue.iid)) {
-      if (Date.parse(event.created_at) <= Date.parse(cursor.labels)) continue;
+      if (Date.parse(event.created_at) <= Date.parse(cursor.labels) || seen.has(event.id)) continue;
+      seen.set(event.id, event.created_at);
       const delivery = labelDelivery(event, issue, context);
       if (delivery) deliveries.push(delivery);
     }
@@ -243,10 +309,14 @@ async function poll({ settings: given, cursor: text, secrets }: PollCall): Promi
     if (delivery) deliveries.push(delivery);
   }
   deliveries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const labels = updated.whole ? later(cursor.labels, updated.next) : cursor.labels;
   const next: Cursor = {
-    event: events.reduce((top, event) => Math.max(top, event.id), cursor.event),
+    issue: issueEvents.mark,
+    note: notes.mark,
     issues: updated.next,
-    labels: updated.whole ? updated.next : cursor.labels,
+    page: updated.page,
+    labels,
+    seen: [...seen].filter(([, at]) => Date.parse(at) > Date.parse(labels)).sort(([a], [b]) => a - b),
   };
   return { deliveries, cursor: JSON.stringify(next) };
 }
@@ -305,7 +375,7 @@ async function report({ settings: given, item, text, link, secrets }: ReportCall
   const target = readItem(item);
   const settings = readSettings({ ...given, project: target.project }, true);
   const note = `${link ? `${text}\n\n${link}` : text}\n\n${MARK}`;
-  await call(settings, secrets.GITLAB_TOKEN ?? "", "POST", `${projectPath(settings)}/issues/${target.iid}/notes`, { body: note });
+  await request(settings, secrets.GITLAB_TOKEN ?? "", "POST", `${projectPath(settings)}/issues/${target.iid}/notes`, { body: note });
 }
 
 /** The definition main.ts hands to defineConnector. */

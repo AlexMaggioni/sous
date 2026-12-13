@@ -5,7 +5,28 @@
   "cursor": null,
   "exchanges": [
     {
-      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=issue&per_page=1" },
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/issues?order_by=updated_at&sort=desc&per_page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1001,
+            "iid": 1,
+            "project_id": 42,
+            "title": "Old issue",
+            "description": "Made before the trigger.",
+            "state": "opened",
+            "labels": ["triage"],
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-10T08:59:00.000Z",
+            "updated_at": "2026-12-10T09:00:00.000Z",
+            "web_url": "https://gitlab.com/acme/app/-/issues/1"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=issue&per_page=100&page=1" },
       "response": {
         "status": 200,
         "body": [
@@ -26,7 +47,7 @@
       }
     },
     {
-      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=note&per_page=1" },
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=note&per_page=100&page=1" },
       "response": {
         "status": 200,
         "body": [
@@ -55,31 +76,10 @@
           }
         ]
       }
-    },
-    {
-      "request": { "method": "GET", "path": "/projects/acme%2Fapp/issues?order_by=updated_at&sort=desc&per_page=1" },
-      "response": {
-        "status": 200,
-        "body": [
-          {
-            "id": 1001,
-            "iid": 1,
-            "project_id": 42,
-            "title": "Old issue",
-            "description": "Made before the trigger.",
-            "state": "opened",
-            "labels": ["triage"],
-            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
-            "created_at": "2026-12-10T08:59:00.000Z",
-            "updated_at": "2026-12-10T09:00:00.000Z",
-            "web_url": "https://gitlab.com/acme/app/-/issues/1"
-          }
-        ]
-      }
     }
   ],
   "expect": {
     "deliveries": [],
-    "cursor": "{\"event\":200,\"issues\":\"2026-12-10T09:00:00.000Z\",\"labels\":\"2026-12-10T09:00:00.000Z\"}"
+    "cursor": "{\"issue\":200,\"note\":199,\"issues\":\"2026-12-10T09:00:00.000Z\",\"page\":1,\"labels\":\"2026-12-10T09:00:00.000Z\",\"seen\":[]}"
   }
 }

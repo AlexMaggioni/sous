@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 
 export interface Exchange {
   request: { method: string; path: string; body?: unknown };
-  response: { status: number; body: unknown };
+  response: { status: number; body: unknown; headers?: Record<string, string> };
 }
 
 /** One case file of recordings/, as design 6.4 writes it. */
@@ -40,7 +40,8 @@ export function recording(file: string): Case {
 
 /**
  * Starts the stand-in on a free port of 127.0.0.1. It answers each request with the first unused
- * exchange of the same method and path, query included, and a request the exchanges lack with 404.
+ * exchange of the same method and path, query included, with its headers, and a request the
+ * exchanges lack with 404.
  */
 export async function replay(exchanges: Exchange[]): Promise<{ api: string; seen: Seen[]; close: () => Promise<void> }> {
   const unused = [...exchanges];
@@ -56,7 +57,7 @@ export async function replay(exchanges: Exchange[]): Promise<{ api: string; seen
       const exchange = at === -1 ? undefined : unused.splice(at, 1)[0];
       const status = exchange?.response.status ?? 404;
       const body = exchange ? exchange.response.body : { message: `404 ${method} ${path} is not in the recording` };
-      response.writeHead(status, { "content-type": "application/json" });
+      response.writeHead(status, { "content-type": "application/json", ...exchange?.response.headers });
       response.end(JSON.stringify(body));
     });
   });

@@ -21,7 +21,7 @@ test("a poll with no cursor is the baseline: no deliveries, and the cursor of th
   assert.equal(seen[0]?.headers["private-token"], "test-token");
 });
 
-test("the baseline of an empty project starts from event 0 and the first time", async () => {
+test("the baseline of an empty project starts each list from the first time", async () => {
   const empty: Exchange[] = recording("01-baseline.json").exchanges!.map((exchange) => ({
     ...exchange,
     response: { status: 200, body: [] },
@@ -29,7 +29,14 @@ test("the baseline of an empty project starts from event 0 and the first time", 
   const { answer } = await poll(empty, settings, null);
   assert.deepEqual(answer, {
     deliveries: [],
-    cursor: JSON.stringify({ event: 0, issues: "1970-01-01T00:00:00.000Z", labels: "1970-01-01T00:00:00.000Z" }),
+    cursor: JSON.stringify({
+      issue: "1970-01-01T00:00:00.000Z",
+      note: "1970-01-01T00:00:00.000Z",
+      issues: "1970-01-01T00:00:00.000Z",
+      page: 1,
+      labels: "1970-01-01T00:00:00.000Z",
+      seen: [],
+    }),
   });
 });
 
@@ -80,18 +87,20 @@ const issueEvent = (id: number) => ({
 });
 /** The ids from top down to bottom, newest first, as the events API answers. */
 const ids = (top: number, bottom: number) => Array.from({ length: top - bottom + 1 }, (_, at) => top - at);
-const page = (target: string, number: number, body: unknown[]): Exchange => ({
+/** A page of events, with GitLab's x-next-page header when a page follows. */
+const page = (target: string, number: number, body: unknown[], more = false): Exchange => ({
   request: { method: "GET", path: `${events}?target_type=${target}&per_page=100&page=${number}` },
-  response: { status: 200, body },
+  response: { status: 200, body, headers: { "x-page": String(number), "x-next-page": more ? String(number + 1) : "" } },
 });
-const cursorAt = (event: number) => JSON.stringify({ event, issues: "2026-12-12T00:00:00.000Z", labels: "2026-12-12T00:00:00.000Z" });
+const cursorAt = (event: number) =>
+  JSON.stringify({ issue: event, note: event, issues: "2026-12-12T00:00:00.000Z", page: 1, labels: "2026-12-12T00:00:00.000Z", seen: [] });
 const quiet = (issuePages: Exchange[]): Exchange[] => [
   ...issuePages,
   page("note", 1, []),
   {
     request: {
       method: "GET",
-      path: "/projects/acme%2Fapp/issues?updated_after=2026-12-12T00%3A00%3A00.000Z&order_by=updated_at&sort=asc&per_page=100&page=1",
+      path: "/projects/acme%2Fapp/issues?updated_after=2026-12-12T00%3A00%3A00.000Z&order_by=updated_at&sort=asc&per_page=40&page=1",
     },
     response: { status: 200, body: [] },
   },
@@ -115,7 +124,7 @@ const quiet = (issuePages: Exchange[]): Exchange[] => [
 ];
 
 test("paging reads newest first and stops at the page that reaches the cursor", async () => {
-  const exchanges = quiet([page("issue", 1, ids(250, 151).map(issueEvent)), page("issue", 2, ids(150, 51).map(issueEvent))]);
+  const exchanges = quiet([page("issue", 1, ids(250, 151).map(issueEvent), true), page("issue", 2, ids(150, 51).map(issueEvent), true)]);
   const { answer, seen } = await poll(exchanges, settings, cursorAt(120));
   assert.deepEqual(
     answer.deliveries.map((delivery) => delivery.id),
@@ -123,28 +132,28 @@ test("paging reads newest first and stops at the page that reaches the cursor", 
       .reverse()
       .map((id) => `event-${id}`),
   );
-  assert.equal(JSON.parse(answer.cursor).event, 250);
+  assert.equal(JSON.parse(answer.cursor).issue, 250);
   assert.equal(seen.filter((request) => request.path.includes("target_type=issue")).length, 2);
   assert.equal(answer.deliveries[0]?.link, "https://gitlab.com/acme/app/-/issues/3");
 });
 
-test("paging stops at a page shorter than a full one", async () => {
-  const exchanges = quiet([page("issue", 1, ids(140, 131).map(issueEvent))]);
+test("paging goes past a page shorter than a full one while a page follows, and stops at the last page", async () => {
+  const exchanges = quiet([page("issue", 1, ids(140, 131).map(issueEvent), true), page("issue", 2, ids(130, 101).map(issueEvent))]);
   const { answer, seen } = await poll(exchanges, settings, cursorAt(100));
-  assert.equal(answer.deliveries.length, 10);
-  assert.equal(seen.filter((request) => request.path.includes("target_type=issue")).length, 1);
+  assert.equal(answer.deliveries.length, 40);
+  assert.equal(seen.filter((request) => request.path.includes("target_type=issue")).length, 2);
 });
 
 test("paging stops after its page cap, and the cursor moves to the newest event read", async () => {
   const top = 5000;
   const pages = Array.from({ length: PAGES + 1 }, (_, at) =>
-    page("issue", at + 1, ids(top - at * 100, top - at * 100 - 99).map(issueEvent)),
+    page("issue", at + 1, ids(top - at * 100, top - at * 100 - 99).map(issueEvent), true),
   );
   const { answer, seen } = await poll(quiet(pages), settings, cursorAt(10));
   assert.equal(seen.filter((request) => request.path.includes("target_type=issue")).length, PAGES);
   assert.equal(answer.deliveries.length, PAGES * 100);
   assert.equal(answer.deliveries[0]?.id, `event-${top - PAGES * 100 + 1}`);
-  assert.equal(JSON.parse(answer.cursor).event, top);
+  assert.equal(JSON.parse(answer.cursor).issue, top);
 });
 
 test("poll refuses a missing project, a bad api address and a cursor it did not write, each with a sentence", async () => {
@@ -174,5 +183,5 @@ test("a numeric project id goes in the path as it is and names the item", async 
     request: { ...exchange.request, path: exchange.request.path.replace("acme%2Fapp", "42") },
   }));
   const { answer } = await poll(exchanges, { project: 42 }, null);
-  assert.equal(JSON.parse(answer.cursor).event, 200);
+  assert.equal(JSON.parse(answer.cursor).issue, 200);
 });
