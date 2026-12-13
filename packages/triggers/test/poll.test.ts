@@ -39,6 +39,7 @@ const FILE = (url: string, more = "") => `triggers:
     workflow: implement
     inputs:
       ticket: "{{ item }}"
+    report: none
 `;
 
 /** Ticks at `second` and waits for the log to reach `count` lines. */
