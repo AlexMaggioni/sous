@@ -1,8 +1,10 @@
 // The server (design 9.1 and 9.2): the API of api.ts under /api/v1, and the page from the folder
 // its caller names, on 127.0.0.1. It writes <home>/server.json, readable by the user alone, with
 // its pid, address, token and version, and removes it at a clean stop. A timer resumes the runs
-// whose worker died (recovery.ts) and sends the notifications (notify.ts), every 30 seconds. It does
-// not start while a sous serve of an older sous runs on the home, and says how to stop that one.
+// whose worker died (recovery.ts) and sends the notifications (notify.ts), every 30 seconds. Once it
+// listens, it makes the home's dispatcher (dispatch.ts), which reads the queue again and begins the
+// queued runs that have a slot, every two seconds. It does not start while a sous serve of an
+// older sous runs on the home, and says how to stop that one.
 //
 // Only the page and the clients that read server.json may call it. It answers only when the Host
 // header names 127.0.0.1 or localhost with its port, it refuses an Origin of another site, an API
@@ -24,7 +26,7 @@ import { extname, join } from "node:path";
 import type { DoctorCheck, Part, PartContext, PartFactory } from "@sous-run/sdk";
 import { answer, BASE_CALLS, type Body } from "./api.js";
 import { resumeRun } from "./control.js";
-import { stopDispatch } from "./dispatch.js";
+import { startDispatch, stopDispatch } from "./dispatch.js";
 import { olderServe } from "./doctor.js";
 import { Problem } from "./errors.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
@@ -447,6 +449,7 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
     throw error;
   }
   writeServerFile(home, { pid: process.pid, url, token, version: VERSION, startedAt: new Date().toISOString() });
+  startDispatch(home);
   const halt = looks(home, options.every ?? EVERY);
   const haltTicks = ticks(parts);
   let ended: () => void = () => {};

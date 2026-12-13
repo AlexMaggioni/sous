@@ -137,6 +137,17 @@ function dispatcherOf(home: HomePaths): Dispatcher {
   return dispatcher;
 }
 
+/**
+ * Makes the home's dispatcher when the server starts (triggers design 9.5), so the queue is read
+ * again, then looked at now and every two seconds with no request needed. A run queued under an
+ * older server begins once its slot frees, even when no process of this server started the worker
+ * that held the slot.
+ */
+export function startDispatch(home: HomePaths): void {
+  dispatcherOf(home);
+  void look(home);
+}
+
 /** Stops the home's dispatcher in this process: its timer stops, and the next use makes a new one. The server calls it when it stops. */
 export function stopDispatch(home: HomePaths): void {
   const door = doors.get(home.home);
