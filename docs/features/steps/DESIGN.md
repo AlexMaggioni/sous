@@ -2639,7 +2639,11 @@ What the QA found outside the gates:
 - `sous skill install` refused the owner's Claude Code place, a link to `~/.claude/skills/sous`,
   which is itself a link to a checkout's skill folder. Install reads one hop of a link, so it
   took the place for something sous did not put there. The script moved it aside before the
-  install. Ticket 16 follows the whole chain.
+  install. Ticket 16, landed at 9fbb06ef, follows the whole chain and replaces only its first
+  link. A chain sous cannot read to its end reads as it did before: a stale link when the last
+  target it read is a sous skill folder, and something sous did not put there otherwise. It also
+  brings back the tests of a direct link, live or broken, and of the refusal, which the switch
+  deleted with the old engine's tests and did not carry.
 - `sous doctor` says Codex is ready. Codex did not run, since its live proof comes after the
   factory.
 - `VERSION` reads 0.2.0 at 5113a1d3. `pnpm release` sets it.
