@@ -13,7 +13,7 @@ The folder you give must be new or empty, and outside the repository. The script
 sous home, a copy of the textkit example and a `sous` that runs the built CLI there. It starts
 `sous serve` on a free port above 4400 and runs the shipped ticket workflow on one small ticket,
 with every agent step on Claude Code haiku at low effort and decide on sonnet at low effort. It
-needs jq and Claude Code logged in. The run of 2026-12-12 took 72 seconds from start to end. Set
+needs jq and Claude Code logged in. The run that made the committed images took 67 seconds from start to end. Set
 `CLAUDE_PATH` when the `claude` on your PATH is not the one to run.
 
 The script keeps your HOME and `CLAUDE_CONFIG_DIR`, since Claude Code's login lives there. So
