@@ -9,21 +9,19 @@ import { basename, extname, resolve } from "node:path";
 import { readArtifact, runArtifacts } from "./artifacts.js";
 import { agentView, catalog, mcpView, skillView, workflowView } from "./catalog.js";
 import { approveRun, entryPath, holdEntry, recordOf, releaseHold, resumeRun, stopRun, tellRun } from "./control.js";
+import { discard, startedOf, startFrom, startRun } from "./dispatch.js";
 import { doctor } from "./doctor.js";
 import { isEntryPath, readEntry, readTranscript } from "./entries.js";
 import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
-import { userHome, VERSION, type HomePaths } from "./home.js";
+import { isConcurrency, userHome, VERSION, type HomePaths } from "./home.js";
 import { initProject } from "./init.js";
 import { joinableEntry, joinApps, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
-import { newRunId } from "./lock.js";
 import { notificationsOn, sendNotice } from "./notify.js";
-import type { Plan } from "./plan.js";
-import { dropStart, fetchStart } from "./remote.js";
-import { attachedProblem, discardRun, FROM_FOLDER, startRun, type Launch } from "./runs.js";
+import { attachedProblem, FROM_FOLDER, type Launch } from "./runs.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
@@ -57,7 +55,7 @@ export interface ApiContext {
   checks?: () => Promise<DoctorCheck[]>;
 }
 
-const STATUSES: ShownStatus[] = ["running", "waiting", "blocked", "done", "failed", "stopped", "interrupted"];
+const STATUSES: ShownStatus[] = ["queued", "running", "waiting", "blocked", "done", "failed", "stopped", "interrupted"];
 
 /** The type of an artifact, by its file's ending. Any other ending is text/plain. */
 const TYPES: Record<string, string> = {
@@ -225,20 +223,15 @@ function titleParam(body: Body): string | undefined {
   return title?.trim();
 }
 
-/**
- * Starts the run, and for a run `from` a remote first fetches the remote's branch into a ref of the
- * run's id, awaiting git. startRun makes the worktree from the fetched commit. The ref goes once
- * the run is made or the start failed, so a failed fetch leaves no run and no ref.
- */
-async function launched(home: HomePaths, plan: Plan, launch: Launch, from: { remote: string; branch?: string } | undefined): Promise<Started> {
-  if (from === undefined) return { id: startRun(home, plan, launch).id };
-  const id = newRunId();
-  try {
-    const fetched = await fetchStart(launch.project, from.remote, from.branch, id);
-    return { id: startRun(home, plan, { ...launch, id, from: { remote: from.remote, ...fetched } }).id };
-  } finally {
-    await dropStart(launch.project, id);
+/** The `group` of a start: a name that does not start with project:, and a cap of at least 1. */
+function groupOf(body: Body): Launch["group"] {
+  const group = body.group;
+  if (group === undefined) return undefined;
+  const { name, cap } = (typeof group === "object" && group !== null && !Array.isArray(group) ? group : {}) as { name?: unknown; cap?: unknown };
+  if (typeof name !== "string" || !name || name.startsWith("project:") || !isConcurrency(cap)) {
+    throw new Usage("`group` must be an object with the text `name`, which does not start with project:, and `cap`, a whole number of at least 1.");
   }
+  return { name, cap };
 }
 
 /** POST /runs: resolves the workflow or the prompt, and starts the run. */
@@ -257,6 +250,7 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
   const envFile = maybe(body, "envFile");
   const handsOff = flag(body, "handsOff");
   const from = fromOf(body);
+  const group = groupOf(body);
   if (from !== undefined && place === "folder") throw new Usage(FROM_FOLDER);
   const files = filesOf(body);
   const tags = textMap(body, "tags");
@@ -276,9 +270,10 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
     ...only({ workflow: resolved.workflow, setup: resolved.setup, teardown: resolved.teardown, overseer: resolved.overseer }),
     ...(handsOff ? { handsOff } : {}),
     ...(envFile !== undefined ? { envFile: resolve(project, envFile) } : {}),
-    ...only({ files, tags }),
+    ...only({ files, tags, group }),
   };
-  return launched(home, resolved.plan, launch, from);
+  const record = from === undefined ? startRun(home, resolved.plan, launch) : await startFrom(home, resolved.plan, { ...launch, from });
+  return startedOf(home, record);
 }
 
 /** GET /runs/<id>/transcript: the lines of an entry's transcript after line `after`. */
@@ -341,7 +336,7 @@ type RunCall = (context: ApiContext, id: string, call: Call) => unknown;
 
 const RUN_CALLS: Record<string, RunCall> = {
   "GET ": ({ home }, id) => runView(home, id),
-  "DELETE ": ({ home }, id) => discardRun(home, id),
+  "DELETE ": ({ home }, id) => discard(home, id),
   "GET events": ({ home }, id, call) => {
     const after = countParam(call, "after");
     recordOf(home, id);

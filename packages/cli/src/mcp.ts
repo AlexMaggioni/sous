@@ -40,7 +40,7 @@ export interface Tool {
 
 const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
 const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous mcp runs in." };
-const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
+const STATUSES = ["queued", "running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
 
 /** `set` of start_run and resume_run, the settings of design 4.4 as `--set` gives them (decision 125). */
 const settings = (description: string): Property => ({ type: "array", items: { type: "string" }, description });
@@ -72,7 +72,7 @@ export const MCP_TOOLS: Tool[] = [
   ),
   tool(
     "start_run",
-    "Starts a run in the background and gives its id as JSON. Give `workflow` with its `inputs`, or a `prompt` for one agent with an `agent` if you name one. Then call wait_run.",
+    "Starts a run in the background and gives its id as JSON, with `queued: {ahead}` when the run waits for a slot behind other runs of its project. Give `workflow` with its `inputs`, or a `prompt` for one agent with an `agent` if you name one. Then call wait_run.",
     {
       project: PROJECT,
       workflow: { type: "string", description: "The workflow's name, as list_workflows gives it, or its file's path." },

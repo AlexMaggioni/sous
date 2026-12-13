@@ -762,7 +762,10 @@ function createDispatcher(options: {
 The queue's one implementation is in `dispatch.ts`. It keeps `~/.sous/queue.json`, read and
 written under a lock of the home and through a temporary file and a rename. At start,
 `dispatch.ts` drops entries whose run is gone or no longer queued, and adds a queued run the file
-lacks, by creation time. A database or a managed queue can replace the file behind the same
+lacks, by creation time. A run that an answer or recovery put at the front says so in its record
+(`front`), so a process that died before it wrote the entry does not send it to the back. A file
+that is not JSON is kept as `queue.json.bad`, and the queue is made again from the queued runs. The
+server makes the dispatcher when it starts, so the queue moves with no request. A database or a managed queue can replace the file behind the same
 interface. Several machines can later take entries from one queue, since the interface hands out
 ids and the engine on each machine begins them.
 

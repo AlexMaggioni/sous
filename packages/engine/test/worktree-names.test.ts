@@ -10,7 +10,8 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readEvents } from "../src/events.js";
-import { discardRun, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { discardRun } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, release, repliesOf, waitFor, withEnv, world, type World } from "./helpers/world.js";
 

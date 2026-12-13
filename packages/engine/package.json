@@ -55,6 +55,7 @@
     "prepublishOnly": "tsc -b"
   },
   "dependencies": {
+    "@sous-run/dispatcher": "workspace:*",
     "@sous-run/harnesses": "workspace:*",
     "@sous-run/sdk": "workspace:*",
     "smol-toml": "1.9.1",

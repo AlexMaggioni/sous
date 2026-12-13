@@ -30,6 +30,7 @@ sous is developed on macOS, and CI runs the tests on Linux.
 | [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
 | [`packages/connector`](packages/connector) | the protocol a connector program speaks, and `defineConnector` to write one |
+| [`packages/dispatcher`](packages/dispatcher) | the queue and the caps: which run begins when. The engine keeps its queue in a file and starts each run it says |
 
 An architecture test keeps the packages in line: what each may import, which outside libraries it
 uses and what it exports.
@@ -52,7 +53,7 @@ the push when it fails.
 ## Releases
 
 A release is one version for the published packages, `@sous-run/cli`, `@sous-run/connector`,
-`@sous-run/engine`, `@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
+`@sous-run/dispatcher`, `@sous-run/engine`, `@sous-run/harnesses` and `@sous-run/sdk`. Write its section in `CHANGELOG.md` as
 `## 0.4.0 (unreleased)`. Then, on an up-to-date `main`:
 
 ```sh
@@ -86,7 +87,7 @@ provenance:
 ```sh
 git checkout v0.4.0
 pnpm install && pnpm build
-for name in connector harnesses sdk engine cli; do
+for name in connector harnesses sdk dispatcher engine cli; do
   npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
 done
 ```

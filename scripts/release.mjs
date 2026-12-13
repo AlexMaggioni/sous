@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLISHED = ["cli", "connector", "engine", "harnesses", "sdk"];
+const PUBLISHED = ["cli", "connector", "dispatcher", "engine", "harnesses", "sdk"];
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 const manifest = (name) => join(ROOT, "packages", name, "package.json");

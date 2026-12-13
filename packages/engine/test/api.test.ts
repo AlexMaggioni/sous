@@ -69,7 +69,7 @@ test("POST /runs starts a workflow by its name, and its view, its events after a
   );
   assert.deepEqual(await client.runs.list({ status: "failed" }), []);
   assert.deepEqual(await client.runs.list({ project: w.dir }), []);
-  await refused(client.runs.list({ status: "lost" as ShownStatus }), 400, "`status` must be one of running, waiting, blocked, done, failed, stopped and interrupted.");
+  await refused(client.runs.list({ status: "lost" as ShownStatus }), 400, "`status` must be one of queued, running, waiting, blocked, done, failed, stopped and interrupted.");
   assert.deepEqual(await client.projects(), [{ name: "project", dir: w.projectDir }]);
 
   const lines = await client.runs.transcript(id, { entry: "write.1" });

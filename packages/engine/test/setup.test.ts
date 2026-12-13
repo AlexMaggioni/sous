@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { readEvents } from "../src/events.js";
-import { discardRun, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { discardRun } from "../src/runs.js";
 import { runView } from "../src/views.js";
 import { agent, plan } from "./helpers/plan.js";
 import { git, handoff, world, type World } from "./helpers/world.js";
