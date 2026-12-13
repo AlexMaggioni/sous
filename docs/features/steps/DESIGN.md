@@ -477,10 +477,9 @@ The notes file of the run is <folder>/.sous/notes.md. Write your decisions and a
 ```
 
 A hands-off run replaces the `ask` line with "Nobody answers questions in this run. Decide
-yourself and write what you assumed in the notes file." A Codex session in a git repository gets
-today's lines on escalated git commands, from `systemWords` in `packages/cli/src/words.ts`, and
-one more: "A sous command from your shell needs escalated permissions too, since it calls the
-sous server on this machine." The tools have the same names on both programs, as today.
+yourself and write what you assumed in the notes file." A Codex session gets no lines on
+escalated commands, since it runs with no approvals (decision 127). The tools have the same names
+on both programs, as today.
 
 ### 5.2 The message of an entry
 
@@ -1949,6 +1948,14 @@ Each choice the scope left open, the option taken, and why.
      QA found that an outside agent could not run the shipped ticket workflow on a model of its
      choice. A `set` that is not a list of strings is refused before the API is called, with
      "<tool> takes `set` as a list of strings, such as ["model=haiku"]."
+127. Every session sous starts, for a step, a helper or the overseer, runs with no permission
+     prompt and no classifier: Claude Code in `bypassPermissions`, and Codex in
+     `agent-full-access`, which never asks for approval and has no sandbox. The owner chose this
+     on 2026-12-12, after Claude Code's auto mode classifier refused a step's `git commit` in
+     slice 5's try 5 on macOS and a step's file edit in its first Linux try. sous's own hook
+     still checks each call against the step's tool lists and the sous tools its message grants,
+     in every mode. A Codex session no longer gets the lines on escalated commands, since nothing
+     asks. `sous join` keeps the mode the person's own settings give, since the person is there.
 126. `sous init` makes each script it writes runnable by its owner, its group and others, since
      a packed install can lose the template's mode. Slice 5's QA found
      `.sous/scripts/tests.sh` written without its execute bit from the packed sous.
@@ -1977,10 +1984,9 @@ Risks:
   to the next number, which no message names. A branch made after a kill between the record's
   line and `git branch` is taken up by the resume as the run's own, and `discard` deletes it.
   After a kill, the engine cannot tell its own branch from one with the same name.
-- A step's Claude Code session runs in auto mode when the session offers it. Claude Code's
-  classifier then decides each call, and in slice 5's try 5 it refused the implement step's
-  `git commit`. No key of a workflow or an agent file picks another permission mode, so a step
-  can only retry, or end with its work uncommitted.
+- A session runs with no permission prompt and no classifier (decision 127), so an agent can do
+  on the machine whatever its user can. It works in the run's worktree, but nothing keeps a
+  command inside it. Sandboxes are out of the base's scope.
 
 Left out, on purpose:
 
