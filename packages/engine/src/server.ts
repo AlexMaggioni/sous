@@ -15,7 +15,8 @@
 // Parts (triggers design 2.1): serve takes factories of parts, and calls each once it listens, before
 // it writes server.json. A part answers the calls under /api/v1/<prefix>/ after the checks above. A
 // request under /hooks/ skips every check: it goes to each part's hook in turn, with its raw body of
-// at most 1 MB, until one answers other than 404. The parts' timer calls each part's tick every
+// at most 1 MB, until one answers other than 404. A longer body is read and dropped, and the hooks
+// get the request with no body and tooLarge. The parts' timer calls each part's tick every
 // second, apart from the 30-second look, and skips a part whose last tick has not returned. The
 // server's stop waits 5 seconds at most for a tick under way. A part's answer with a status HTTP has
 // no place for becomes a 500. The server knows no part's package: `sous serve` hands it the factories.
@@ -24,7 +25,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
-import type { DoctorCheck, Part, PartContext, PartFactory } from "@sous-run/sdk";
+import type { DoctorCheck, HookRequest, Part, PartContext, PartFactory } from "@sous-run/sdk";
 import { answer, BASE_CALLS, type Body } from "./api.js";
 import { resumeRun } from "./control.js";
 import { startDispatch, stopDispatch } from "./dispatch.js";
@@ -258,18 +259,22 @@ async function partChecks(parts: Part[]): Promise<DoctorCheck[]> {
 /**
  * A request under /hooks/: the path after /hooks/ goes to each part that has a hook, in order,
  * until one answers other than 404. It needs no Host, no Origin and no token, and takes any method.
- * A part that throws answers 500, and its error goes to stderr only, since anyone may send a hook.
+ * A body over 1 MB goes to the hooks as no body and tooLarge, and the server answers what the part
+ * that takes it answers. When no part takes a hook, the server answers its own 404, whatever the
+ * parts' 404 said. A part that throws answers 500, and its error goes to stderr only, since anyone
+ * may send a hook.
  */
 async function hookRequest(request: IncomingMessage, response: ServerResponse, url: URL, parts: Part[]): Promise<void> {
   const path = partsOf(url.pathname.slice("/hooks/".length));
   if (!path) return fail(response, 400, "The path has a % that starts no escape.");
   const body = await rawBodyOf(request);
-  if (!body) return fail(response, 413, "The body is longer than 1 MB.");
+  const sent = { method: request.method ?? "GET", path, query: url.searchParams, headers: headersOf(request) };
+  const call: HookRequest = body ? { ...sent, body } : { ...sent, body: undefined, tooLarge: true };
   for (const part of parts) {
     if (!part.hook) continue;
     let got: { status: number; json: unknown };
     try {
-      got = await part.hook({ method: request.method ?? "GET", path, query: url.searchParams, headers: headersOf(request), body });
+      got = await part.hook(call);
     } catch (error) {
       say(`The hook of the part ${part.prefix}`, error);
       return fail(response, 500, "The server could not take this hook.");

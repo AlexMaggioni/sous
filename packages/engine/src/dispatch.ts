@@ -227,7 +227,10 @@ export function startDispatch(home: HomePaths): void {
   void look(home);
 }
 
-/** Stops the home's dispatcher in this process: its timer stops, and the next use makes a new one. The server calls it when it stops. */
+/**
+ * Stops the home's dispatcher in this process: its timer stops, a worker that ends no longer looks,
+ * and the next start, answer or server makes a new one. The server calls it when it stops.
+ */
 export function stopDispatch(home: HomePaths): void {
   const door = doors.get(home.home);
   if (!door) return;
@@ -288,7 +291,7 @@ function startWorker(home: HomePaths, id: string, event = false): RunRecord {
         stdio: ["ignore", log, log],
       });
       child.on("error", () => {});
-      child.on("exit", () => void look(home));
+      child.on("exit", () => void lookIfOpen(home));
       pid = child.pid;
       child.unref();
     } finally {
@@ -310,10 +313,16 @@ function startWorker(home: HomePaths, id: string, event = false): RunRecord {
   });
 }
 
+/** Runs a look when the home's dispatcher in this process is open, as when a worker ends. */
+function lookIfOpen(home: HomePaths): void {
+  if (doors.has(home.home)) void look(home);
+}
+
 /**
  * Begins a queued run on the slot a look holds for it. A run that never began is checked first: a
- * gone project folder fails it. A run `from` a remote fetches next, outside the run's lock. Under the lock, the record is read again: a run no longer queued, such as one that
- * began or stopped meanwhile, is left as it is. A run that never began gets its place, then a
+ * gone project folder fails it. A run `from` a remote fetches next, outside the run's lock. Under
+ * the lock, the record is read again: a run no longer queued, such as one that began or stopped
+ * meanwhile, is left as it is. A run that never began gets its place, then a
  * `running` status event and its worker.
  */
 async function begin(home: HomePaths, id: string): Promise<void> {

@@ -43,6 +43,9 @@ function lineOf(at: Date, place: Place, trigger: Trigger, delivery: Delivery, ou
   return line;
 }
 
+/** What the pipeline calls once a run request answers started or queued. */
+export type OnRun = (place: Place, trigger: Trigger, delivery: Delivery, run: string, queued: boolean) => void;
+
 /**
  * Why a run request got no answer: the time limit of `limit` ms passed, or the call failed. After
  * the limit the server may still start the run, and the id is already seen, so the sentence says
@@ -59,8 +62,21 @@ function unanswered(error: unknown, limit: number): string {
 /**
  * The pipeline of the part: it takes each delivery of a trigger after the ones before it. `limit`
  * is the time limit of the client's calls, in ms, for the log's sentence. Left out, 2 minutes.
+ * `onRun` hears of each run a request started or queued.
  */
-export function createPipeline({ client, store, now, limit = 120_000 }: { client: Client; store: Store; now: () => Date; limit?: number }) {
+export function createPipeline({
+  client,
+  store,
+  now,
+  limit = 120_000,
+  onRun,
+}: {
+  client: Client;
+  store: Store;
+  now: () => Date;
+  limit?: number;
+  onRun?: OnRun;
+}) {
   /** The last delivery taken of each trigger, by its key, which the next one waits for. */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -88,7 +104,8 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
       store.log(line);
       return line;
     }
-    const line = lineOf(now(), place, trigger, delivery, answer.status === "queued" ? "queued" : "started", { run: answer.id });
+    const queued = answer.status === "queued";
+    const line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     let unwritten: string | undefined;
     if (delivery.item) {
       try {
@@ -99,6 +116,7 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
     }
     store.log(line);
     if (unwritten) store.log(lineOf(now(), place, trigger, delivery, "error", { run: answer.id, why: unwritten }));
+    onRun?.(place, trigger, delivery, answer.id, queued);
     return line;
   }
 

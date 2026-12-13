@@ -377,11 +377,12 @@ The token is 32 random bytes, new at each start. The page gets it in a
 
 A request under `/hooks/` skips every check above, so a service can send a webhook to it. It may
 use any method and needs no token. The server reads its body as raw bytes, up to 1 MB, and gives
-it to the server's parts, as [Parts of the server](#parts-of-the-server) says.
+it to the server's parts, as [Parts of the server](#parts-of-the-server) says. A longer body is
+read and dropped, and the parts get the request with `tooLarge` and no body.
 
 | Hook | The answer |
 | --- | --- |
-| The body is longer than 1 MB. | 413 "The body is longer than 1 MB." |
+| The body is longer than 1 MB. | what the part that takes it answers, such as the triggers part's 413 `{"outcome":"refused"}` |
 | No part takes the hook. | 404 "No part takes this hook." |
 | The part that takes it fails. | 500 "The server could not take this hook.", and the error goes to the server's output |
 
@@ -1258,8 +1259,11 @@ says how many runs of its groups are ahead of it. The queue is `~/.sous/queue.js
 first out. A run behind one that waits for a full group begins when its own groups have room. sous
 looks at the queue after each start, when a worker ends, and every 2 seconds. A queued run begins
 with its worktree made from the project's latest commit then, or from a fetch of its `from` remote
-then, and a `running` status event. A begin that fails, such as a remote that lacks the branch or a
-project folder that is gone, makes the run `failed` with the reason in a status event. A
+then, and a `running` status event. A begin that fails makes the run `failed` with the reason in a
+status event: a remote that lacks the branch, a project folder that is gone (`The project folder
+<folder> is not a folder.`), or a run that wants a worktree in a repository with no commit (`The
+project folder <folder> has no git commit, so sous cannot make the run's worktree.`). A run that
+wants a worktree in a folder that is in no repository works in the project folder. A
 `queue.json` that is not JSON is kept as `queue.json.bad`, and sous makes the queue again from the
 queued runs.
 
@@ -1279,7 +1283,7 @@ prefix.
 | A part's member | What the server does with it |
 | --- | --- |
 | `prefix` | sends each call under `/api/v1/<prefix>/` to `answer`, after the checks, with the path after the prefix as `parts` and the JSON body |
-| `hook` | sends each request under `/hooks/` to the hook of each part in turn, with the path after `/hooks/` as `path`, the headers with lower-case names and the raw body, until one answers other than 404 |
+| `hook` | sends each request under `/hooks/` to the hook of each part in turn, with the path after `/hooks/` as `path`, the headers with lower-case names and the raw body, until one answers other than 404. A body over 1 MB comes as no body and `tooLarge: true` |
 | `tick` | calls it every second, and skips a part whose last tick has not returned. A tick that throws prints a line, and the next one runs. |
 | `checks` | adds its checks to `GET /doctor`. Checks that throw show as one failed check named after the prefix. |
 | `stop` | calls it when the server stops, after the timer stops, and waits for it |

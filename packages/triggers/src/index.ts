@@ -4,6 +4,7 @@
 
 import type { PartFactory } from "@sous-run/sdk";
 import { makePart } from "./part.js";
+import { Lanes } from "./runner.js";
 
 /** What a test may change of the part. */
 export interface TriggersOptions {
@@ -13,13 +14,15 @@ export interface TriggersOptions {
   describeLimitMs?: number;
   /** The time limit of each call the part makes to the server, such as a run request, in ms. Left out, 2 minutes. */
   requestLimit?: number;
+  /** The lanes of the connector calls, one per trigger key. Left out, the part's own. */
+  lanes?: Lanes;
 }
 
 /** The triggers part that `sous serve` gives the server. */
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
   const limit = options.requestLimit ?? 120_000;
-  return (context) => makePart(context, { now, limit, describeLimitMs: options.describeLimitMs });
+  return (context) => makePart(context, { now, limit, describeLimitMs: options.describeLimitMs, lanes: options.lanes ?? new Lanes() });
 }
 
 // The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket
