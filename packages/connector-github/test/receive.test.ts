@@ -32,8 +32,9 @@ const sign = (body: Buffer) => `sha256=${createHmac("sha256", secret).update(bod
 const labeled = readCase("11-receive-labeled.json");
 const commented = readCase("18-receive-commented.json");
 
-test("GitHub's own example signature is accepted", async () => {
+test("GitHub's own example signature passes the proof", async () => {
   // docs.github.com, "Validating webhook deliveries": this secret and payload give this signature.
+  // The payload is not JSON, so the answer refuses the body, after the signature passed.
   const answer = await connector.receive({
     settings: {},
     headers: { "x-hub-signature-256": "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17", "x-github-event": "ping", "x-github-delivery": "d-1" },
@@ -41,7 +42,16 @@ test("GitHub's own example signature is accepted", async () => {
     body: Buffer.from("Hello, World!", "utf8"),
     secrets: { GITHUB_WEBHOOK_SECRET: "It's a Secret to Everybody" },
   });
-  assert.deepEqual(answer, { accept: true, deliveries: [] });
+  assert.equal(answer.accept, false);
+  assert.match((answer as { why: string }).why, /not JSON/);
+  const wrong = await connector.receive({
+    settings: {},
+    headers: { "x-hub-signature-256": "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e18", "x-github-event": "ping", "x-github-delivery": "d-1" },
+    query: {},
+    body: Buffer.from("Hello, World!", "utf8"),
+    secrets: { GITHUB_WEBHOOK_SECRET: "It's a Secret to Everybody" },
+  });
+  assert.match((wrong as { why: string }).why, /X-Hub-Signature-256/);
 });
 
 test("a webhook with a good signature is accepted", async () => {
