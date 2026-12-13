@@ -13,8 +13,8 @@ import { RelativeTime } from "../ui/relative-time.tsx";
 import { TOASTS, useNotesToast, useToast } from "../ui/toast.tsx";
 
 // The run's head: its title and its acts, Stop, Resume and Discard as the run's `can` allows them,
-// the meta line with its status, `blocked` with its reason, and a link to its artifacts, and the
-// phone's Steps and Thread tabs.
+// the meta line with its status, `blocked` with its reason, its tags and attached files, and a link
+// to its artifacts, and the phone's Steps and Thread tabs.
 
 /** The phone tab the run view shows: the graph of steps, or the thread. */
 export type RunTab = "team" | "thread";
@@ -142,6 +142,30 @@ export function RunHead({ run, tab, onTab }: { run: RunView; tab: RunTab; onTab:
             <RelativeTime at={run.createdAt} />
           </b>
         </span>
+        {run.tags && Object.keys(run.tags).length ? (
+          <span className="opt">
+            Tags{" "}
+            {Object.entries(run.tags).map(([key, value], i) => (
+              <span key={key}>
+                {i ? ", " : null}
+                <b className="wrap-any">{`${key}: ${value}`}</b>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {run.attached?.length ? (
+          <span className="opt">
+            Attached{" "}
+            {run.attached.map((file, i) => (
+              <span key={file.name}>
+                {i ? ", " : null}
+                <b className="mono wrap-any" title={file.about}>
+                  {file.name}
+                </b>
+              </span>
+            ))}
+          </span>
+        ) : null}
         <span>
           <Link to="/runs/$id/artifacts" params={{ id: run.id }} className="artifacts-l">
             <FileIcon />

@@ -127,7 +127,7 @@ test("a run in a folder shows Works in with the folder, its home part as ~", asy
   expect(within(head).queryByRole("button", { name: "Copy the branch name" })).toBeNull();
 });
 
-test("a run with tags and attached files lists them in the meta line, with each file's about as its title, and a run with none shows neither", async () => {
+test("a run with tags and attached files lists them in the meta line, with each file's about as its title", async () => {
   const tagged: RunView = {
     ...runViews["r-7k2m"]!,
     id: "r-t4g5",
@@ -147,7 +147,9 @@ test("a run with tags and attached files lists them in the meta line, with each 
     ["issue.md", "The issue from the tracker."],
     ["log.txt", null],
   ]);
+});
 
+test("a run with no tags and no attached files shows neither", async () => {
   const plain = await headOf("r-8c1d");
   expect(plain.querySelector(".meta")).not.toHaveTextContent("Tags");
   expect(plain.querySelector(".meta")).not.toHaveTextContent("Attached");
