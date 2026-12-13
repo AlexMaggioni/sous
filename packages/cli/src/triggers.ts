@@ -15,10 +15,11 @@ import type { Command } from "./runs.js";
 /** The project folder of a call: --project, read from the folder sous runs in, else that folder. */
 const projectOf = (parsed: Parsed): string => resolve(valueOf(parsed, "project") ?? ".");
 
-/** What `trigger list` prints of a row: its line, then its next minute, its problem and its last log line. */
+/** What `trigger list` prints of a row: its line, then a webhook's address, a clock's next minute, the problem and the last log line. */
 function rowText(row: TriggerRow): string[] {
   const source = row.clock !== undefined ? `${row.source} ${row.clock}` : row.source;
   const lines = [`${row.name}  ${row.on ? "on" : "off"}  ${source}${row.workflow !== undefined ? `  workflow ${row.workflow}` : ""}`];
+  if (row.address !== undefined) lines.push(`  address: ${row.address}`);
   if (row.next !== undefined) lines.push(`  next: ${row.next}`);
   if (row.problem !== undefined) lines.push(`  problem: ${row.problem}`);
   if (row.last) lines.push(`  last: ${row.last.at}  ${row.last.outcome}${row.last.run !== undefined ? `  run ${row.last.run}` : ""}`);
@@ -54,8 +55,23 @@ function oneTrigger(parsed: Parsed, command: string): string {
   return parsed.positionals[0]!;
 }
 
-/** The most bytes a delivery file may hold: the server takes a body of at most 1 MB. */
+/** The most bytes the server takes in a call's body, and so the most a delivery file may hold. */
 const FILE_LIMIT = 1024 * 1024;
+
+/**
+ * The call of test or fire, for the trigger and its delivery. A delivery from --file must fit in
+ * the call's body with the project and the name, which the server would refuse without naming
+ * the file.
+ */
+function replayOf(parsed: Parsed, command: string, name: string): TriggerTestRequest {
+  const delivery = deliveryOf(parsed, command);
+  const request: TriggerTestRequest = { project: projectOf(parsed), name, ...(delivery !== undefined ? { delivery } : {}) };
+  const path = valueOf(parsed, "file");
+  if (path !== undefined && Buffer.byteLength(JSON.stringify(request)) > FILE_LIMIT) {
+    throw new Usage(`${path} is too large: with the project and the trigger's name, the call would be over 1 MB, the most the server takes.`);
+  }
+  return request;
+}
 
 /** The delivery of --delivery <id> or --file <path>, or none. A file holds a delivery as a JSON object of at most 1 MB. */
 function deliveryOf(parsed: Parsed, command: string): TriggerTestRequest["delivery"] {
@@ -127,8 +143,8 @@ const ACTIONS: Record<string, { known: Record<string, boolean>; run: Action }> =
     known: { delivery: true, file: true, json: false },
     async run(parsed) {
       const name = oneTrigger(parsed, "test");
-      const delivery = deliveryOf(parsed, "test");
-      const shown = await (await client()).triggers.test({ project: projectOf(parsed), name, ...(delivery !== undefined ? { delivery } : {}) });
+      const request = replayOf(parsed, "test", name);
+      const shown = await (await client()).triggers.test(request);
       if (parsed.options.json) json(shown);
       else out(testText(name, shown));
       return 0;
@@ -138,8 +154,8 @@ const ACTIONS: Record<string, { known: Record<string, boolean>; run: Action }> =
     known: { delivery: true, file: true },
     async run(parsed) {
       const name = oneTrigger(parsed, "fire");
-      const delivery = deliveryOf(parsed, "fire");
-      const line = await (await client()).triggers.fire({ project: projectOf(parsed), name, ...(delivery !== undefined ? { delivery } : {}) });
+      const request = replayOf(parsed, "fire", name);
+      const line = await (await client()).triggers.fire(request);
       out(firedText(line));
       return line.outcome === "failed" ? 1 : 0;
     },

@@ -33,7 +33,7 @@ Commands:
   sous catalog                                 Lists what a run here can use.
   sous init                                    Writes a working example workflow into the project.
   sous doctor                                  Says whether this machine is ready to run.
-  sous trigger list [--json]                   Lists the project's triggers, on or off, with the last delivery of each.
+  sous trigger list [--json]                   Lists the project's triggers, on or off, with each webhook's address and last delivery.
   sous trigger on <name> | --all               Turns triggers on for this machine.
   sous trigger off <name> | --all              Turns triggers off.
   sous trigger test <name> [--delivery <id> | --file <path>] [--json]
