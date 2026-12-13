@@ -32,10 +32,8 @@ export interface HistoryEntry {
   createdAt: string;
   actor: LinearUser | null;
   botActor: LinearBot | null;
-  addedLabels: LinearLabel[] | null;
-  addedLabelIds?: string[] | null;
-  removedLabels: LinearLabel[] | null;
-  removedLabelIds?: string[] | null;
+  addedLabelIds: string[] | null;
+  removedLabelIds: string[] | null;
   fromState: LinearState | null;
   toState: LinearState | null;
   toAssignee: { id: string; name: string } | null;
@@ -107,8 +105,9 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
  *   creation is part of the creation, which gives `opened` alone, as a webhook does.
  * - The issue's creation is `opened`, with the id `<issue id>:opened`, the creator as its actor and
  *   the issue without its history as raw.
- * - Each history entry gives `labeled` or `unlabeled` per label, with the label's name in
- *   fields.label and the id `<entry id>:<kind>:<label id>`; `assigned` when it names a new
+ * - Each history entry gives `labeled` or `unlabeled` per label id, with the label's name from
+ *   `names` (its id when Linear no longer has it) in fields.label and the id
+ *   `<entry id>:<kind>:<label id>`; `assigned` when it names a new
  *   assignee, with the assignee's name; `closed` when the issue moves to a completed or canceled
  *   state; `reopened` when it moves out of one; `updated` for any other move of state, and for an
  *   entry that gives no other kind. The id is `<entry id>:<kind>`, and raw is the entry.
@@ -116,7 +115,7 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
  * - `self` is the id of sous's own Linear user, settings.user: that user's events are a bot's.
  *   The API key's own user is a person unless settings.user names it.
  */
-export function issueDeliveries(issue: LinearIssue, entries: HistoryEntry[], after: number, upper: number, self: string | undefined): Delivery[] {
+export function issueDeliveries(issue: LinearIssue, entries: HistoryEntry[], after: number, upper: number, self: string | undefined, names: Map<string, string>): Delivery[] {
   const { history, ...rest } = issue;
   const base = issueBase(issue);
   const created = Date.parse(issue.createdAt);
@@ -129,7 +128,7 @@ export function issueDeliveries(issue: LinearIssue, entries: HistoryEntry[], aft
     const time = Date.parse(entry.createdAt);
     if (!inWindow(time) || time - created < CREATION_MS) continue;
     const common = { ...base, at: entry.createdAt, actor: actorOf(entry.botActor, entry.actor, self), raw: entry };
-    for (const [kind, id, fields] of entryKinds(entry)) {
+    for (const [kind, id, fields] of entryKinds(entry, names)) {
       deliveries.push(delivery({ ...common, id: `${entry.id}:${id}`, kind, fields: { ...fields, ...common.fields } }));
     }
   }
@@ -137,10 +136,10 @@ export function issueDeliveries(issue: LinearIssue, entries: HistoryEntry[], aft
 }
 
 /** The kinds one history entry gives, each with its id's end and its own fields. */
-function entryKinds(entry: HistoryEntry): [Delivery["kind"], string, Record<string, string>][] {
+function entryKinds(entry: HistoryEntry, names: Map<string, string>): [Delivery["kind"], string, Record<string, string>][] {
   const kinds: [Delivery["kind"], string, Record<string, string>][] = [];
-  for (const label of labelsOf(entry.addedLabels, entry.addedLabelIds)) kinds.push(["labeled", `labeled:${label.id}`, { label: label.name }]);
-  for (const label of labelsOf(entry.removedLabels, entry.removedLabelIds)) kinds.push(["unlabeled", `unlabeled:${label.id}`, { label: label.name }]);
+  for (const id of entry.addedLabelIds ?? []) kinds.push(["labeled", `labeled:${id}`, { label: names.get(id) ?? id }]);
+  for (const id of entry.removedLabelIds ?? []) kinds.push(["unlabeled", `unlabeled:${id}`, { label: names.get(id) ?? id }]);
   if (entry.toAssignee) kinds.push(["assigned", "assigned", { assignee: entry.toAssignee.name }]);
   if (entry.toState) {
     const kind = stateKind(entry.fromState?.type ?? null, entry.toState.type);
@@ -148,15 +147,6 @@ function entryKinds(entry: HistoryEntry): [Delivery["kind"], string, Record<stri
   }
   if (kinds.length === 0) kinds.push(["updated", "updated", {}]);
   return kinds;
-}
-
-/**
- * The labels an entry adds or removes. The ids are the change; the label records may miss a
- * deleted or hidden label, whose name is then its id.
- */
-function labelsOf(labels: LinearLabel[] | null, ids: string[] | null | undefined): LinearLabel[] {
-  const names = new Map((labels ?? []).map((label) => [label.id, label.name]));
-  return (ids ?? [...names.keys()]).map((id) => ({ id, name: names.get(id) ?? id }));
 }
 
 /** A move from one state type to another: closed into a finished state, reopened out of one. */

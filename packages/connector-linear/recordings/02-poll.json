@@ -78,9 +78,7 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": null,
                         "addedLabelIds": null,
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": {
                           "name": "Done",
@@ -135,9 +133,7 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": null,
                         "addedLabelIds": null,
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": {
                           "name": "In Progress",
@@ -160,14 +156,7 @@
                           "name": "GitHub",
                           "type": "integration"
                         },
-                        "addedLabels": null,
                         "addedLabelIds": null,
-                        "removedLabels": [
-                          {
-                            "id": "1abe1b09-0000-4000-8000-000000000002",
-                            "name": "bug"
-                          }
-                        ],
                         "removedLabelIds": [
                           "1abe1b09-0000-4000-8000-000000000002"
                         ],
@@ -187,16 +176,9 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": [
-                          {
-                            "id": "1abe1b09-0000-4000-8000-000000000002",
-                            "name": "bug"
-                          }
-                        ],
                         "addedLabelIds": [
                           "1abe1b09-0000-4000-8000-000000000002"
                         ],
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
@@ -250,9 +232,7 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": null,
                         "addedLabelIds": null,
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
@@ -270,9 +250,7 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": null,
                         "addedLabelIds": null,
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
@@ -293,16 +271,9 @@
                           "app": false
                         },
                         "botActor": null,
-                        "addedLabels": [
-                          {
-                            "id": "1abe1500-0000-4000-8000-000000000001",
-                            "name": "sous"
-                          }
-                        ],
                         "addedLabelIds": [
                           "1abe1500-0000-4000-8000-000000000001"
                         ],
-                        "removedLabels": null,
                         "removedLabelIds": null,
                         "fromState": null,
                         "toState": null,
@@ -325,6 +296,27 @@
                 "hasNextPage": false,
                 "endCursor": "e12c0de0-0000-4000-8000-000000000012"
               }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issueLabels": {
+              "nodes": [
+                {
+                  "id": "1abe1b09-0000-4000-8000-000000000002",
+                  "name": "bug"
+                }
+              ]
             }
           }
         }

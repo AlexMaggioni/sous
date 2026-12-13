@@ -17,14 +17,17 @@ const MAX_PAGES = 5;
 
 /**
  * Page sizes. Linear refuses a query over 10,000 points of complexity, and a connection multiplies
- * its children's points by its page size, so the pages stay small: about 2,600 points a page of
- * issues and 1,600 a page of comments. test/cost.test.ts reckons them.
+ * its children's points by its page size, so the pages stay small: about 2,100 points a page of
+ * issues and 1,600 a page of comments. The queries select no plain list of records, such as a
+ * history entry's addedLabels, in case Linear counts one as 50 records. test/cost.test.ts reckons
+ * them.
  */
 const ISSUE_PAGE = 10;
 const COMMENT_PAGE = 50;
 const HISTORY_FIRST = 20;
 const HISTORY_PAGE = 50;
 const LABEL_PAGE = 20;
+const LABEL_LOOKUP = 250;
 
 /** The cursor of a baseline on a team with no issue and no comment yet. */
 const START_OF_TIME = "1970-01-01T00:00:00.000Z";
@@ -37,21 +40,24 @@ const USER = "id name app";
 const BOT = "name type";
 const STATE = "name type";
 const LABELS = `labels(first: ${LABEL_PAGE}) { nodes { id name } }`;
-const ENTRY = `id createdAt actor { ${USER} } botActor { ${BOT} } addedLabels { id name } addedLabelIds removedLabels { id name } removedLabelIds fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription`;
+const ENTRY = `id createdAt actor { ${USER} } botActor { ${BOT} } addedLabelIds removedLabelIds fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription`;
 
 const LATEST = `query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { ${TEAM_FILTER} }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { ${TEAM_FILTER} } }) { nodes { createdAt } } }`;
 
-const ISSUES = `query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: ${ISSUE_PAGE}, before: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } history(first: ${HISTORY_FIRST}) { nodes { ${ENTRY} } pageInfo { hasNextPage endCursor } } } pageInfo { endCursor } } }`;
+const ISSUES = `query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: ${ISSUE_PAGE}, before: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } history(first: ${HISTORY_FIRST}) { nodes { ${ENTRY} } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }`;
 
 const HISTORY = `query SousHistory($issue: String!, $page: String) { issue(id: $issue) { history(first: ${HISTORY_PAGE}, after: $page) { nodes { ${ENTRY} } pageInfo { hasNextPage endCursor } } } }`;
 
-const COMMENTS = `query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: ${COMMENT_PAGE}, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { ${TEAM_FILTER} } }) { nodes { id body url createdAt user { ${USER} } botActor { ${BOT} } issue { id identifier title url state { ${STATE} } ${LABELS} } } pageInfo { endCursor } } }`;
+const COMMENTS = `query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: ${COMMENT_PAGE}, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { ${TEAM_FILTER} } }) { nodes { id body url createdAt user { ${USER} } botActor { ${BOT} } issue { id identifier title url state { ${STATE} } ${LABELS} } } pageInfo { hasPreviousPage endCursor } } }`;
+
+/** The names of labels a history entry names by id alone, archived ones too. */
+const LABEL_NAMES = `query SousLabels($ids: [ID!]!) { issueLabels(first: ${LABEL_LOOKUP}, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id name } } }`;
 
 const REPORT = "mutation SousReport($issue: String!, $body: String!) { commentCreate(input: { issueId: $issue, body: $body }) { success comment { id url } } }";
 
 interface Connection<T> {
   nodes: T[];
-  pageInfo?: { hasNextPage?: boolean; endCursor: string | null };
+  pageInfo?: { hasNextPage?: boolean; hasPreviousPage?: boolean; endCursor: string | null };
 }
 
 /**
@@ -105,31 +111,40 @@ async function poll(call: PollCall): Promise<PollAnswer> {
   const deliveries: Delivery[] = [];
   if (position.scan !== undefined || top > Date.parse(position.issues)) {
     // gt one millisecond before the scan time reads the issue with that very time again.
-    const since = position.scan === undefined ? position.issues : new Date(Date.parse(position.scan) - 1).toISOString();
-    const { records, done } = await readPages<LinearIssue>(ISSUE_PAGE, async (page) => (await ask(ISSUES, { team, since, page })).issues);
+    const since = position.scan === undefined ? position.issues : before(position.scan);
+    const { records, done } = await readPages<LinearIssue>(async (page) => (await ask(ISSUES, { team, since, page })).issues);
     const after = Date.parse(position.issues);
-    for (const issue of records) deliveries.push(...issueDeliveries(issue, await historyOf(issue, after, ask), after, top, self));
+    const histories = new Map<LinearIssue, HistoryEntry[]>();
+    for (const issue of records) histories.set(issue, await historyOf(issue, after, ask));
+    const names = await labelNames(histories, (time) => time > after && time <= top, ask);
+    for (const [issue, entries] of histories) deliveries.push(...issueDeliveries(issue, entries, after, top, self, names));
     delete next.scan;
     if (done) next.issues = latest([position.issues, upper])!;
-    else next.scan = records.at(-1)!.updatedAt;
+    // An issue read past the upper time may hide one changed between the two: go on from the upper time.
+    else next.scan = Date.parse(records.at(-1)!.updatedAt) < top ? records.at(-1)!.updatedAt : upper;
   }
   if (top > Date.parse(position.comments)) {
     const since = position.comments;
-    const { records, done } = await readPages<LinearComment>(COMMENT_PAGE, async (page) => (await ask(COMMENTS, { team, since, upper, page })).comments);
+    const { records, done } = await readPages<LinearComment>(async (page) => (await ask(COMMENTS, { team, since, upper, page })).comments);
     const after = Date.parse(since);
     for (const comment of records) {
       const time = Date.parse(comment.createdAt);
       const one = time > after && time <= top ? commentDelivery(comment, self) : null;
       if (one) deliveries.push(one);
     }
-    next.comments = done ? upper : records.at(-1)!.createdAt;
+    // A comment past the cap may share the last one's time, so the next poll reads that time again.
+    next.comments = done ? upper : before(records.at(-1)!.createdAt);
   }
   deliveries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { deliveries, cursor: writeCursor(next) };
 }
 
-/** The records of up to MAX_PAGES pages, and whether the list ended: a page that is not full ends it. */
-async function readPages<T>(size: number, read: (page: string | null) => Promise<unknown>): Promise<{ records: T[]; done: boolean }> {
+/**
+ * The records of up to MAX_PAGES pages read with `last` and `before`, oldest first, and whether the
+ * list ended. Linear's rule: more records follow while pageInfo.hasPreviousPage is true, and the
+ * page's endCursor is the next `before`. A page may be shorter than asked.
+ */
+async function readPages<T>(read: (page: string | null) => Promise<unknown>): Promise<{ records: T[]; done: boolean }> {
   const records: T[] = [];
   let page: string | null = null;
   for (let n = 0; n < MAX_PAGES; n++) {
@@ -137,7 +152,7 @@ async function readPages<T>(size: number, read: (page: string | null) => Promise
     if (!isObject(connection) || !Array.isArray(connection.nodes)) throw new Error("Linear's answer has no list of records.");
     records.push(...connection.nodes);
     const end = connection.pageInfo?.endCursor;
-    if (connection.nodes.length < size || !end) return { records, done: true };
+    if (connection.pageInfo?.hasPreviousPage !== true || !end) return { records, done: true };
     page = end;
   }
   return { records, done: false };
@@ -145,20 +160,52 @@ async function readPages<T>(size: number, read: (page: string | null) => Promise
 
 /**
  * The issue's history entries, newest first: the first page the issue came with, then further
- * pages while the oldest entry read is still after `after`, up to MAX_PAGES more.
+ * pages while the oldest entry read is still after `after`, up to MAX_PAGES more. When there is
+ * still more, the poll gives what it read and writes to stderr that it stopped.
  */
-async function historyOf(issue: LinearIssue, after: number, ask: (query: string, variables: Record<string, unknown>) => Promise<Record<string, unknown>>): Promise<HistoryEntry[]> {
+async function historyOf(issue: LinearIssue, after: number, ask: Ask): Promise<HistoryEntry[]> {
   const entries = [...(issue.history?.nodes ?? [])];
   let info = issue.history?.pageInfo;
-  for (let n = 0; n < MAX_PAGES && info?.hasNextPage && info.endCursor && entries.length > 0 && Date.parse(entries.at(-1)!.createdAt) > after; n++) {
-    const data = await ask(HISTORY, { issue: issue.id, page: info.endCursor });
+  const more = () => info?.hasNextPage === true && !!info.endCursor && entries.length > 0 && Date.parse(entries.at(-1)!.createdAt) > after;
+  for (let n = 0; n < MAX_PAGES && more(); n++) {
+    const data = await ask(HISTORY, { issue: issue.id, page: info!.endCursor });
     const history = isObject(data.issue) ? (data.issue.history as Connection<HistoryEntry> | undefined) : undefined;
     if (!isObject(history) || !Array.isArray(history.nodes)) throw new Error("Linear's answer has no list of records.");
     entries.push(...history.nodes);
     info = history.pageInfo;
   }
+  if (more()) {
+    console.error(`Linear issue ${issue.identifier} has more history since the last poll than one poll reads, ${HISTORY_FIRST + MAX_PAGES * HISTORY_PAGE} entries. The poll gives the newest ${entries.length} and skips the older ones.`);
+  }
   return entries;
 }
+
+/**
+ * The names of the labels the entries in the poll's window add or remove. The issues' own labels
+ * name most of them; one request per 250 others asks Linear for the rest. A label Linear no longer
+ * has stays unnamed.
+ */
+async function labelNames(histories: Map<LinearIssue, HistoryEntry[]>, inWindow: (time: number) => boolean, ask: Ask): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const wanted = new Set<string>();
+  for (const [issue, entries] of histories) {
+    for (const label of issue.labels?.nodes ?? []) names.set(label.id, label.name);
+    for (const entry of entries.filter((one) => inWindow(Date.parse(one.createdAt)))) for (const id of [...(entry.addedLabelIds ?? []), ...(entry.removedLabelIds ?? [])]) wanted.add(id);
+  }
+  const missing = [...wanted].filter((id) => !names.has(id));
+  for (let start = 0; start < missing.length; start += LABEL_LOOKUP) {
+    const data = await ask(LABEL_NAMES, { ids: missing.slice(start, start + LABEL_LOOKUP) });
+    for (const label of nodesOf(data.issueLabels)) if (typeof label.id === "string" && typeof label.name === "string") names.set(label.id, label.name);
+  }
+  return names;
+}
+
+/** One millisecond before the time, so `gt` reads that very time again. */
+function before(time: string): string {
+  return new Date(Date.parse(time) - 1).toISOString();
+}
+
+type Ask = (query: string, variables: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
 /** The cursor as a Position. A cursor is one time, or the JSON of a Position. */
 function readCursor(cursor: string): Position {

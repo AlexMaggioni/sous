@@ -88,19 +88,22 @@ test("a poll from a cursor answers each kind once, oldest first, and moves the c
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
 });
 
-test("a poll asks for the latest time first, then reads the issues and the comments after the cursor", async () => {
+test("a poll asks for the latest time first, then reads the issues, the names of labels they lack, and the comments after the cursor", async () => {
   const { replay } = await pollCase("02-poll.json");
   const variables = replay.requests.map((request) => (request.body as { variables: Record<string, unknown> }).variables);
   assert.deepEqual(variables, [
     { team: "ENG" },
     { team: "ENG", since: "2026-12-10T09:00:00.000Z", page: null },
+    // ENG-9's entry removed the label bug, which ENG-9 no longer has.
+    { ids: ["1abe1b09-0000-4000-8000-000000000002"] },
     { team: "ENG", since: "2026-12-10T09:00:00.000Z", upper: "2026-12-11T15:00:00.000Z", page: null },
   ]);
   const queries = replay.requests.map((request) => (request.body as { query: string }).query);
   assert.match(queries[0]!, /SousLatest/);
   assert.match(queries[1]!, /issues\(/);
   assert.match(queries[1]!, /history\(/);
-  assert.match(queries[2]!, /comments\(/);
+  assert.match(queries[2]!, /issueLabels\(/);
+  assert.match(queries[3]!, /comments\(/);
 });
 
 test("each kind of a poll gives its fields, the issue's state and labels, and the service's time", async () => {
