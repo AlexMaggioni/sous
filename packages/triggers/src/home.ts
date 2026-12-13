@@ -81,6 +81,6 @@ export function readSecrets(home: string): { secrets: Record<string, string> } |
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { secrets: {} };
-    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so no webhook's proof can be checked.` };
+    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so sous has none of its named secrets now.` };
   }
 }
