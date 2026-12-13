@@ -1064,6 +1064,14 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     a person's, and a poll trigger that matches `updated` can then start runs one after another
     (6.5). The webhook names who made each change, and a poll trigger on `opened` or `closed` never
     matches a report's update, so the connector's README sends a person to those.
+48. **One function starts every connector program.** `runConnector` in
+    `packages/connector/src/run.ts` holds the process rules of 6.1: the process group, the time
+    limit, the 8 MB cap, the wait for the pipes after an exit, EPIPE and the environment. It
+    answers what happened and never throws. The triggers runner and the kit both call it, so the
+    kit checks a program under the same rules sous runs it by. Each caller keeps its own sentences
+    and concerns: the runner masks secrets and keeps lanes and limits, and the kit keeps its
+    recorded cases. It lives in the connector package, which the triggers part may import, so
+    neither part imports the other.
 
 ## 13. Build
 
@@ -1154,11 +1162,6 @@ Each script ran twice, and each run has its log beside it, the second with `-pas
 
 - The owner runs GitHub's part B and the GitLab, ClickUp, Jira and Linear stories. The owner also
   deletes the GitHub story's repository, which its token cannot delete.
-- `KINDS` in `packages/connector/src/protocol.ts` lacks `unassigned`, which 6.5 lists and the
-  GitHub, GitLab and Jira connectors give.
-- The triggers runner (`triggers/src/runner.ts`) and the kit (`connector/src/kit/program.ts`)
-  each start a connector program with their own copy of the rules of 6.1. Whether the runner
-  should call the kit's function is not decided.
 - Nothing trims `log.jsonl` (section 11), which matters once a trigger's address is public.
 - Nine packages have no version on npm yet, and trusted publishing cannot publish a first
   version. `CONTRIBUTING.md` names the owner's step.

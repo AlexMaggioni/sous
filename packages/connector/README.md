@@ -180,10 +180,11 @@ test("the connector passes the conformance kit", async () => {
 ```
 
 `runKit({ folder, recordings, timeoutMs })` reads `folder/package.json` for its `sousConnector`
-entry, and the cases in `recordings`, `folder/recordings` by default. It runs the program as sous
-does, with `timeoutMs` per call, 60 seconds by default, and kills the program's process group when
-the time runs out or the program writes more than 8 MB on stdout. A call ends soon after the program
-exits, even while a child it left behind holds its output open. It answers
+entry, and the cases in `recordings`, `folder/recordings` by default. It runs the program with
+`runConnector`, the function sous runs it with. Each call has `timeoutMs`, 60 seconds by default.
+The call kills the program's process group when the time runs out or the program writes more than
+8 MB on stdout. A call ends soon after the program exits, even while a child it left behind holds
+its output open. It answers
 `{ ok, checks, cases, failures }`. Each check and each case is `passed` or `failed` with its
 sentences, and a check about a verb the connector lacks is `skipped`. `failures` lists every
 failure once, and starts each with its case's file and checks, such as
