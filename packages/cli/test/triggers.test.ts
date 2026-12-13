@@ -220,6 +220,33 @@ test("trigger fire on the clock trigger starts a run, and trigger log prints the
   assert.equal(await ok(w, "trigger", "log", "nightly"), `${line!.at}  nightly  ${line!.delivery}  started  run ${id}  gone\n`);
 });
 
+test("trigger fire exits 1 when the run's request fails, with the server's reason", async (t) => {
+  const w = await triggerWorld(t);
+  w.write(".sous/triggers.yaml", 'triggers:\n  nightly:\n    clock: "0 3 * * *"\n    workflow: missing\n');
+  const fired = await w.sous("trigger", "fire", "nightly");
+  assert.deepEqual([fired.code, fired.err], [1, ""], fired.out);
+  const [line] = await w.client().triggers.log({ project: w.projectDir });
+  assert.equal(line!.outcome, "failed");
+  assert.equal(fired.out, `nightly  failed: ${line!.why}\n`);
+});
+
+test("trigger list on a file that does not read says the file gave no trigger, and claims no empty file", async (t) => {
+  const w = await triggerWorld(t);
+  w.write(".sous/triggers.yaml", "triggers: [nightly\n");
+  assert.equal(await ok(w, "trigger", "list"), `No trigger: ${w.projectDir}/.sous/triggers.yaml is missing, names none, or does not read.\n`);
+});
+
+test("trigger test and fire refuse a --file over 1 MB in the cli, and name the file", async (t) => {
+  const w = await triggerWorld(t);
+  const big = join(w.dir, "big.json");
+  writeFileSync(big, JSON.stringify({ ...deploy("b-1", "api"), body: "a".repeat(1024 * 1024) }));
+  for (const command of ["test", "fire"]) {
+    const ran = await w.sous("trigger", command, "deploy-hook", "--file", big);
+    assert.deepEqual([ran.code, ran.out, ran.err], [2, "", `sous: ${big} is over 1 MB, the most a delivery may be.\n`], command);
+  }
+  assert.equal(w.server(), undefined, "a refused file started a server");
+});
+
 test("a trigger command with wrong words exits 2 with what is wrong, and starts no server", async (t) => {
   const w = await triggerWorld(t);
   const wrong: Array<[string[], string]> = [
@@ -288,6 +315,8 @@ test("sous mcp gives the trigger calls as tools: list_triggers lists the project
       ["deploy-hook", false],
     ],
   );
+  const both = (await call(5, "tools/call", { name: "turn_on_triggers", arguments: { project: w.projectDir, names: ["nightly"], all: true } })) as { content: Array<{ text: string }>; isError?: boolean };
+  assert.deepEqual([both.isError, both.content[0]!.text], [true, "turn_on_triggers takes `names` or `all`, not both."]);
   const refused = (await call(4, "tools/call", { name: "test_trigger", arguments: { project: w.projectDir } })) as { content: Array<{ text: string }>; isError?: boolean };
   assert.deepEqual([refused.isError, refused.content[0]!.text], [true, "test_trigger needs `trigger`, the trigger's name."]);
   child.stdin!.end();
