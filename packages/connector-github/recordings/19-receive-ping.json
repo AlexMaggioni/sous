@@ -1,0 +1,54 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "GITHUB_WEBHOOK_SECRET": "test-secret"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "user-agent": "GitHub-Hookshot/044aadd",
+    "x-github-event": "ping",
+    "x-github-delivery": "0b5f8e10-d93c-11ef-8a2b-1c2d3e4f5a10",
+    "x-github-hook-id": "292430182"
+  },
+  "query": {},
+  "body": {
+    "zen": "Keep it logically awesome.",
+    "hook_id": 292430182,
+    "hook": {
+      "type": "Repository",
+      "id": 292430182,
+      "events": [
+        "issues",
+        "issue_comment"
+      ],
+      "active": true
+    },
+    "repository": {
+      "id": 1296269,
+      "name": "app",
+      "full_name": "acme/app",
+      "html_url": "https://github.com/acme/app",
+      "owner": {
+        "login": "acme",
+        "id": 9919,
+        "type": "Organization"
+      }
+    },
+    "sender": {
+      "login": "octocat",
+      "id": 583231,
+      "type": "User"
+    }
+  },
+  "prove": {
+    "secret": "GITHUB_WEBHOOK_SECRET",
+    "header": "x-hub-signature-256",
+    "hmac": "sha256",
+    "prefix": "sha256="
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": []
+  }
+}

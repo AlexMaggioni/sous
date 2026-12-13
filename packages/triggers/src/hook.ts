@@ -14,7 +14,10 @@ interface Answer {
   json: unknown;
 }
 
-/** The answer to an address that matches no trigger. It logs nothing, since no trigger matched. */
+/**
+ * The answer to an address that matches no trigger. A trigger refused with 404 answers the same,
+ * so the sender learns no more, and only its log line says why.
+ */
 const NO_HOOK: Answer = { status: 404, json: { error: "No trigger takes this hook." } };
 
 /** Answers a request under /hooks/. `path` is the path after /hooks/. */
@@ -27,10 +30,14 @@ export async function hook(context: Context, call: HookCall): Promise<Answer> {
   const trigger = file.triggers.find((one) => one.name === name);
   if (!trigger) return NO_HOOK;
 
-  /** Logs a line without a delivery, and answers `told`, the log's sentence unless given. */
+  /**
+   * Logs a line without a delivery, and answers. A refusal tells the sender only its status and
+   * outcome, and a 404 answers as NO_HOOK does. An error tells `told`, the log's sentence unless given.
+   */
   const answer = (status: number, outcome: TriggerOutcome, why: string, told = why): Answer => {
     context.store.log({ at: context.now().toISOString(), project, trigger: name, outcome, why });
-    return { status, json: { outcome, why: told } };
+    if (status === 404) return NO_HOOK;
+    return { status, json: outcome === "refused" ? { outcome } : { outcome, why: told } };
   };
   if (file.problems.length) return answer(404, "refused", `${name} does not run, since .sous/triggers.yaml has a problem: ${file.problems.join(" ")}`);
   if (!context.store.on().some((entry) => entry.project === project && entry.trigger === name)) {
@@ -40,8 +47,10 @@ export async function hook(context: Context, call: HookCall): Promise<Answer> {
   if (trigger.poll !== undefined) return answer(404, "refused", `${name} is a connector trigger with poll, and a trigger that polls takes no webhook.`);
   if (!trigger.webhook) return answer(503, "error", `${name} is a connector trigger that receives webhooks, and this sous cannot hand them to a connector yet.`);
   if (call.method !== "POST") return answer(405, "refused", `A webhook takes POST, not ${call.method}.`);
-  const problem = proofProblem(trigger.webhook, call, context.secrets());
-  if (problem) return answer(401, "refused", problem, "The request does not prove its sender.");
+  const secrets = context.secrets();
+  if ("problem" in secrets) return answer(503, "error", secrets.problem, "The server cannot check this hook's proof now.");
+  const problem = proofProblem(trigger.webhook, call, secrets.secrets);
+  if (problem) return answer(401, "refused", problem);
   let raw: unknown;
   try {
     raw = JSON.parse(call.body.toString("utf8")) as unknown;
