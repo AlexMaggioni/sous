@@ -267,31 +267,59 @@ export function makeRun(home: HomePaths, plan: Plan, launch: Launch, checked: Ch
 }
 
 /**
+ * Throws the problem that stops the begin of a queued run (triggers design 9.3): its project folder
+ * is gone, with the start's sentence, or the worktree it wants has no commit to start from. A run
+ * `from` a remote gets its commit from the fetch.
+ */
+export function checkBegin(record: RunRecord): void {
+  const { projectDir } = record;
+  if (!isFolder(projectDir)) throw new Problem(`The project folder ${projectDir} is not a folder.`);
+  if (record.start?.place === "worktree" && !record.start.from && !hasCommit(projectDir)) {
+    throw new Problem(`The project folder ${projectDir} has no git commit, so sous cannot make the run's worktree.`);
+  }
+}
+
+/**
  * Makes the place of a queued run that never began, under the run's lock, as its begin does: the
  * copies and the worktree come from the `fetched` commit, else from the project's latest commit
  * now. It sets the folder, the place, the branch, the worktrees and startCommit, and removes
- * `start`. A run that began before, or that holds no `start`, keeps its place.
+ * `start`. A run that began before, or that holds no `start`, keeps its place. A problem of
+ * checkBegin throws before anything is made. A step that throws after the worktree is made removes
+ * the worktree and its branch, and the record keeps `start`, so a resume begins the run again.
  */
 export function beginPlace(home: HomePaths, id: string, fetched?: Fetched): void {
   const run = runPaths(home, id);
   const record = readRecord(run);
   if (!record?.start) return;
+  checkBegin(record);
   const { projectDir } = record;
   const copies = readCopies(projectDir, scriptsOf(record.plan, record.setup, record.teardown), fetched?.commit);
   const place = makePlace(id, projectDir, home.worktrees, record.start.place, fetched?.commit ?? copies.commit);
-  const missing = place.place === "worktree" ? copyInto(projectDir, place.folder, record.copy ?? []) : [];
-  createNotes(place.folder);
   const remote = record.start.from?.remote;
-  updateRecord(run, (now) => {
-    delete now.start;
-    now.folder = place.folder;
-    now.place = place.place;
-    if (place.branch) now.branch = place.branch;
-    if (copies.commit) now.startCommit = copies.commit;
-    if (remote !== undefined && fetched) now.from = { remote, branch: fetched.branch };
-    now.worktrees = place.branch ? [{ folder: join(home.worktrees, id), branch: place.branch }] : [];
-  });
-  writeCopies(run.scripts, copies);
+  let missing: string[];
+  try {
+    missing = place.place === "worktree" ? copyInto(projectDir, place.folder, record.copy ?? []) : [];
+    createNotes(place.folder);
+    writeCopies(run.scripts, copies);
+    updateRecord(run, (now) => {
+      delete now.start;
+      now.folder = place.folder;
+      now.place = place.place;
+      if (place.branch) now.branch = place.branch;
+      if (copies.commit) now.startCommit = copies.commit;
+      if (remote !== undefined && fetched) now.from = { remote, branch: fetched.branch };
+      now.worktrees = place.branch ? [{ folder: join(home.worktrees, id), branch: place.branch }] : [];
+    });
+  } catch (error) {
+    if (place.branch) {
+      try {
+        removePlace(projectDir, home.worktrees, id, place.branch);
+      } catch {
+        // The begin's own error says more. Discard tries the worktree again.
+      }
+    }
+    throw error;
+  }
   startNotes(run, copies, missing);
 }
 

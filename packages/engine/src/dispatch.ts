@@ -29,7 +29,7 @@ import type { Plan } from "./plan.js";
 import { projectCap } from "./project.js";
 import type { RunRecord } from "./record.js";
 import { dropStart, fetchStart, type Fetched } from "./remote.js";
-import { beginPlace, checkStart, discardRun, makeRun, writeQueued, type Launch } from "./runs.js";
+import { beginPlace, checkBegin, checkStart, discardRun, makeRun, writeQueued, type Launch } from "./runs.js";
 import { listRuns, readJson, readRecord, runPaths, updateRecord, withRun, writeJson } from "./store.js";
 
 /** The file the worker process runs, next to this one: worker-entry.ts under tsx, worker-entry.js once built. */
@@ -230,8 +230,8 @@ function startWorker(home: HomePaths, id: string, event = false): RunRecord {
 }
 
 /**
- * Begins a queued run on the slot a look holds for it. A run `from` a remote fetches first, outside
- * the run's lock. Under the lock, the record is read again: a run no longer queued, such as one that
+ * Begins a queued run on the slot a look holds for it. A run that never began is checked first: a
+ * gone project folder fails it. A run `from` a remote fetches next, outside the run's lock. Under the lock, the record is read again: a run no longer queued, such as one that
  * began or stopped meanwhile, is left as it is. A run that never began gets its place, then a
  * `running` status event and its worker.
  */
@@ -239,6 +239,7 @@ async function begin(home: HomePaths, id: string): Promise<void> {
   const run = runPaths(home, id);
   const record = existsSync(run.dir) ? readRecord(run) : undefined;
   if (record?.status !== "queued") return;
+  if (record.start) checkBegin(record);
   const from = record.start?.from;
   if (from === undefined) return beginNow(home, id);
   try {
