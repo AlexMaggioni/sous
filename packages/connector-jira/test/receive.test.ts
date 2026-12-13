@@ -148,3 +148,9 @@ test("a webhook whose settings lack the site fails with a sentence", async () =>
     /site/,
   );
 });
+
+test("a webhook whose issue lacks its creation time takes the time Jira sent it", async () => {
+  const body = { timestamp: Date.UTC(2026, 11, 11, 10, 0, 30), webhookEvent: "jira:issue_created", user: ana, issue: { id: "10009", key: "ENG-9", fields: { summary: "No time" } } };
+  const [opened] = accepted(await receive(body, { secret: SECRET }));
+  assert.deepEqual({ id: opened.id, at: opened.at }, { id: "opened:10009", at: "2026-12-11T10:00:30.000Z" });
+});

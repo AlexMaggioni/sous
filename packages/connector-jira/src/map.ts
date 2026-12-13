@@ -127,7 +127,7 @@ function state(issue: Issue): Record<string, string> {
 }
 
 /** The opened delivery of an issue. */
-function opened(issue: Issue, actor: User | undefined, raw: unknown, context: Context): Delivery {
+function opened(issue: Issue, actor: User | undefined, raw: unknown, context: Context, sent = ""): Delivery {
   const description = issue.fields?.description;
   const body = description ? textOf(description) : "";
   return {
@@ -136,14 +136,14 @@ function opened(issue: Issue, actor: User | undefined, raw: unknown, context: Co
     ...base(issue, context),
     ...withActor(actor, context),
     ...(body ? { body } : {}),
-    at: jiraTime(issue.fields?.created ?? ""),
+    at: jiraTime(issue.fields?.created ?? sent),
     fields: state(issue),
     raw,
   };
 }
 
 /** The commented delivery of a comment on an issue. */
-function commented(issue: Issue, comment: Comment, raw: unknown, context: Context): Delivery {
+function commented(issue: Issue, comment: Comment, raw: unknown, context: Context, sent = ""): Delivery {
   const text = textOf(comment.body);
   return {
     id: `comment:${comment.id}`,
@@ -151,7 +151,7 @@ function commented(issue: Issue, comment: Comment, raw: unknown, context: Contex
     ...base(issue, context),
     ...withActor(comment.author, context),
     body: text,
-    at: jiraTime(comment.created ?? ""),
+    at: jiraTime(comment.created ?? sent),
     fields: { comment: text, ...state(issue) },
     raw,
   };
@@ -239,26 +239,27 @@ export function webhookDeliveries(value: unknown, context: Context): Delivery[] 
   const payload = value as Webhook;
   const issue = payload.issue;
   if (!issue || typeof issue.key !== "string") return [];
+  // A time a payload lacks is the time Jira sent the webhook.
   const sent = typeof payload.timestamp === "number" ? new Date(payload.timestamp).toISOString() : "";
-  // A webhook carries the statuses it names: the issue's status now.
+  // A webhook carries one status: the issue's status now.
   const status = issue.fields?.status;
   const categories = new Map(context.categories);
   if (status?.id && status.statusCategory?.key) categories.set(status.id, status.statusCategory.key);
   const local = { ...context, categories };
   switch (payload.webhookEvent) {
     case "jira:issue_created":
-      return [opened(issue, payload.user, payload, local)];
+      return [opened(issue, payload.user, payload, local, sent)];
     case "jira:issue_updated": {
       const deliveries: Delivery[] = [];
       if (payload.changelog) {
         const history = { id: payload.changelog.id, author: payload.user, items: payload.changelog.items };
         deliveries.push(...changeDeliveries(issue, history, issue.fields?.updated ?? sent, payload, local));
       }
-      if (payload.comment) deliveries.push(commented(issue, payload.comment, payload, local));
+      if (payload.comment) deliveries.push(commented(issue, payload.comment, payload, local, sent));
       return deliveries;
     }
     case "comment_created":
-      return payload.comment ? [commented(issue, payload.comment, payload, local)] : [];
+      return payload.comment ? [commented(issue, payload.comment, payload, local, sent)] : [];
     default:
       return [];
   }
