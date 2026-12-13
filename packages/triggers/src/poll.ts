@@ -214,7 +214,7 @@ export function createPoller({ lanes, client, store, pipeline, now, home, secret
       if (lanes.busy(key)) return;
       const planned = plans.get(key);
       if (planned?.on === on && planned.next > now().getTime()) return;
-      const found = connectorEntry(trigger.connector, place.project);
+      const found = connectorEntry(trigger.connector, place.project, home, trigger.name);
       const started = lanes.run(key, () => check(place, trigger, on, found)).catch(() => undefined);
       polls.add(started);
       void started.then(() => polls.delete(started));

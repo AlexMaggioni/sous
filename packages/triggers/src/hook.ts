@@ -4,10 +4,10 @@
 // log line or none, and a delivery taken answers 202 once the pipeline knows its outcome. A
 // connector trigger without poll hands the request to its connector's receive (receive.ts).
 
-import type { TriggerOutcome } from "@sous-run/sdk";
+import type { HookRequest, TriggerOutcome } from "@sous-run/sdk";
 import type { Context } from "./calls.js";
 import { projectHash } from "./home.js";
-import { type HookCall, proofProblem, webhookDelivery } from "./webhook.js";
+import { proofProblem, webhookDelivery } from "./webhook.js";
 
 /** A hook's answer. */
 interface Answer {
@@ -17,14 +17,18 @@ interface Answer {
 
 /**
  * The answer to an address that matches no trigger. A trigger refused with 404 answers the same,
- * so the sender learns no more, and only its log line says why.
+ * and only its log line says why. The sender never sees this body: the server answers any 404 of
+ * the parts with its own, {"error":"No part takes this hook."}. The part answers 404 so the server
+ * tries its other parts.
  */
 const NO_HOOK: Answer = { status: 404, json: { error: "No trigger takes this hook." } };
 
 /** Answers a request under /hooks/. `path` is the path after /hooks/. */
-export async function hook(context: Context, call: HookCall): Promise<Answer> {
+export async function hook(context: Context, call: HookRequest): Promise<Answer> {
   if (call.path.length !== 2) return NO_HOOK;
   const [hash, name] = call.path as [string, string];
+  // The part knows a project only by its triggers that are on, so a project with none on is
+  // unknown at its address, and the request logs nothing.
   const project = [...new Set(context.store.on().map((entry) => entry.project))].find((one) => projectHash(one) === hash);
   if (project === undefined) return NO_HOOK;
   const file = context.files.of(project);
@@ -54,6 +58,7 @@ export async function hook(context: Context, call: HookCall): Promise<Answer> {
     }
     return answer(received.status, received.outcome, received.why, received.told);
   }
+  if (call.tooLarge) return answer(413, "refused", "The body is over 1 MB, the most a webhook may send.");
   const secrets = context.secrets();
   if ("problem" in secrets) return answer(503, "error", secrets.problem, "The server cannot check this hook's proof now.");
   const problem = proofProblem(trigger.webhook, call, secrets.secrets);

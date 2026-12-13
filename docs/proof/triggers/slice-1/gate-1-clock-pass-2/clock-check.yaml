@@ -1,0 +1,12 @@
+name: clock-check
+description: Saves the delivery the run was started with and the commit it runs on.
+steps:
+  - id: record
+    run: |
+      cp "$SOUS_ATTACHED/event.json" "$SOUS_OUT/event.json"
+      git rev-parse HEAD > "$SOUS_OUT/head.txt"
+      echo "event: $(cat "$SOUS_ATTACHED/event.json")"
+      echo "head: $(git rev-parse HEAD)"
+    outputs:
+      event.json: The delivery, as the run received it.
+      head.txt: The commit at HEAD in the step's folder.

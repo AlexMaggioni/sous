@@ -14,7 +14,7 @@ const HOOK_SECRET = "stand-in-hook-secret";
 
 /** The stand-in's entry, found as a trigger finds it. */
 function entry(): string {
-  const found = connectorEntry(STAND_IN, process.cwd());
+  const found = connectorEntry(STAND_IN, process.cwd(), tempFolder());
   assert.ok("entry" in found, JSON.stringify(found));
   return found.entry;
 }

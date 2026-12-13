@@ -214,6 +214,7 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
   "packages/cli/src/skill.ts",
+  "packages/cli/src/triggers.ts",
   "packages/connector/src/kit/folder.ts",
   "packages/connector/src/kit/program.ts",
   "packages/connector/src/kit/replay.ts",
@@ -231,6 +232,7 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/scripts.ts",
   "packages/engine/src/store.ts",
   "packages/engine/src/catalog.ts",
+  "packages/engine/src/dispatch.ts",
   "packages/engine/src/doctor.ts",
   "packages/engine/src/init.ts",
   "packages/engine/src/join.ts",
@@ -239,6 +241,7 @@ const TOUCHES_MACHINE = [
   "packages/sdk/src/node.ts",
   "packages/triggers/src/connector-entry.ts",
   "packages/triggers/src/home.ts",
+  "packages/triggers/src/install.ts",
   "packages/triggers/src/projects.ts",
   "packages/triggers/src/runner.ts",
   "packages/triggers/src/store.ts",
@@ -277,8 +280,6 @@ const BREAKS = {
   cycles: [],
   // Ticket 9 of the triggers build moves each start of a worker into dispatch.ts.
   homes: [
-    "starting a run's worker, in packages/engine/src/control.ts",
-    "starting a run's worker, in packages/engine/src/runs.ts",
   ],
   reach: [],
   // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The

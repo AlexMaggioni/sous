@@ -11,8 +11,8 @@ export const err = (text: string): void => void process.stderr.write(`${text}\n`
 /** Prints the API's answer as JSON on one line. */
 export const json = (value: unknown): void => out(JSON.stringify(value));
 
-/** The exit code of a wait, by the run's status when it returned. `running` is a wait whose timeout passed. */
-const EXIT: Record<ShownStatus, number> = { done: 0, failed: 1, interrupted: 1, waiting: 3, stopped: 4, running: 5, blocked: 6 };
+/** The exit code of a wait, by the run's status when it returned. `running` and `queued` are a wait whose timeout passed. */
+const EXIT: Record<ShownStatus, number> = { done: 0, failed: 1, interrupted: 1, waiting: 3, stopped: 4, running: 5, queued: 5, blocked: 6 };
 
 /** How many events `status <run>` shows at its end. */
 const LAST_EVENTS = 5;
@@ -183,12 +183,12 @@ export const waitResult = (view: RunView): WaitResult => ({
 });
 
 /**
- * Whether a wait returns now: the run no longer runs, or something in it waits for the person
- * while another entry is at work. When something waits and nothing is at work, nothing else can
+ * Whether a wait returns now: the run no longer runs or waits in the queue, or something in it
+ * waits for the person while another entry is at work. When something waits and nothing is at work, nothing else can
  * move, so the worker is about to mark the run waiting (design 6.7), and the wait reads on until
  * it has.
  */
-export const settled = (view: RunView): boolean => view.status !== "running" || (view.waits.length > 0 && view.at.length > 0);
+export const settled = (view: RunView): boolean => (view.status !== "running" && view.status !== "queued") || (view.status === "running" && view.waits.length > 0 && view.at.length > 0);
 
 /** The exit code of a wait, and what it prints to the output or to the errors. */
 export function waitOutcome(view: RunView): { code: number; out?: string; err?: string } {
@@ -199,6 +199,8 @@ export function waitOutcome(view: RunView): { code: number; out?: string; err?: 
       return { code: EXIT.done, out: view.result ?? "" };
     case "running":
       return { code: EXIT.running, err: `Run ${id} still runs. The timeout passed.` };
+    case "queued":
+      return { code: EXIT.queued, err: `Run ${id} still waits for a slot. The timeout passed.` };
     case "interrupted":
       return { code: EXIT.interrupted, err: `Run ${id} was interrupted: its worker ended without writing how the run ended. sous resume ${id} goes on from where it was.` };
     default:

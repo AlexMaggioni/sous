@@ -1,16 +1,17 @@
 // The triggers part's files under the home (triggers design 11): on.json, each trigger's state and
-// saved deliveries, and the delivery log. Each file but the log is written whole to a temporary
-// name and renamed, so a crash never leaves half a file. The log only grows, one line per append,
-// a reader skips a line a crash cut short, and the next line starts on a line of its own. Every
-// call is synchronous, so a read and the write after it never interleave with another. A
-// trigger's state stays in memory, with its file as the store behind it, so the tick reads a
-// state file only when something else changed it.
+// saved deliveries, the work items, the runs the reports follow, and the delivery log. Each file
+// but the log is written whole to a temporary name and renamed, so a crash never leaves half a
+// file. The log only grows, one line per append, a reader skips a line a crash cut short, and the
+// next line starts on a line of its own. Every call is synchronous, so a read and the write after
+// it never interleave with another. A trigger's state stays in memory, with its file as the store
+// behind it, so the tick reads a state file only when something else changed it.
 
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delivery } from "@sous-run/connector";
 import type { TriggerLogLine } from "@sous-run/sdk";
 import { homeFiles } from "./home.js";
+import type { Items } from "./items.js";
 
 /** A trigger turned on, on this machine. */
 export interface OnEntry {
@@ -143,6 +144,18 @@ export function openStore(home: string) {
       writeWhole(files.state(key), `${JSON.stringify(state, null, 2)}\n`);
       states.set(key, { stamp: stampOf(files.state(key)), state: structuredClone(state) });
     },
+    /** The path of items.json, for a sentence that names it. */
+    itemsPath: files.items,
+    /** The work items of every trigger, read now. */
+    items(): Items {
+      return JSON.parse(readText(files.items) ?? "{}") as Items;
+    },
+    /** Changes the work items and writes them whole, with no wait between the read and the write. */
+    changeItems(change: (items: Items) => void): void {
+      const items = this.items();
+      change(items);
+      writeWhole(files.items, `${JSON.stringify(items, null, 2)}\n`);
+    },
     saved(key: string): Delivery[] {
       return readLines<Delivery>(files.saved(key));
     },
@@ -150,6 +163,18 @@ export function openStore(home: string) {
     save(key: string, delivery: Delivery): void {
       const kept = [...this.saved(key).filter((one) => one.id !== delivery.id), delivery].slice(-SAVED);
       writeWhole(files.saved(key), kept.map((one) => `${JSON.stringify(one)}\n`).join(""));
+    },
+    /** The text of reports.json, or undefined when there is none. reports.ts reads it. */
+    reports(): string | undefined {
+      return readText(files.reports);
+    },
+    /** Renames reports.json to reports.json.damaged, over an older one. */
+    setReportsAside(): void {
+      renameSync(files.reports, `${files.reports}.damaged`);
+    },
+    /** Writes reports.json whole. */
+    setReports(text: string): void {
+      writeWhole(files.reports, text);
     },
     log(line: TriggerLogLine): void {
       mkdirSync(files.dir, { recursive: true });

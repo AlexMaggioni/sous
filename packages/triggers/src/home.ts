@@ -1,8 +1,8 @@
 // The files of the triggers part under the sous home (triggers design 11), the key of a trigger,
 // and the named secrets of ~/.sous/secrets.env (design 8.4, choice 28). The part gets the home
 // folder from its factory, so every path here starts from it. This is the one file of the package
-// that may read process.env or call homedir(). It reads the server's environment for the
-// connector programs. It reads secrets.env and writes nothing.
+// that may read process.env or call homedir(). It reads the environment only for a connector
+// program's base. It reads secrets.env and writes nothing.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -21,8 +21,19 @@ export function homeFiles(home: string) {
     state: (key: string) => join(dir, "state", `${key}.json`),
     /** A trigger's last 50 deliveries, whole. */
     saved: (key: string) => join(dir, "saved", `${key}.jsonl`),
+    /** Each trigger's work items, with the runs each started. */
+    items: join(dir, "items.json"),
+    /** Each run a trigger started that the part follows, with its reports to send. */
+    reports: join(dir, "reports.json"),
     /** The named secrets, one NAME=value per line. */
     secrets: join(home, "secrets.env"),
+    /** The folder of the installed npm connectors. */
+    connectors: join(home, "connectors"),
+    /**
+     * The folder of the npm connector `name` at `version`: `<name>@<version>` under the connectors
+     * folder. A scoped name keeps its scope, with a plus in place of its slash.
+     */
+    connector: (name: string, version: string) => join(home, "connectors", `${name.replace("/", "+")}@${version}`),
   };
 }
 
@@ -72,7 +83,7 @@ export function readSecrets(home: string): { secrets: Record<string, string> } |
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { secrets: {} };
-    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so no webhook's proof can be checked.` };
+    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so sous has none of its named secrets now.` };
   }
 }
 

@@ -36,9 +36,9 @@ export type TriggerOutcome =
 export interface TriggerLogLine {
   /** When it happened, as an ISO time. */
   at: string;
-  /** The project folder, its real path. */
+  /** The project folder, its real path. A line about the whole part, such as a damaged reports.json, has it empty. */
   project: string;
-  /** The trigger's name. */
+  /** The trigger's name. A line about the whole part has it empty. */
   trigger: string;
   outcome: TriggerOutcome;
   /** The delivery's id. A problem line has none. */
@@ -110,8 +110,8 @@ export interface TriggerTestRequest {
 /** The answer of POST /triggers/test: what the delivery would do. It starts and writes nothing. */
 export interface TriggerTest {
   /**
-   * `bot` or `filtered` when a check stops it, else `started`: it would ask for a run. A test skips
-   * the duplicate check, as a fire takes the delivery under a fresh id.
+   * `bot`, `filtered` or `busy` when a check stops it, else `started`: it would ask for a run. A
+   * test skips the duplicate check, as a fire takes the delivery under a fresh id.
    */
   outcome: TriggerOutcome;
   /** Why a check stops it. */

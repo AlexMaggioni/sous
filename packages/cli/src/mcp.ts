@@ -5,7 +5,7 @@
 // the API's sentence.
 
 import { createInterface } from "node:readline";
-import type { RunView, ShownStatus, StartRequest } from "@sous-run/sdk";
+import type { DeliveryJson, RunView, ShownStatus, StartRequest, TriggerTestRequest, TriggersSwitch } from "@sous-run/sdk";
 import type { Client } from "@sous-run/sdk/node";
 import { noArguments, parse } from "./args.js";
 import { approved, resumed, stopped, told } from "./control.js";
@@ -40,7 +40,12 @@ export interface Tool {
 
 const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
 const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous mcp runs in." };
-const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
+const TRIGGER: Property = { type: "string", description: "The trigger's name, as list_triggers gives it." };
+const NAMES: Property = { type: "array", items: { type: "string" }, description: "The triggers' names, as list_triggers gives them." };
+const ALL = (what: string): Property => ({ type: "boolean", description: `True for ${what}, in place of names.` });
+const DELIVERY_ID: Property = { type: "string", description: "The id of a saved delivery of the trigger. Left out, with no delivery, a tick of the minute now for a clock trigger, else the trigger's latest saved delivery." };
+const DELIVERY: Property = { type: "object", description: "A delivery given whole, in the shape of the triggers design 4.1, in place of delivery_id." };
+const STATUSES = ["queued", "running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
 
 /** `set` of start_run and resume_run, the settings of design 4.4 as `--set` gives them (decision 125). */
 const settings = (description: string): Property => ({ type: "array", items: { type: "string" }, description });
@@ -61,7 +66,7 @@ const tool = (name: string, description: string, properties: Record<string, Prop
   inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
 });
 
-/** The tools of design 10.2, in its order. */
+/** The tools of design 10.2, in its order, then the trigger calls of the triggers design 10. */
 export const MCP_TOOLS: Tool[] = [
   tool("list_workflows", "Lists the workflows a run in the project can use, as JSON: each with its name, its file, its description and its inputs. Start one with start_run.", { project: PROJECT }),
   tool(
@@ -72,7 +77,7 @@ export const MCP_TOOLS: Tool[] = [
   ),
   tool(
     "start_run",
-    "Starts a run in the background and gives its id as JSON. Give `workflow` with its `inputs`, or a `prompt` for one agent with an `agent` if you name one. Then call wait_run.",
+    "Starts a run in the background and gives its id as JSON, with `queued: {ahead}` when the run waits for a slot behind other runs of its project. Give `workflow` with its `inputs`, or a `prompt` for one agent with an `agent` if you name one. Then call wait_run.",
     {
       project: PROJECT,
       workflow: { type: "string", description: "The workflow's name, as list_workflows gives it, or its file's path." },
@@ -128,10 +133,34 @@ export const MCP_TOOLS: Tool[] = [
     { run: RUN, entry: { type: "string", description: "The entry that saved it, such as plan.1, as list_artifacts gives it." }, file: { type: "string", description: "The file's name, such as plan.md." } },
     ["run", "entry", "file"],
   ),
+  tool(
+    "list_triggers",
+    "Lists the triggers of the project's .sous/triggers.yaml as JSON: each with its source, whether it is on on this machine, its workflow, its problem, the next minute of a clock and its last line in the delivery log.",
+    { project: PROJECT },
+  ),
+  tool("turn_on_triggers", "Turns triggers of the project on for this machine, as `sous trigger on` does, and gives the names it turned on as JSON.", { project: PROJECT, names: NAMES, all: ALL("every trigger of the project's file") }),
+  tool("turn_off_triggers", "Turns triggers of the project off, as `sous trigger off` does, and gives the names that were on as JSON.", { project: PROJECT, names: NAMES, all: ALL("every trigger of the project that is on") }),
+  tool(
+    "test_trigger",
+    "Shows what a delivery would do, as JSON: the outcome, why a check stops it, the workflow, the inputs, the remote and the branch the run would start from, its title and each empty path. Starts nothing and writes nothing.",
+    { project: PROJECT, trigger: TRIGGER, delivery_id: DELIVERY_ID, delivery: DELIVERY },
+    ["trigger"],
+  ),
+  tool(
+    "fire_trigger",
+    "Takes a delivery through every check now, as `sous trigger fire` does, and gives the line it wrote in the delivery log as JSON, with the run it started. A clock trigger takes a tick of the minute now.",
+    { project: PROJECT, trigger: TRIGGER, delivery_id: DELIVERY_ID, delivery: DELIVERY },
+    ["trigger"],
+  ),
+  tool(
+    "read_trigger_log",
+    "Gives the delivery log of the project as JSON, newest last: each line with its time, its trigger, its delivery, its outcome, why, and the run it made with that run's status now.",
+    { project: PROJECT, trigger: { type: "string", description: "Only the lines of the trigger of this name." }, limit: { type: "number", description: "The most lines, the newest. Left out, 50." } },
+  ),
 ];
 
 /** What each tool's argument is, for the sentence of an argument a call left out. */
-const NEEDS: Record<string, string> = { run: "the run's id", text: "the message", entry: "the entry path", file: "the file's name", name: "the workflow's name" };
+const NEEDS: Record<string, string> = { trigger: "the trigger's name", run: "the run's id", text: "the message", entry: "the entry path", file: "the file's name", name: "the workflow's name" };
 
 /** A call that went wrong in a way the agent can fix: its sentence is the tool's result. */
 class Refused extends Error {}
@@ -175,6 +204,24 @@ function startOf(args: Args, project: string): StartRequest {
   if (typeof given !== "object" || Array.isArray(given)) throw new Refused("start_run takes `inputs` as an object of names and values.");
   const inputs = Object.fromEntries(Object.entries(given as Args).map(([key, value]) => [key, String(value)]));
   return { ...base, workflow: workflow!, inputs };
+}
+
+/** What turn_on_triggers and turn_off_triggers ask: the names, or all. */
+function switchOf(name: string, args: Args, project: string): TriggersSwitch {
+  const names = args.names;
+  if (names !== undefined && names !== null && (!Array.isArray(names) || !names.every((item) => typeof item === "string"))) throw new Refused(`${name} takes \`names\` as a list of strings.`);
+  if (Array.isArray(names) && args.all === true) throw new Refused(`${name} takes \`names\` or \`all\`, not both.`);
+  return { project, ...(Array.isArray(names) ? { names: names as string[] } : {}), ...(args.all === true ? { all: true } : {}) };
+}
+
+/** What test_trigger and fire_trigger ask: the trigger, and its delivery by its id, given whole, or none. */
+function replayOf(name: string, args: Args, project: string): TriggerTestRequest {
+  const id = maybe(name, args, "delivery_id");
+  const given = args.delivery;
+  if (given !== undefined && given !== null && (typeof given !== "object" || Array.isArray(given))) throw new Refused(`${name} takes \`delivery\` as an object.`);
+  if (id !== undefined && given) throw new Refused(`${name} takes \`delivery_id\` or \`delivery\`, and not both.`);
+  const delivery = id ?? (given ? (given as DeliveryJson) : undefined);
+  return { project, name: need(name, args, "trigger"), ...(delivery !== undefined ? { delivery } : {}) };
 }
 
 /** wait_run's answer: the result of design 7.5, with each exit of a wait by its name. */
@@ -237,6 +284,22 @@ async function callTool(sous: () => Promise<Client>, name: string, args: Args): 
       const run = need(name, args, "run");
       const { data } = await (await sous()).artifacts.read(run, { entry: need(name, args, "entry"), file: need(name, args, "file") });
       return cut(new TextDecoder().decode(data));
+    }
+    case "list_triggers":
+      return asJson(await (await sous()).triggers.list({ project }));
+    case "turn_on_triggers":
+      return asJson(await (await sous()).triggers.on(switchOf(name, args, project)));
+    case "turn_off_triggers":
+      return asJson(await (await sous()).triggers.off(switchOf(name, args, project)));
+    case "test_trigger":
+      return asJson(await (await sous()).triggers.test(replayOf(name, args, project)));
+    case "fire_trigger":
+      return asJson(await (await sous()).triggers.fire(replayOf(name, args, project)));
+    case "read_trigger_log": {
+      const trigger = maybe(name, args, "trigger");
+      const limit = args.limit;
+      if (limit !== undefined && limit !== null && typeof limit !== "number") throw new Refused(`${name} takes \`limit\` as a number.`);
+      return asJson(await (await sous()).triggers.log({ project, ...(trigger !== undefined ? { trigger } : {}), ...(typeof limit === "number" ? { limit } : {}) }));
     }
     default:
       throw new Refused(`sous has no tool ${name}.`);

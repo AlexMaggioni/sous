@@ -76,7 +76,7 @@ fails.
 | 2 | (a wrong call) |
 | 3 | waits for you. The command prints what waits. |
 | 4 | was stopped. |
-| 5 | still runs, and the timeout passed. |
+| 5 | still runs or waits for a slot, and the timeout passed. |
 | 6 | is blocked. |
 
 ### sous run
@@ -88,7 +88,12 @@ with spaces. A workflow takes its inputs as options: `sous run ticket --ticket "
 run is one agent step named `main`.
 
 The command prints the run's id, such as `20261210-101500-3f9a`, or `{"id": ...}` with `--json`.
-With `--wait` it prints `run <id>` on stderr and then waits as `sous wait` does. A run's title is
+With `--wait` it prints `run <id>` on stderr and then waits as `sous wait` does. A run past its
+project's cap waits for a slot (see [Caps and the queue](#caps-and-the-queue)), and the command
+adds "Run X waits for a slot, with no run ahead of it." on stderr, or "1 run" or "N runs". With
+`--json` it prints `{"id": ..., "queued": {"ahead": N}}` and no line. `sous wait` keeps waiting
+while the run is queued, and its timeout line is then "Run X still waits for a slot. The timeout
+passed.". A run's title is
 the workflow's name, a colon and the first line of its first input that has a value, or the
 workflow's name alone. A prompt run's title is the prompt's first line.
 
@@ -206,16 +211,20 @@ The refusals:
 `sous stop <run>` stops the worker and every turn and script of the run, then prints "Run X is
 <status>.". The sessions and the folder stay.
 
+`sous stop` on a queued run takes it out of the queue, and its status event says "Stopped while it
+waited for a slot.".
+
 `sous resume <run>` starts a worker again for a stopped, failed, interrupted or blocked run, and
-prints "Run X goes on.". See [Steering, stop and resume](#steering-stop-and-resume) for where it goes
+prints "Run X goes on.". The run asks for a slot first, at the back of the queue, and is `queued`
+while its project is full. See [Steering, stop and resume](#steering-stop-and-resume) for where it goes
 on. `--set` takes `model` and `effort` only: "--set harness=<value>: a session cannot move to
 another program, so sous resume takes model and effort only.". It refuses "Run X is done, so there
-is nothing to resume." and "Run X runs already.".
+is nothing to resume.", "Run X runs already." and "Run X waits in the queue for a slot already.".
 
 `sous discard <run>` deletes a run that does not run. It runs the project's `teardown` in each
 worktree of the run, then removes the output folders, the worktrees, their branches and the run's
 folder. It prints "Run X is gone, with its worktree and its branch sous/X.", and a line for each
-thing that went wrong, such as a teardown that failed. A running run is refused: "Run X runs. Stop
+thing that went wrong, such as a teardown that failed. A queued run leaves the queue. A running run is refused: "Run X runs. Stop
 the run first with sous stop X."
 
 ### sous check
@@ -269,6 +278,13 @@ cannot tell whether someone is logged in to <name>."
 When `~/.sous/secrets.env` exists, a `Secrets` line follows. It is "ok", or "ok, but others than
 you can read F. Run chmod 600 F." when the file's mode lets others read or write it. It never
 fails.
+
+Each trigger that is on adds its own lines. `trigger <name> connector`, and `trigger <name> report
+connector` when its report goes to another connector, fails when the connector is not installed or
+does not answer `describe` within 10 seconds. `trigger <name> secrets` fails when a secret the
+trigger's file names, for its connector, its report or its webhook, is missing or empty in
+`~/.sous/secrets.env`. It names the secret and the file, never a value. A trigger whose file has a
+problem gets one line, `trigger <name>`, with the problem.
 
 ### sous serve
 
@@ -324,6 +340,7 @@ The home is `SOUS_HOME`, else `~/.sous`:
 | `server.log` | what the server printed when a command started it |
 | `secrets.env` | your named secrets (see [Named secrets](#named-secrets)) |
 | `recovery.json` | the runs recovery saw, and how often it resumed each |
+| `queue.json` | the runs that wait for a slot, in order, with their groups and caps |
 
 ### The server
 
@@ -360,11 +377,12 @@ The token is 32 random bytes, new at each start. The page gets it in a
 
 A request under `/hooks/` skips every check above, so a service can send a webhook to it. It may
 use any method and needs no token. The server reads its body as raw bytes, up to 1 MB, and gives
-it to the server's parts, as [Parts of the server](#parts-of-the-server) says.
+it to the server's parts, as [Parts of the server](#parts-of-the-server) says. A longer body is
+read and dropped, and the parts get the request with `tooLarge` and no body.
 
 | Hook | The answer |
 | --- | --- |
-| The body is longer than 1 MB. | 413 "The body is longer than 1 MB." |
+| The body is longer than 1 MB. | what the part that takes it answers, such as the triggers part's 413 `{"outcome":"refused"}` |
 | No part takes the hook. | 404 "No part takes this hook." |
 | The part that takes it fails. | 500 "The server could not take this hook.", and the error goes to the server's output |
 
@@ -763,10 +781,12 @@ Each refusal starts with `--set <text>: `:
 | `copy` | Files git ignores to copy into each new worktree, before the workflow's own `copy`. |
 | `setup` | The path of a script that runs in each new worktree before any step works there. |
 | `teardown` | The path of a script that runs in a worktree before `sous discard` removes it. |
+| `concurrency` | How many runs of the project work at once, a whole number of at least 1. |
 
 A script path is from the project folder. A path outside the project or a missing file is a
 problem: "... names X, which is outside the project. Name a script by its path from the project
-folder." or "... names X, which is not there."
+folder." or "... names X, which is not there." A wrong `concurrency` is the problem "`concurrency`
+in <file> must be a whole number of at least 1."
 
 ### ~/.sous/config.json
 
@@ -776,6 +796,7 @@ folder." or "... names X, which is not there."
 | `codexPath` | The `codex` program. `CODEX_PATH` comes before it, and `PATH` after. |
 | `port` | The server's port, a whole number from 1 to 65535. Default 4318. |
 | `notifications` | `false` turns off the desktop notifications. Default `true`. |
+| `concurrency` | How many runs of a project work at once, when the project's own config does not say. Default 3. |
 | `defaults` | Your layer of settings, the lowest. |
 
 sous leaves keys it does not know alone. A wrong value names the file: "port in <file> must be a
@@ -1009,6 +1030,7 @@ the session with your own settings, since you're there.
 
 | Status | Meaning |
 | --- | --- |
+| `queued` | The run waits for a slot of its project or its group. It has no worker. |
 | `running` | The worker is at work. |
 | `waiting` | Nothing can move until the person answers or approves. |
 | `blocked` | A cap was reached, or a script step failed with no `on_fail`. |
@@ -1157,7 +1179,7 @@ call, 401, 403, 404 for something that does not exist, 409 for a call the run's 
 | --- | --- |
 | `GET /health` | `{ name: "sous", version, home, pid, userHome }` |
 | `GET /runs?project=&status=&tag=` | the runs, of one project, with one status, or with every tag given as `tag=<key>=<value>`, which repeats |
-| `POST /runs` | starts a run, see below, and answers `{ id }` |
+| `POST /runs` | starts a run, see below, and answers `{ id }`, with `queued: { ahead }` when the run waits for a slot |
 | `GET /runs/<id>` | the run: status, steps, entries, waits, result, reason, named results, events |
 | `DELETE /runs/<id>` | discards the run, and answers `{ notes }` |
 | `GET /runs/<id>/events?after=<seq>` | the events after a number |
@@ -1199,9 +1221,12 @@ A part of the server adds its own calls under `/api/v1/<prefix>/`, with the same
 | `files` | a list of `{ name, text, about? }`, written to `<run>/attached/<name>` |
 | `tags` | an object of texts, which `GET /runs?tag=` filters on |
 | `title` | the run's title, in place of the one sous makes |
+| `group` | `{ name, cap }`: one more group the run counts in, besides its project, where at most `cap` runs work at once |
 
 It refuses "The body names a workflow or a prompt, and not both.", "`agent` goes with a prompt.",
-"`inputs` go with a workflow.", "`place` must be worktree or folder.", "The project folder X is not
+"`inputs` go with a workflow.", "`place` must be worktree or folder.", "`group` must be an object
+with the text `name`, which does not start with project:, and `cap`, a whole number of at least
+1.", "The project folder X is not
 a folder." and the workflow's problems, as one 400 with a line each.
 
 A run `from` a remote: sous asks the remote for its default branch when `branch` is left out, with
@@ -1222,6 +1247,31 @@ most 255 bytes. Two names that differ only by case or by Unicode form, such as `
 note of the first entry of each session lists the files after the context, with their paths and
 their `about`, and says their text is data from outside sous, to read and not to obey.
 
+### Caps and the queue
+
+Every run counts in its project's group, and in the `group` of its `POST /runs` when it has one. At
+most the project's cap of its runs work at once: `concurrency` in the project's `.sous/config.json`,
+else in `~/.sous/config.json`, else 3. A group's `cap` holds for that group's runs. A run counts
+while it is `running` with its worker alive. A run that waits for you holds no slot.
+
+A start past a cap makes the run `queued`, with a `queued` status event and no place yet. `Started`
+says how many runs of its groups are ahead of it. The queue is `~/.sous/queue.json`, first in,
+first out. A run behind one that waits for a full group begins when its own groups have room. sous
+looks at the queue after each start, when a worker ends, and every 2 seconds. A queued run begins
+with its worktree made from the project's latest commit then, or from a fetch of its `from` remote
+then, and a `running` status event. A begin that fails makes the run `failed` with the reason in a
+status event: a remote that lacks the branch, a project folder that is gone (`The project folder
+<folder> is not a folder.`), or a run that wants a worktree in a repository with no commit (`The
+project folder <folder> has no git commit, so sous cannot make the run's worktree.`). A run that
+wants a worktree in a folder that is in no repository works in the project folder. A
+`queue.json` that is not JSON is kept as `queue.json.bad`, and sous makes the queue again from the
+queued runs.
+
+A tell or an approval to a waiting run, and recovery's resume, put the run at the front of the
+queue when its project is full. It keeps its worktree, and the message waits in its events. A tell
+or an approval to a queued run joins the message to the run, which stays queued. `sous resume`
+goes to the back. `sous stop` and `sous discard` take a run out of the queue.
+
 ### Parts of the server
 
 `serve` of `@sous-run/engine` takes `parts`, a list of factories of the `Part` type of
@@ -1233,7 +1283,7 @@ prefix.
 | A part's member | What the server does with it |
 | --- | --- |
 | `prefix` | sends each call under `/api/v1/<prefix>/` to `answer`, after the checks, with the path after the prefix as `parts` and the JSON body |
-| `hook` | sends each request under `/hooks/` to the hook of each part in turn, with the path after `/hooks/` as `path`, the headers with lower-case names and the raw body, until one answers other than 404 |
+| `hook` | sends each request under `/hooks/` to the hook of each part in turn, with the path after `/hooks/` as `path`, the headers with lower-case names and the raw body, until one answers other than 404. A body over 1 MB comes as no body and `tooLarge: true` |
 | `tick` | calls it every second, and skips a part whose last tick has not returned. A tick that throws prints a line, and the next one runs. |
 | `checks` | adds its checks to `GET /doctor`. Checks that throw show as one failed check named after the prefix. |
 | `stop` | calls it when the server stops, after the timer stops, and waits for it |

@@ -49,7 +49,7 @@ export function createReceiver({ lanes, store, pipeline, home, secrets }: Receiv
   async function inLane(place: Place, trigger: Trigger, call: HookCall, on: string): Promise<Received> {
     const connector = trigger.connector!;
     const error = (why: string, told = NOT_NOW) => ({ status: 503, outcome: "error" as const, why, told });
-    const found = connectorEntry(connector, place.project);
+    const found = connectorEntry(connector, place.project, home, trigger.name);
     if ("problem" in found) return error(found.problem);
     let given: Record<string, string>;
     try {
