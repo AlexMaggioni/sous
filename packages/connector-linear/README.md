@@ -71,7 +71,9 @@ The first poll, with no cursor, is the baseline. It answers no deliveries and gi
 as the cursor, or `1970-01-01T00:00:00.000Z` for a team with nothing yet. Turning a trigger on never
 starts a run for old work.
 
-Each later poll reads two lists, each oldest first, and the names of labels between them:
+Each later poll reads up to two lists, each oldest first, and the names of labels between them. It
+reads a list only when that list's own latest time is past its place in the cursor, so a new comment
+alone reads no issues and a new label alone reads no comments:
 
 1. The team's issues updated after the cursor (`issues` with `updatedAt: { gt: <cursor> }`, ordered
    by `updatedAt`), each with its labels and the 20 newest entries of its history (`Issue.history`,
@@ -97,11 +99,29 @@ The pages are small because Linear refuses a query over 10,000 points of complex
 costs 0.1 point and each object 1, and a list multiplies its records' points by its page size. The
 queries select no plain list of records, such as an entry's `addedLabels`: Linear's page counts only
 connections, but if it counted a plain list as 50 records, a page of issues would cost about 26,000.
-A page of issues costs about 2,100 points, a page of comments about 1,600, more history about 450,
-and the names of labels about 300. `test/cost.test.ts` reckons each query by those rules, and again
-with a plain list as 50 records. Linear allows an API key 3,000,000 points an hour. A quiet poll
-costs about 3,800 points, so a poll every minute uses about 230,000 an hour. A poll at every cap
-costs about 19,000.
+`test/cost.test.ts` reckons each query by those rules, and again with a plain list as 50 records:
+
+| Query | Points |
+|---|---|
+| The latest times (`SousLatest`) | 5 |
+| A page of issues (`SousIssues`) | 2,127 |
+| A page of comments (`SousComments`) | 1,637 |
+| A page of one issue's further history (`SousHistory`) | 452 |
+| The names of up to 250 labels (`SousLabels`) | 301 |
+
+Linear allows an API key 3,000,000 points and 2,500 requests an hour, and an OAuth app 2,000,000
+points an hour. What a poll costs depends on what changed:
+
+- A quiet poll sends `SousLatest` alone: 5 points and 1 request. At one poll a minute that is 300
+  points and 60 requests an hour.
+- A poll that finds a new label reads one page of issues: about 2,130 points in 2 requests, plus 301
+  when an entry names a label its issue no longer has. One that finds a new comment reads one page of
+  comments: about 1,640 points. One that finds both costs about 3,770, so a change of each every
+  minute comes to about 226,000 points and 180 requests an hour.
+- A poll at every cap reads 5 pages of issues, 5 more pages of history for each of the 50 issues, the
+  names of labels and 5 pages of comments: about 132,000 points in 262 requests. An API key's hourly
+  limit covers about 22 such polls by points and 9 by requests. A team that changes faster than that
+  for an hour is better served by webhooks.
 
 Linear makes a history entry along with a new issue, such as the one that sets its first state. The
 poll gives `opened` alone for a new issue, as a webhook does: it drops every entry made within a
