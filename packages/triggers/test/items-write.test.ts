@@ -45,3 +45,24 @@ test("items.json is written to a temporary name and renamed, so each write gives
     assert.deepEqual(left, [], "no temporary file is left");
   });
 });
+
+test("a write of items.json that fails after the run was queued keeps the line queued, and logs an error naming the file", async () => {
+  await within(triggersPart, async (s) => {
+    assert.deepEqual(await send(s, "d-1", "tracker:A"), { outcome: "started", run: "run-1" });
+    const before = await readFile(itemsPath(s), "utf8");
+    s.engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}`, status: "queued" } });
+    await mkdir(`${itemsPath(s)}.${process.pid}.tmp`);
+    assert.deepEqual(await send(s, "d-2", "tracker:B"), { outcome: "queued", run: "run-2" });
+    const [queued, error] = (await s.log()).slice(-2);
+    assert.equal(queued!.outcome, "queued");
+    assert.equal(queued!.delivery, "d-2");
+    assert.equal(queued!.run, "run-2");
+    assert.equal(error!.outcome, "error");
+    assert.equal(error!.delivery, "d-2");
+    assert.equal(error!.item, "tracker:B");
+    assert.equal(error!.run, "run-2");
+    assert.ok(String(error!.why).includes(itemsPath(s)), `the error names ${itemsPath(s)}: ${String(error!.why)}`);
+    assert.match(String(error!.why), /EISDIR/);
+    assert.equal(await readFile(itemsPath(s), "utf8"), before, "items.json is left whole as it was");
+  });
+});
