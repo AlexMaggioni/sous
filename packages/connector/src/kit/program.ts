@@ -15,6 +15,9 @@ const PASSED_ON = ["PATH", "HOME", "TMPDIR", "LANG"];
 /** How much of the program's stderr a failure quotes, from its end. */
 const STDERR_TAIL = 400;
 
+/** The most a call reads of the program's stdout, as the triggers runner does: 8 MB. */
+const STDOUT_CAP = 8 * 1024 * 1024;
+
 /** The time limit as words, such as "1.5 seconds". */
 function secondsOf(timeoutMs: number): string {
   const seconds = Math.round(timeoutMs / 100) / 10;
@@ -53,6 +56,8 @@ const EXIT_GRACE_MS = 250;
  *   of the program, in a group of its own, may hold them open.
  * - At the limit, or once the program exits, the kit kills the program's group, so no child of it
  *   in that group lives on. A program that exited before the limit has answered, and is not late.
+ * - A program that writes more than STDOUT_CAP bytes on stdout is stopped with its group, and the
+ *   call settles with a failure that says so.
  * - A program that exits before it reads its request closes stdin early: the kit ignores that
  *   EPIPE.
  * - A failure is one sentence that starts with "The connector's <verb>". An error answer with an
@@ -78,6 +83,7 @@ export function runProgram(
       return;
     }
     const stdout: Buffer[] = [];
+    let stdoutBytes = 0;
     const decoder = new StringDecoder("utf8");
     let stderr = "";
     let exit: { code: number | null; signal: NodeJS.Signals | null } = { code: null, signal: null };
@@ -99,7 +105,15 @@ export function runProgram(
       if (exited) settle(answered);
       else settle(() => ({ failure: `${who} gave no answer within ${secondsOf(timeoutMs)}, so the kit stopped it.` }));
     }, timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes <= STDOUT_CAP) {
+        stdout.push(chunk);
+        return;
+      }
+      killGroup(child.pid);
+      settle(() => ({ failure: `${who} wrote more than 8 MB on stdout, so the kit stopped it.` }));
+    });
     child.stderr.on("data", (chunk: Buffer) => {
       stderr = (stderr + decoder.write(chunk)).slice(-STDERR_TAIL);
     });

@@ -75,6 +75,9 @@ export async function startReplay(): Promise<Replay> {
   }
 
   const server = createServer((request, response) => {
+    // An answer carries no Date of the clock, so a run of the kit does not depend on it. A Date
+    // the recording gives still goes in the exchange's headers.
+    response.sendDate = false;
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => answer(request, response, Buffer.concat(chunks).toString("utf8")));
