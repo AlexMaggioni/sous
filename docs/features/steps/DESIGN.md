@@ -1964,6 +1964,11 @@ Risks:
   program and its MCP servers. Claude Code's Bash tool runs its shell in a group of its own, so
   that shell ends only through Claude Code's own handling of SIGTERM. Slice 4's QA saw it end
   within 0.1 s of the resume. A Claude Code program that died first would leave its shell running.
+- Decision 124 has two gaps, and both need another program to make a git branch named with this
+  run's id. A branch made at an approved helper's name while its approval waits sends the helper
+  to the next number, which no message names. A branch made after a kill between the record's
+  line and `git branch` is taken up by the resume as the run's own, and `discard` deletes it.
+  After a kill, the engine cannot tell its own branch from one with the same name.
 
 Left out, on purpose:
 
