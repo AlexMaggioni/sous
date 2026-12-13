@@ -3,3 +3,5 @@
 
 /** The connector's name, as its deliveries give it in `source`. */
 export const name = "linear";
+
+export { connector } from "./connector.js";
