@@ -56,7 +56,7 @@ export type Unnamed = Omit<Delivery, "id">;
 /** The kinds GitHub names otherwise than 6.5. Every other event or action keeps GitHub's name. */
 const KIND: Record<string, string> = { renamed: "updated", edited: "updated" };
 
-/** The actor of a user, a bot when GitHub flags it or when it is one of the self logins. */
+/** The actor of a user, a bot when GitHub flags it or the self setting names it (design choice 38). */
 function actorOf(user: User | null | undefined, self: string[]): Delivery["actor"] | undefined {
   if (!user?.login) return undefined;
   return { name: user.login, bot: user.type === "Bot" || self.includes(user.login) };
@@ -117,7 +117,8 @@ export function eventDelivery(event: IssueEvent, repo: string, self: string[]): 
  * A webhook as deliveries, without their id. `issues` gives its action as the kind, edited as
  * updated. `issue_comment` gives commented for a new comment, with the comment as its body, its
  * link and its time, and a comment that holds the mark of a report is a bot's. Every other event
- * and action gives none.
+ * and action gives none. An issue with no updated_at, or a comment with no created_at, is an error
+ * that says so, since a delivery needs its time.
  */
 export function hookDeliveries(event: string, payload: HookPayload, self: string[]): Unnamed[] {
   const issue = payload.issue;
@@ -126,14 +127,16 @@ export function hookDeliveries(event: string, payload: HookPayload, self: string
   const actor = actorOf(payload.sender, self);
   if (event === "issues") {
     const kind = KIND[payload.action] ?? payload.action;
-    const at = issue.updated_at ?? issue.created_at ?? "";
+    const at = issue.updated_at ?? issue.created_at;
+    if (!at) throw new Error("The issues webhook gives an issue with no updated_at, so its delivery would have no time.");
     return [issueDelivery(issue, repo, { kind, actor, at, fields: fieldsOf(kind, payload.label, payload.assignee), raw: payload })];
   }
   if (event === "issue_comment" && payload.action === "created" && payload.comment) {
     const comment = payload.comment;
     const text = comment.body ?? "";
     const marked = actor && text.includes(MARK) ? { ...actor, bot: true } : actor;
-    return [issueDelivery(issue, repo, { kind: "commented", actor: marked, at: comment.created_at ?? "", body: text, link: comment.html_url, fields: { comment: text }, raw: payload })];
+    if (!comment.created_at) throw new Error("The issue_comment webhook gives a comment with no created_at, so its delivery would have no time.");
+    return [issueDelivery(issue, repo, { kind: "commented", actor: marked, at: comment.created_at, body: text, link: comment.html_url, fields: { comment: text }, raw: payload })];
   }
   return [];
 }

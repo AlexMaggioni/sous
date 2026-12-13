@@ -4,7 +4,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall } from "@sous-run/connector";
-import { MARK, eventDelivery, hookDeliveries, name, type IssueEvent } from "./map.js";
+import { MARK, eventDelivery, hookDeliveries, name, type IssueEvent, type Unnamed } from "./map.js";
 import { apiOf, repoOf, selfOf } from "./settings.js";
 
 /** The events GitHub gives on one page, its most. */
@@ -63,18 +63,7 @@ function okBody(answer: Answer, method: string, path: string): unknown {
   throw new Error(`GitHub answered ${answer.status} to ${method} ${path}${message ? `: ${message}` : "."}`);
 }
 
-/**
- * The login of the token's own user, from GET /user. An app's installation token may not read it
- * (403 or 404), and gives none: its events come from a user GitHub flags as a bot.
- */
-async function tokenUser(api: string, token: string): Promise<string[]> {
-  const answer = await send(api, token, "GET", "/user");
-  if (answer.status === 403 || answer.status === 404) return [];
-  const user = okBody(answer, "GET", "/user") as { login?: unknown };
-  return typeof user?.login === "string" ? [user.login] : [];
-}
-
-/** One page of the repository's issue events, newest first. */
+/** One page of the repository's issue events, as GitHub lists them. */
 async function eventPage(api: string, token: string, repo: string, page: number): Promise<IssueEvent[]> {
   const path = `/repos/${repo}/issues/events?per_page=${PER_PAGE}${page > 1 ? `&page=${page}` : ""}`;
   const events = okBody(await send(api, token, "GET", path), "GET", path);
@@ -111,10 +100,13 @@ export const connector = {
   secrets: { poll: ["GITHUB_TOKEN"], receive: ["GITHUB_WEBHOOK_SECRET"], report: ["GITHUB_TOKEN"] },
 
   /**
-   * The repository's issue events after the cursor, oldest first. GitHub lists them newest first,
-   * so poll reads pages until an event at or before the cursor, a page that is not full, or
-   * MAX_PAGES pages. Its cursor is the newest id it read. With no cursor, it reads one page and
-   * answers no deliveries and the newest id, or "0" for a repository with no events.
+   * The repository's issue events after the cursor, oldest first. GitHub's documentation names no
+   * order, and the list comes newest first. So poll reads pages until a page in newest first
+   * order reaches the cursor, a page out of that order holds no event after the cursor, a page is
+   * not full, or MAX_PAGES pages. Its cursor is the newest id it read. With no cursor, it reads one
+   * page and answers no deliveries and the newest id, or "0" for a repository with no events.
+   * An actor is a bot when GitHub flags it or the self setting names it, never for being the
+   * token's own user (design choice 38).
    */
   async poll({ settings, cursor, secrets }: PollCall): Promise<PollAnswer> {
     const api = apiOf(settings);
@@ -126,12 +118,15 @@ export const connector = {
       const newest = events.reduce((most, event) => (BigInt(event.id) > most ? BigInt(event.id) : most), 0n);
       return { deliveries: [], cursor: String(newest) };
     }
-    const self = [...selfOf(settings), ...(await tokenUser(api, token))];
+    const self = selfOf(settings);
     const fresh = new Map<bigint, IssueEvent>();
     for (let page = 1; page <= MAX_PAGES; page++) {
       const events = await eventPage(api, token, repo, page);
-      const reached = events.some((event) => BigInt(event.id) <= after);
-      for (const event of events) if (BigInt(event.id) > after) fresh.set(BigInt(event.id), event);
+      const ids = events.map((event) => BigInt(event.id));
+      const newestFirst = ids.every((id, at) => at === 0 || id < ids[at - 1]);
+      const later = events.filter((_, at) => ids[at] > after);
+      for (const event of later) fresh.set(BigInt(event.id), event);
+      const reached = newestFirst ? ids.some((id) => id <= after) : later.length === 0;
       if (reached || events.length < PER_PAGE) break;
     }
     const ids = [...fresh.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -157,7 +152,12 @@ export const connector = {
       return { accept: false, why: `The webhook's body is not JSON: ${sentenceOf(error)}` };
     }
     if (typeof payload !== "object" || payload === null) return { accept: true, deliveries: [] };
-    const unnamed = hookDeliveries(headers["x-github-event"] ?? "", payload, self);
+    let unnamed: Unnamed[];
+    try {
+      unnamed = hookDeliveries(headers["x-github-event"] ?? "", payload, self);
+    } catch (error) {
+      return { accept: false, why: sentenceOf(error) };
+    }
     const id = headers["x-github-delivery"];
     if (unnamed.length && !id) return { accept: false, why: "The request has no X-GitHub-Delivery header, so its delivery would have no id." };
     return { accept: true, deliveries: unnamed.map((one) => ({ id: id as string, ...one })) };

@@ -29,8 +29,8 @@ export function repoOf(settings: Settings): string {
 }
 
 /**
- * The self setting, as a list: the logins whose events count as a bot's, such as the user of the
- * token that posts the reports. Webhooks carry no token, so receive learns that user from here.
+ * The self setting, as a list: the logins whose events count as a bot's, such as a machine account
+ * the person gave sous for its reports. Left out, no login is a bot's for being named.
  */
 export function selfOf(settings: Settings): string[] {
   const self = settings.self ?? [];
