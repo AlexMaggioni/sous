@@ -204,6 +204,7 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/scripts.ts",
   "packages/engine/src/store.ts",
   "packages/engine/src/catalog.ts",
+  "packages/engine/src/dispatch.ts",
   "packages/engine/src/doctor.ts",
   "packages/engine/src/init.ts",
   "packages/engine/src/join.ts",
