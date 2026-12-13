@@ -1,0 +1,70 @@
+{
+  "format": "steps-1",
+  "id": "20261213-171300-6da6",
+  "createdAt": "2026-12-13T22:13:00.927Z",
+  "title": "tick",
+  "projectDir": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/project",
+  "workflow": {
+    "name": "clock-check",
+    "file": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/project/.sous/workflows/clock-check.yaml"
+  },
+  "inputs": {},
+  "plan": {
+    "name": "clock-check",
+    "steps": [
+      {
+        "kind": "script",
+        "id": "record",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [],
+        "command": {
+          "run": "cp \"$SOUS_ATTACHED/event.json\" \"$SOUS_OUT/event.json\"\ngit rev-parse HEAD > \"$SOUS_OUT/head.txt\"\necho \"event: $(cat \"$SOUS_ATTACHED/event.json\")\"\necho \"head: $(git rev-parse HEAD)\"\n"
+        },
+        "outputs": [
+          {
+            "file": "event.json",
+            "description": "The delivery, as the run received it."
+          },
+          {
+            "file": "head.txt",
+            "description": "The commit at HEAD in the step's folder."
+          }
+        ]
+      }
+    ]
+  },
+  "handsOff": true,
+  "attached": [
+    {
+      "name": "event.json",
+      "about": "The delivery that started this run."
+    }
+  ],
+  "tags": {
+    "sous.trigger": "2919df5e#tick",
+    "sous.delivery": "tick@2026-12-13T22:13:00.000Z"
+  },
+  "status": "done",
+  "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/sous-home/worktrees/20261213-171300-6da6",
+  "place": "worktree",
+  "branch": "sous/20261213-171300-6da6",
+  "startCommit": "772d253aad7e6ef21e118b07c2984b0c84cbb165",
+  "from": {
+    "remote": "origin",
+    "branch": "trunk"
+  },
+  "worktrees": [
+    {
+      "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.mA4FmN/sous-home/worktrees/20261213-171300-6da6",
+      "branch": "sous/20261213-171300-6da6"
+    }
+  ],
+  "pid": 5397,
+  "endedAt": "2026-12-13T22:13:01.202Z",
+  "result": "event: {\n  \"id\": \"tick@2026-12-13T22:13:00.000Z\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:13:00.000Z\",\n  \"raw\": null\n}\nhead: 772d253aad7e6ef21e118b07c2984b0c84cbb165"
+}

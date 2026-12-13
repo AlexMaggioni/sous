@@ -1,0 +1,106 @@
+2026-12-13T22:14:30.879Z  gated  baseline
+  The first poll set the cursor and skipped 0 deliveries.
+2026-12-13T22:14:30.880Z  quick  baseline
+  The first poll set the cursor and skipped 0 deliveries.
+2026-12-13T22:14:41.875Z  quick  1  filtered
+  when kind does not hold.
+2026-12-13T22:14:41.880Z  gated  1  filtered
+  when kind does not hold.
+2026-12-13T22:14:41.881Z  gated  2  filtered
+  when fields.label does not hold.
+2026-12-13T22:14:42.023Z  quick  2  started  run 20261213-171441-bdee  done
+2026-12-13T22:14:52.894Z  gated  3  bot
+  sous[bot] is a bot.
+2026-12-13T22:14:52.894Z  gated  4  bot
+  sous[bot] is a bot.
+2026-12-13T22:14:52.894Z  gated  5  filtered
+  when kind does not hold.
+2026-12-13T22:14:52.896Z  quick  3  bot
+  sous[bot] is a bot.
+2026-12-13T22:14:52.896Z  quick  4  bot
+  sous[bot] is a bot.
+2026-12-13T22:14:52.896Z  quick  5  filtered
+  when kind does not hold.
+2026-12-13T22:14:52.897Z  quick  6  filtered
+  when fields.label does not hold.
+2026-12-13T22:14:53.047Z  gated  6  started  run 20261213-171452-e16e  done
+2026-12-13T22:15:03.902Z  gated  7  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:03.903Z  gated  8  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:03.904Z  quick  7  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:03.904Z  quick  8  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:14.902Z  quick  9  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:14.902Z  quick  10  filtered
+  when kind does not hold.
+2026-12-13T22:15:14.903Z  quick  11  bot
+  helper[bot] is a bot.
+2026-12-13T22:15:14.903Z  gated  9  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:14.904Z  gated  10  filtered
+  when kind does not hold.
+2026-12-13T22:15:14.904Z  gated  11  bot
+  helper[bot] is a bot.
+2026-12-13T22:15:25.902Z  gated  12  filtered
+  when kind does not hold.
+2026-12-13T22:15:25.903Z  gated  13  filtered
+  when fields.label does not hold.
+2026-12-13T22:15:25.904Z  quick  12  filtered
+  when kind does not hold.
+2026-12-13T22:15:26.050Z  quick  13  started  run 20261213-171525-39d5  done
+2026-12-13T22:15:36.907Z  quick  14  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:36.908Z  gated  14  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:40.106Z  quick  15  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.109Z  gated  15  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.110Z  gated  16  filtered
+  when fields.label does not hold.
+2026-12-13T22:15:40.110Z  gated  17  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.110Z  gated  18  filtered
+  when fields.label does not hold.
+2026-12-13T22:15:40.111Z  gated  19  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.111Z  gated  20  filtered
+  when fields.label does not hold.
+2026-12-13T22:15:40.267Z  quick  16  started  run 20261213-171540-d014  done
+2026-12-13T22:15:40.268Z  quick  17  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.418Z  quick  18  started  run 20261213-171540-ca42  done
+2026-12-13T22:15:40.419Z  quick  19  filtered
+  when kind does not hold.
+2026-12-13T22:15:40.568Z  quick  20  started  run 20261213-171540-76e1  done
+2026-12-13T22:15:51.120Z  gated  21  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.120Z  gated  22  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.121Z  gated  23  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.121Z  gated  24  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.122Z  gated  25  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.122Z  gated  26  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.123Z  gated  27  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.124Z  quick  21  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.124Z  quick  22  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.124Z  quick  23  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.125Z  quick  24  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.125Z  quick  25  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.126Z  quick  26  bot
+  sous[bot] is a bot.
+2026-12-13T22:15:51.126Z  quick  27  bot
+  sous[bot] is a bot.

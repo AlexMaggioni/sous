@@ -1,0 +1,10 @@
+{
+  "id": "20261213-171056-cc0b",
+  "status": "done",
+  "startCommit": "ef8c5da6275091ab5ee3f00a171b5db08b19ed3d",
+  "tags": {
+    "sous.trigger": "4dd5701c#standin-hook",
+    "sous.item": "stand-in:1",
+    "sous.delivery": "2"
+  }
+}
