@@ -21,6 +21,8 @@ export interface FakeEngine {
   statuses: Map<string, string>;
   /** Each notification the stand-in took, in order. */
   notifications: NotificationRequest[];
+  /** Left out, GET /runs/<id> answers at once. Set, it answers once this promise settles. */
+  beforeStatus?: () => Promise<void>;
   close(): Promise<void>;
 }
 
@@ -64,6 +66,7 @@ export async function fakeEngine(): Promise<FakeEngine> {
       const run = /^\/api\/v1\/runs\/([^/]+)$/.exec(url.pathname);
       if (request.method === "GET" && run) {
         const id = decodeURIComponent(run[1]!);
+        await engine.beforeStatus?.();
         const status = engine.statuses.get(id);
         return status === undefined ? send(response, 404, { error: `There is no run ${id}.` }) : send(response, 200, { id, status });
       }
@@ -72,6 +75,10 @@ export async function fakeEngine(): Promise<FakeEngine> {
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   engine.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  engine.close = () => new Promise<void>((done) => server.close(() => done()));
+  engine.close = () =>
+    new Promise<void>((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
   return engine;
 }

@@ -3,7 +3,7 @@
 // fires the clock triggers whose minute came, starts the polls that came due, and waits for
 // neither their run requests nor their connector calls.
 
-import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
+import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { projectHash, triggerKey } from "./home.js";
@@ -12,11 +12,32 @@ import { createPoller } from "./poll.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
 
-/** The triggers part, on the server at `url` and the sous home `home`, with the named secrets `secrets` gives. */
-export function makePart({ url, token, home }: PartContext, now: () => Date, secrets: () => Record<string, string>): Part {
-  const client = createClient({ url, token });
+/** What the part takes besides the server's context. */
+export interface PartOptions {
+  now: () => Date;
+  /** The time limit of each call the part makes to the server, in milliseconds. */
+  limit: number;
+  /** The named secrets, by name, which a connector trigger's secrets key picks from. */
+  secrets: () => Record<string, string>;
+}
+
+/**
+ * The global fetch, with a time limit of `limit` ms on each call, so a run request the server
+ * never answers does not hold its trigger's queue.
+ */
+function limitedFetch(limit: number): Fetch {
+  const fetch = (globalThis as unknown as { fetch: (url: string, init: object) => ReturnType<Fetch> }).fetch;
+  return (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(limit) });
+}
+
+/**
+ * The triggers part, on the server at `url` and the sous home `home`, with the named secrets
+ * `secrets` gives. Each call to the server fails after `limit` ms.
+ */
+export function makePart({ url, token, home }: PartContext, { now, limit, secrets }: PartOptions): Part {
+  const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
-  const pipeline = createPipeline({ client, store, now });
+  const pipeline = createPipeline({ client, store, now, limit });
   const context: Context = { client, store, files: projectFiles(), pipeline, now };
   const poller = createPoller({ client, store, pipeline, now, home, secrets });
   let stopped = false;
@@ -41,19 +62,16 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, sec
   }
 
   /**
-   * Fires the clock triggers of a project whose minute came, starts the polls that came due, and
-   * gives the entries of triggers the file no longer names.
+   * Fires the clock triggers of a project whose minute came, and starts the polls that came due.
+   * A trigger the file does not name is skipped and stays on (choice 41): a checkout or a
+   * half-saved file must not turn it off.
    */
-  function fireClocks(project: string, entries: OnEntry[]): OnEntry[] {
+  function fireClocks(project: string, entries: OnEntry[]): void {
     const file = context.files.of(project);
     const place = { project, hash: projectHash(project) };
-    const gone: OnEntry[] = [];
     for (const entry of entries) {
       const trigger = file.triggers.find((one) => one.name === entry.trigger);
-      if (!trigger) {
-        gone.push(entry);
-        continue;
-      }
+      if (!trigger) continue;
       if (trigger.connector !== undefined && trigger.poll !== undefined) {
         // The poller keeps the problem of the trigger's connector folder.
         poller.tick(place, trigger, entry.at);
@@ -74,7 +92,6 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, sec
       });
       void context.pipeline.take(place, trigger, tickOf(trigger.name, minute)).catch(() => undefined);
     }
-    return gone;
   }
 
   return {
@@ -82,13 +99,11 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, sec
     answer: (call) => answer(context, call),
     async tick() {
       if (stopped) return;
-      const gone: OnEntry[] = [];
       for (const [project, entries] of byProject()) {
         const problems = context.files.of(project).problems;
         if (problems.length) noteProblem(project, entries, problems.join(" "));
-        else gone.push(...fireClocks(project, entries));
+        else fireClocks(project, entries);
       }
-      if (gone.length) store.setOn(store.on().filter((entry) => !gone.includes(entry)));
     },
     async checks(): Promise<DoctorCheck[]> {
       const checks: DoctorCheck[] = [];
