@@ -935,6 +935,11 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 41. **A trigger the file no longer names stays on.** The tick skips it, and only `sous trigger
     off` removes it from `on.json`. A `git checkout` of a branch without the file, a drive not
     mounted, or a file saved half way would otherwise turn a person's triggers off for good.
+42. **A trigger turned off during a poll takes no more of its deliveries and saves no cursor.** The
+    triggers part checks that the trigger is still on before each delivery, and once more before
+    it saves the cursor. A cursor saved past deliveries that were not taken would lose them, and
+    a trigger that is off takes nothing (4.2). A call that fails after the trigger turned off
+    logs nothing and counts no failure.
 
 ## 13. Build
 

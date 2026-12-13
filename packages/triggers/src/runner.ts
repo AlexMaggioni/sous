@@ -36,7 +36,7 @@ export interface ConnectorCall<V extends Verb> {
   name?: string;
   /** Defaults to CALL_LIMIT_MS. */
   timeoutMs?: number;
-  /** Values no failure's sentence may hold, such as the trigger's secrets. Stderr gives each as ***. */
+  /** Values no failure's sentence may hold, such as the trigger's secrets. Each reads ***. */
   mask?: string[];
 }
 
@@ -61,9 +61,26 @@ export interface ConnectorCall<V extends Verb> {
  *   ***. The call masks before it cuts, so no part of a value the cut falls inside is kept.
  * - The program's stderr reaches no failure other than the last one.
  *
- * Every failure is an Error whose message is a sentence that names the connector and the verb.
+ * Every failure is an Error whose message is a sentence that names the connector and the verb, in
+ * which each value of `mask` reads ***: the connector's own error, checkAnswer's problems and stderr.
  */
 export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
+  try {
+    return await callOnce(call);
+  } catch (error) {
+    throw new Error(masked((error as Error).message, call.mask ?? []));
+  }
+}
+
+/** The text with each of the values replaced by ***, the longest first. */
+export function masked(text: string, values: string[]): string {
+  let out = text;
+  for (const value of values.filter(Boolean).sort((a, b) => b.length - a.length)) out = out.split(value).join("***");
+  return out;
+}
+
+/** One call, as callConnector describes it, before its failure's sentence is masked. */
+async function callOnce<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
   const { verb } = call;
   const limit = call.timeoutMs ?? CALL_LIMIT_MS;
   const who = `The connector ${call.name ?? call.entry}`;

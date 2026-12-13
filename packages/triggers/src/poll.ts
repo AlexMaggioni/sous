@@ -11,7 +11,7 @@ import type { Trigger } from "./file.js";
 import { homeFiles, serverEnv, triggerKey } from "./home.js";
 import type { Pipeline } from "./pipeline.js";
 import type { Place } from "./request.js";
-import { callConnector, connectorEnv, Lanes } from "./runner.js";
+import { callConnector, connectorEnv, Lanes, masked } from "./runner.js";
 import type { Store } from "./store.js";
 
 /** The wait after a first failure, and the most a wait grows to, in milliseconds. */
@@ -27,13 +27,6 @@ const RECHECK_MS = 60_000;
 /** The wait after the n-th failure in a row, n from 1: 30 seconds, doubled each time, at most 30 minutes. */
 function retryAfter(failures: number): number {
   return Math.min(RETRY_FIRST_MS * 2 ** (failures - 1), RETRY_MOST_MS);
-}
-
-/** The sentence with each of the values replaced by ***, the longest first. */
-function masked(sentence: string, values: string[]): string {
-  let text = sentence;
-  for (const value of values.filter(Boolean).sort((a, b) => b.length - a.length)) text = text.split(value).join("***");
-  return text;
 }
 
 /** A value with the keys of each object in it sorted, at every depth, so JSON gives it one text. */
@@ -73,8 +66,8 @@ export interface PollerInputs {
   now: () => Date;
   /** The sous home, where secrets.env lives. */
   home: string;
-  /** The named secrets of secrets.env, by name. */
-  secrets: () => Record<string, string>;
+  /** The named secrets of secrets.env, by name, or the sentence that says why the file does not read. */
+  secrets: () => { secrets: Record<string, string> } | { problem: string };
 }
 
 /** The poller of a part. */
@@ -89,11 +82,16 @@ export function createPoller({ client, store, pipeline, now, home, secrets }: Po
 
   const plan = (key: string, on: string, wait: number) => plans.set(key, { on, next: now().getTime() + wait });
 
-  /** The secrets the trigger names, with their values. A name secrets.env lacks throws a sentence. */
+  /**
+   * The secrets the trigger names, with their values. A secrets.env that does not read throws the
+   * reader's sentence, and a name the file lacks throws a sentence too, so the poll fails.
+   */
   function secretsOf(trigger: Trigger): Record<string, string> {
     const names = trigger.secrets ?? [];
     if (!names.length) return {};
-    const all = secrets();
+    const read = secrets();
+    if ("problem" in read) throw new Error(read.problem);
+    const all = read.secrets;
     const given: Record<string, string> = {};
     for (const name of names) {
       const value = all[name];
@@ -154,7 +152,9 @@ export function createPoller({ client, store, pipeline, now, home, secrets }: Po
    * poll's deliveries go through the pipeline in order, and the cursor is saved after them, so a
    * poll repeated after a crash meets the ids it saw. An answer that comes after the trigger
    * turned off, or off and on again, is dropped: it takes no delivery and saves no cursor. A
-   * state that does not read or write logs one error line.
+   * trigger turned off while the deliveries are taken takes none after it, and saves no cursor
+   * (choice 42). A call that fails after the trigger turned off is dropped in silence. A state
+   * that does not read or write logs one error line.
    */
   async function poll(place: Place, trigger: Trigger, entry: string, on: string): Promise<void> {
     const key = triggerKey(place.hash, trigger.name);
@@ -170,7 +170,13 @@ export function createPoller({ client, store, pipeline, now, home, secrets }: Po
         const request = { settings: trigger.settings ?? {}, cursor };
         const answer = await callConnector({ entry, verb: "poll", name: trigger.connector, request, env, mask: values });
         if (!stillOn(place, trigger, on)) return;
-        if (cursor !== null) await Promise.all(answer.deliveries.map((delivery) => pipeline.take(place, trigger, delivery)));
+        if (cursor !== null) {
+          for (const delivery of answer.deliveries) {
+            if (!stillOn(place, trigger, on)) return;
+            await pipeline.take(place, trigger, delivery);
+          }
+          if (!stillOn(place, trigger, on)) return;
+        }
         store.changeState(key, now(), (changed) => {
           changed.cursor = answer.cursor;
           changed.cursorFor = belongs;
@@ -181,7 +187,7 @@ export function createPoller({ client, store, pipeline, now, home, secrets }: Po
         plan(key, on, trigger.poll!);
         if (cursor === null) store.log(noteOf(now(), place, trigger, "baseline", `The first poll set the cursor and skipped ${deliveries(answer.deliveries.length)}.`));
       } catch (error) {
-        await failed(place, trigger, on, masked((error as Error).message, values));
+        if (stillOn(place, trigger, on)) await failed(place, trigger, on, masked((error as Error).message, values));
       }
     } catch (error) {
       stateFailed(place, trigger, on, error, values);
