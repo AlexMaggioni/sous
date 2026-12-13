@@ -54,7 +54,7 @@ export async function triggerChecks(home: string, project: string, trigger: Trig
  *   polls would fail for a webhook secret it never reads.
  * - Each name must be in secrets.env with a value that is not empty, as a webhook's proof needs.
  * - A failed check names each missing secret and the file's path, never a value. A file that
- *   cannot be read fails with its path and the reason.
+ *   cannot be read fails with readSecrets's problem sentence, which names the file.
  */
 function secretsCheck(home: string, project: string, trigger: Trigger): DoctorCheck | undefined {
   const proof = trigger.webhook && (trigger.webhook.bearer ?? trigger.webhook.token ?? trigger.webhook.signature);
@@ -62,13 +62,9 @@ function secretsCheck(home: string, project: string, trigger: Trigger): DoctorCh
   if (names.length === 0) return undefined;
   const name = `trigger ${trigger.name} secrets`;
   const file = homeFiles(home).secrets;
-  let held: Record<string, string>;
-  try {
-    held = readSecrets(home);
-  } catch (error) {
-    return { name, state: "failed", text: `${project}: sous could not read ${file}: ${(error as Error).message}` };
-  }
-  const missing = names.filter((one) => !held[one]);
+  const read = readSecrets(home);
+  if ("problem" in read) return { name, state: "failed", text: `${project}: ${read.problem}` };
+  const missing = names.filter((one) => !read.secrets[one]);
   if (missing.length === 0) return { name, state: "ok", text: "ok" };
   const listed = missing.length === 1 ? `the secret ${missing[0]}` : `the secrets ${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
   return { name, state: "failed", text: `${project}: the trigger names ${listed}, which ${file} does not hold.` };
