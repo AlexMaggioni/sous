@@ -1,0 +1,77 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "CLICKUP_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "event": "taskCreated",
+    "history_items": [
+      {
+        "id": "2800763136717140857",
+        "type": 1,
+        "date": "1765620300000",
+        "field": "status",
+        "parent_id": "901200001",
+        "data": {
+          "status_type": "open"
+        },
+        "source": null,
+        "user": {
+          "id": 81234567,
+          "username": "Dana Reyes",
+          "email": "dana@example.com"
+        },
+        "before": {
+          "status": null,
+          "color": "#000000",
+          "type": "removed",
+          "orderindex": -1
+        },
+        "after": {
+          "status": "to do",
+          "color": "#d3d3d3",
+          "orderindex": 0,
+          "type": "open"
+        }
+      },
+      {
+        "id": "2800763136700363640",
+        "type": 1,
+        "date": "1765620300000",
+        "field": "task_creation",
+        "parent_id": "901200001",
+        "data": {},
+        "source": null,
+        "user": {
+          "id": 81234567,
+          "username": "Dana Reyes",
+          "email": "dana@example.com"
+        },
+        "before": null,
+        "after": null
+      }
+    ],
+    "task_id": "86c1aaa05",
+    "webhook_id": "4b67ac88-e506-4a29-9d42-26e504e3435e"
+  },
+  "prove": {
+    "secret": "CLICKUP_WEBHOOK_SECRET",
+    "header": "x-signature",
+    "hmac": "sha256"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "2800763136700363640",
+        "kind": "opened",
+        "item": "clickup:86c1aaa05"
+      }
+    ]
+  }
+}

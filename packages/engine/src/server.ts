@@ -17,7 +17,8 @@
 // request under /hooks/ skips every check: it goes to each part's hook in turn, with its raw body of
 // at most 1 MB, until one answers other than 404. The parts' timer calls each part's tick every
 // second, apart from the 30-second look, and skips a part whose last tick has not returned. The
-// server knows no part's package: `sous serve` hands it the factories.
+// server's stop waits 5 seconds at most for a tick under way. A part's answer with a status HTTP has
+// no place for becomes a 500. The server knows no part's package: `sous serve` hands it the factories.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -83,6 +84,8 @@ export interface ServerFile {
 
 const EVERY = 30_000;
 const BODY_LIMIT = 1024 * 1024;
+/** The ms the server's stop waits for the ticks under way before it stops the parts anyway. */
+const TICK_WAIT = 5000;
 /** The ms between two ticks of the parts' timer. */
 const TICK = 1000;
 /** A part's prefix: one word of letters, digits, - and _. */
@@ -188,6 +191,16 @@ function say(what: string, error: unknown): void {
   process.stderr.write(`sous: ${what} failed: ${error instanceof Error ? error.message : String(error)}\n`);
 }
 
+/**
+ * Sends a part's answer, or a 500 with a sentence when its status is not a whole number from 100 to
+ * 599, which HTTP has no place for. The part's mistake then goes to stderr only.
+ */
+function sendPart(response: ServerResponse, part: Part, what: string, got: { status: number; json: unknown }): void {
+  if (Number.isInteger(got.status) && got.status >= 100 && got.status <= 599) return send(response, got.status, JSON_TYPE, JSON.stringify(got.json));
+  say(`The ${what} of the part ${part.prefix}`, new Error(`it answered the status ${got.status}, and a status is a whole number from 100 to 599`));
+  fail(response, 500, `The part ${part.prefix} gave an answer the server cannot send.`);
+}
+
 /** Whether the request carries a body: a POST always, any other method when it says it has one. */
 const hasBody = (request: IncomingMessage) => request.method === "POST" || Number(request.headers["content-length"] ?? 0) > 0 || request.headers["transfer-encoding"] !== undefined;
 
@@ -261,7 +274,7 @@ async function hookRequest(request: IncomingMessage, response: ServerResponse, u
       say(`The hook of the part ${part.prefix}`, error);
       return fail(response, 500, "The server could not take this hook.");
     }
-    if (got.status !== 404) return send(response, got.status, JSON_TYPE, JSON.stringify(got.json));
+    if (got.status !== 404) return sendPart(response, part, "hook", got);
   }
   return fail(response, 404, "No part takes this hook.");
 }
@@ -315,7 +328,7 @@ function handler(home: HomePaths, options: ServeOptions, token: string, port: ()
     const part = parts.find((one) => one.prefix === path[2]);
     if (part) {
       const got = await part.answer({ method, parts: path.slice(3), query: url.searchParams, body });
-      return send(response, got.status, JSON_TYPE, JSON.stringify(got.json));
+      return sendPart(response, part, "call", got);
     }
     const answered = await answer(context, { method, parts: path.slice(2), query: url.searchParams, body });
     if ("data" in answered) return send(response, answered.status, answered.type, answered.data);
@@ -364,7 +377,7 @@ function looks(home: HomePaths, every: number): () => Promise<void> {
 /**
  * The parts' timer: every TICK ms, a tick of each part that has one and whose last tick returned. A
  * tick that throws prints its line, and the next one runs. The stop it gives clears the timer and
- * waits for the ticks under way.
+ * waits for the ticks under way, for TICK_WAIT ms at most, then prints the parts whose tick held it.
  */
 function ticks(parts: Part[]): () => Promise<void> {
   const under = new Map<Part, Promise<void>>();
@@ -381,7 +394,12 @@ function ticks(parts: Part[]): () => Promise<void> {
   }, TICK);
   return async () => {
     clearInterval(timer);
-    await Promise.all(under.values());
+    let wait: NodeJS.Timeout | undefined;
+    const late = new Promise<"late">((done) => (wait = setTimeout(() => done("late"), TICK_WAIT)));
+    const ended = await Promise.race([Promise.all(under.values()), late]);
+    clearTimeout(wait);
+    if (ended !== "late") return;
+    for (const part of under.keys()) say(`The tick of the part ${part.prefix}`, new Error(`it did not return within ${TICK_WAIT / 1000} seconds, and the server stops without it`));
   };
 }
 

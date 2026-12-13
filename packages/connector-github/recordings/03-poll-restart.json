@@ -1,0 +1,272 @@
+{
+  "verb": "poll",
+  "settings": {
+    "repo": "acme/app"
+  },
+  "secrets": {
+    "GITHUB_TOKEN": "test-token"
+  },
+  "cursor": {
+    "from": "02-poll-kinds.json"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/repos/acme/app/issues/events?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 15500000113,
+            "node_id": "IE_15500000113",
+            "url": "https://api.github.com/repos/acme/app/issues/events/15500000113",
+            "actor": {
+              "login": "octocat",
+              "id": 583231,
+              "type": "User"
+            },
+            "event": "closed",
+            "commit_id": null,
+            "commit_url": null,
+            "created_at": "2026-12-13T11:01:00Z",
+            "state_reason": "completed",
+            "issue": {
+              "id": 2701,
+              "number": 3,
+              "title": "Add a dark mode",
+              "body": "The page is too bright at night.",
+              "html_url": "https://github.com/acme/app/issues/3",
+              "repository_url": "https://api.github.com/repos/acme/app",
+              "state": "closed",
+              "labels": [
+                {
+                  "id": 4011,
+                  "name": "sous",
+                  "color": "0e8a16"
+                },
+                {
+                  "id": 4014,
+                  "name": "ready",
+                  "color": "fbca04"
+                }
+              ],
+              "user": {
+                "login": "octocat",
+                "id": 583231,
+                "type": "User"
+              },
+              "assignee": {
+                "login": "mona",
+                "id": 2154,
+                "type": "User"
+              },
+              "assignees": [
+                {
+                  "login": "mona",
+                  "id": 2154,
+                  "type": "User"
+                }
+              ],
+              "created_at": "2026-12-10T09:00:00Z",
+              "updated_at": "2026-12-13T11:01:00Z",
+              "closed_at": "2026-12-13T11:01:00Z"
+            }
+          },
+          {
+            "id": 15500000112,
+            "node_id": "IE_15500000112",
+            "url": "https://api.github.com/repos/acme/app/issues/events/15500000112",
+            "actor": {
+              "login": "mona",
+              "id": 2154,
+              "type": "User"
+            },
+            "event": "labeled",
+            "commit_id": null,
+            "commit_url": null,
+            "created_at": "2026-12-13T11:00:00Z",
+            "label": {
+              "name": "ready",
+              "color": "fbca04"
+            },
+            "issue": {
+              "id": 2701,
+              "number": 3,
+              "title": "Add a dark mode",
+              "body": "The page is too bright at night.",
+              "html_url": "https://github.com/acme/app/issues/3",
+              "repository_url": "https://api.github.com/repos/acme/app",
+              "state": "closed",
+              "labels": [
+                {
+                  "id": 4011,
+                  "name": "sous",
+                  "color": "0e8a16"
+                },
+                {
+                  "id": 4014,
+                  "name": "ready",
+                  "color": "fbca04"
+                }
+              ],
+              "user": {
+                "login": "octocat",
+                "id": 583231,
+                "type": "User"
+              },
+              "assignee": {
+                "login": "mona",
+                "id": 2154,
+                "type": "User"
+              },
+              "assignees": [
+                {
+                  "login": "mona",
+                  "id": 2154,
+                  "type": "User"
+                }
+              ],
+              "created_at": "2026-12-10T09:00:00Z",
+              "updated_at": "2026-12-13T11:01:00Z",
+              "closed_at": "2026-12-13T11:01:00Z"
+            }
+          },
+          {
+            "id": 15500000111,
+            "node_id": "IE_15500000111",
+            "url": "https://api.github.com/repos/acme/app/issues/events/15500000111",
+            "actor": {
+              "login": "octocat",
+              "id": 583231,
+              "type": "User"
+            },
+            "event": "milestoned",
+            "commit_id": null,
+            "commit_url": null,
+            "created_at": "2026-12-13T10:10:00Z",
+            "milestone": {
+              "title": "v1"
+            },
+            "issue": {
+              "id": 2701,
+              "number": 3,
+              "title": "Add a dark mode",
+              "body": "The page is too bright at night.",
+              "html_url": "https://github.com/acme/app/issues/3",
+              "repository_url": "https://api.github.com/repos/acme/app",
+              "state": "closed",
+              "labels": [
+                {
+                  "id": 4011,
+                  "name": "sous",
+                  "color": "0e8a16"
+                },
+                {
+                  "id": 4014,
+                  "name": "ready",
+                  "color": "fbca04"
+                }
+              ],
+              "user": {
+                "login": "octocat",
+                "id": 583231,
+                "type": "User"
+              },
+              "assignee": {
+                "login": "mona",
+                "id": 2154,
+                "type": "User"
+              },
+              "assignees": [
+                {
+                  "login": "mona",
+                  "id": 2154,
+                  "type": "User"
+                }
+              ],
+              "created_at": "2026-12-10T09:00:00Z",
+              "updated_at": "2026-12-13T11:01:00Z",
+              "closed_at": "2026-12-13T11:01:00Z"
+            }
+          },
+          {
+            "id": 15500000110,
+            "node_id": "IE_15500000110",
+            "url": "https://api.github.com/repos/acme/app/issues/events/15500000110",
+            "actor": {
+              "login": "octocat",
+              "id": 583231,
+              "type": "User"
+            },
+            "event": "renamed",
+            "commit_id": null,
+            "commit_url": null,
+            "created_at": "2026-12-13T10:09:30Z",
+            "rename": {
+              "from": "Dark mode",
+              "to": "Add a dark mode"
+            },
+            "issue": {
+              "id": 2701,
+              "number": 3,
+              "title": "Add a dark mode",
+              "body": "The page is too bright at night.",
+              "html_url": "https://github.com/acme/app/issues/3",
+              "repository_url": "https://api.github.com/repos/acme/app",
+              "state": "closed",
+              "labels": [
+                {
+                  "id": 4011,
+                  "name": "sous",
+                  "color": "0e8a16"
+                },
+                {
+                  "id": 4014,
+                  "name": "ready",
+                  "color": "fbca04"
+                }
+              ],
+              "user": {
+                "login": "octocat",
+                "id": 583231,
+                "type": "User"
+              },
+              "assignee": {
+                "login": "mona",
+                "id": 2154,
+                "type": "User"
+              },
+              "assignees": [
+                {
+                  "login": "mona",
+                  "id": 2154,
+                  "type": "User"
+                }
+              ],
+              "created_at": "2026-12-10T09:00:00Z",
+              "updated_at": "2026-12-13T11:01:00Z",
+              "closed_at": "2026-12-13T11:01:00Z"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "15500000112",
+        "kind": "labeled",
+        "item": "github:acme/app#3"
+      },
+      {
+        "id": "15500000113",
+        "kind": "closed",
+        "item": "github:acme/app#3"
+      }
+    ],
+    "cursor": "15500000113"
+  }
+}

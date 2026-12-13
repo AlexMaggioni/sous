@@ -69,6 +69,8 @@ export interface TriggerRow {
   workflow?: string;
   /** For a clock trigger, its cron line. */
   clock?: string;
+  /** For a webhook trigger, the full address its sender posts to: the server's, then /hooks/<project>/<trigger>. */
+  address?: string;
   /** For a clock trigger that is on and reads, the next minute it fires, as an ISO time. */
   next?: string;
   /** The problems of the trigger file, in sentences. A trigger whose file has a problem does not fire. */
