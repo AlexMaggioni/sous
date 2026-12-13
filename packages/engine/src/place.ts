@@ -45,6 +45,11 @@ function topOf(dir: string): string | undefined {
  */
 const fromTop = (top: string, dir: string): string => relative(realpathSync.native(top), realpathSync.native(dir));
 
+/** True when the folder is in a git repository, with a commit or not. */
+export function inRepository(dir: string): boolean {
+  return topOf(dir) !== undefined;
+}
+
 /** True when the folder is in a git repository with a commit, so a worktree can branch from its HEAD. */
 export function hasCommit(dir: string): boolean {
   try {

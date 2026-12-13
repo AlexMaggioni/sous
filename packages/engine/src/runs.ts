@@ -15,7 +15,7 @@ import { Missing, Problem } from "./errors.js";
 import { appendEvents } from "./events.js";
 import { ensureHome, type HomePaths } from "./home.js";
 import { alive, newRunId } from "./lock.js";
-import { copyInto, createNotes, hasCommit, isFolder, makePlace, removePlace } from "./place.js";
+import { copyInto, createNotes, hasCommit, inRepository, isFolder, makePlace, removePlace } from "./place.js";
 import type { Plan, SessionSettings } from "./plan.js";
 import type { RunRecord } from "./record.js";
 import type { Fetched } from "./remote.js";
@@ -268,13 +268,14 @@ export function makeRun(home: HomePaths, plan: Plan, launch: Launch, checked: Ch
 
 /**
  * Throws the problem that stops the begin of a queued run (triggers design 9.3): its project folder
- * is gone, with the start's sentence, or the worktree it wants has no commit to start from. A run
- * `from` a remote gets its commit from the fetch.
+ * is gone, with the start's sentence, or the worktree it wants is in a repository with no commit to
+ * start from. A folder in no repository works in place, as makePlace decides. A run `from` a remote
+ * gets its commit from the fetch.
  */
 export function checkBegin(record: RunRecord): void {
   const { projectDir } = record;
   if (!isFolder(projectDir)) throw new Problem(`The project folder ${projectDir} is not a folder.`);
-  if (record.start?.place === "worktree" && !record.start.from && !hasCommit(projectDir)) {
+  if (record.start?.place === "worktree" && !record.start.from && inRepository(projectDir) && !hasCommit(projectDir)) {
     throw new Problem(`The project folder ${projectDir} has no git commit, so sous cannot make the run's worktree.`);
   }
 }
