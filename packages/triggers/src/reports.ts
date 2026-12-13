@@ -316,7 +316,7 @@ export function createReports({ client, store, home, now, lane, secrets, base, d
     try {
       return await lane(one.key, async () => {
         if (stopped) return SKIPPED;
-        await callConnector({ entry: found.entry, verb: "report", request, env: connectorEnv(base(), values), name: one.target.connector });
+        await callConnector({ entry: found.entry, verb: "report", request, env: connectorEnv(base(), values), name: one.target.connector, mask: Object.values(values) });
         return undefined;
       });
     } catch (error) {
