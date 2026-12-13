@@ -1,0 +1,94 @@
+{
+  "verb": "poll",
+  "settings": { "team": "9012345678" },
+  "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
+  "cursor": { "from": "01-poll-baseline.json" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/v2/team/9012345678/task?order_by=updated&reverse=true&subtasks=true&include_closed=true&date_updated_gt=1765620000000&page=0" },
+      "response": {
+        "status": 200,
+        "body": {
+          "tasks": [
+            {
+              "id": "86c1aaa01",
+              "custom_id": null,
+              "name": "Fix the login page",
+              "text_content": "The login page loops after a wrong password.",
+              "status": { "status": "in progress", "color": "#4194f6", "type": "custom", "orderindex": 1 },
+              "date_created": "1765500000000",
+              "date_updated": "1765620060000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [{ "name": "sous", "tag_fg": "#800000", "tag_bg": "#800000" }],
+              "url": "https://app.clickup.com/t/86c1aaa01",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            },
+            {
+              "id": "86c1aaa02",
+              "custom_id": null,
+              "name": "Add a dark theme",
+              "text_content": "The settings page needs a dark theme.",
+              "status": { "status": "to do", "color": "#d3d3d3", "type": "open", "orderindex": 0 },
+              "date_created": "1765620090000",
+              "date_updated": "1765620090000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [],
+              "url": "https://app.clickup.com/t/86c1aaa02",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            },
+            {
+              "id": "86c1aaa03",
+              "custom_id": null,
+              "name": "Old bug",
+              "text_content": "",
+              "status": { "status": "complete", "color": "#6bc950", "type": "closed", "orderindex": 2 },
+              "date_created": "1765400000000",
+              "date_updated": "1765620120000",
+              "date_closed": "1765620120000",
+              "date_done": "1765620120000",
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [],
+              "url": "https://app.clickup.com/t/86c1aaa03",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            },
+            {
+              "id": "86c1aaa04",
+              "custom_id": null,
+              "name": "Follow-up from the run",
+              "text_content": "",
+              "status": { "status": "to do", "color": "#d3d3d3", "type": "open", "orderindex": 0 },
+              "date_created": "1765620180000",
+              "date_updated": "1765620180000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 90000001, "username": "Sous Agent", "email": "agent@example.com" },
+              "tags": [],
+              "url": "https://app.clickup.com/t/86c1aaa04",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/v2/user" },
+      "response": {
+        "status": 200,
+        "body": { "user": { "id": 90000001, "username": "Sous Agent", "email": "agent@example.com", "color": "#7b68ee", "profilePicture": null } }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      { "id": "86c1aaa01@1765620060000", "kind": "updated", "item": "clickup:86c1aaa01" },
+      { "id": "86c1aaa02@1765620090000", "kind": "opened", "item": "clickup:86c1aaa02" },
+      { "id": "86c1aaa03@1765620120000", "kind": "closed", "item": "clickup:86c1aaa03" },
+      { "id": "86c1aaa04@1765620180000", "kind": "opened", "item": "clickup:86c1aaa04" }
+    ],
+    "cursor": "1765620180000"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "verb": "report",
+  "settings": {},
+  "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
+  "request": {
+    "item": "clickup:86c1aaa01",
+    "delivery": {
+      "id": "86c1aaa01@1765620060000",
+      "source": "clickup",
+      "kind": "updated",
+      "item": "clickup:86c1aaa01",
+      "at": "2025-12-13T10:01:00.000Z",
+      "raw": null
+    },
+    "status": "done",
+    "text": "sous finished the run implement-ticket.",
+    "run": "r-20251213-0001",
+    "link": "https://github.com/acme/app/pull/7",
+    "results": { "pr_url": "https://github.com/acme/app/pull/7" }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v2/task/86c1aaa01/comment",
+        "body": { "comment_text": "sous finished the run implement-ticket.\nhttps://github.com/acme/app/pull/7", "notify_all": false }
+      },
+      "response": { "status": 200, "body": { "id": "90120000458", "hist_id": "26508", "date": 1765620900000 } }
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "verb": "poll",
+  "settings": { "team": "9012345678" },
+  "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
+  "cursor": { "from": "02-poll-kinds.json" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/v2/team/9012345678/task?order_by=updated&reverse=true&subtasks=true&include_closed=true&date_updated_gt=1765620180000&page=0" },
+      "response": {
+        "status": 200,
+        "body": {
+          "tasks": [
+            {
+              "id": "86c1aaa01",
+              "custom_id": null,
+              "name": "Fix the login page",
+              "text_content": "The login page loops after a wrong password.",
+              "status": { "status": "review", "color": "#a875ff", "type": "custom", "orderindex": 2 },
+              "date_created": "1765500000000",
+              "date_updated": "1765620240000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [{ "name": "sous", "tag_fg": "#800000", "tag_bg": "#800000" }],
+              "url": "https://app.clickup.com/t/86c1aaa01",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [{ "id": "86c1aaa01@1765620240000", "kind": "updated", "item": "clickup:86c1aaa01" }],
+    "cursor": "1765620240000"
+  }
+}
