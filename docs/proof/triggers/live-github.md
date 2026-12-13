@@ -119,7 +119,7 @@ Run each command in the project folder.
 | 3 | `sous trigger on issues-labeled` | The trigger is on. |
 | 4 | `sous trigger log issues-labeled`, after 30 seconds | One `baseline` line. No run starts. |
 | 5 | On GitHub, with the account that made the token, add the label `sous` to the issue | |
-| 6 | `sous trigger log issues-labeled`, within a minute | A line for the `labeled` delivery, its item `github:<you>/sous-live-github#1`, its actor your login and not a bot, the outcome `started` and the run's id. |
+| 6 | `sous trigger log issues-labeled`, within a minute | A line for the delivery, with the outcome `started` and the run's id. With `--json`, its item is `github:<you>/sous-live-github#1`. The run's `event.json` gives the kind `labeled` and the actor, your login with `bot: false`. |
 | 7 | `sous status <run>` | The run is `done`, with the result `pr_url`. |
 | 8 | The issue on GitHub | A comment that says the run started, then one that says it finished, with the pull request's link. The `<!-- sous -->` mark does not show. |
 | 9 | The pull request on GitHub | One pull request, `A line for issue 1`. |
@@ -234,7 +234,7 @@ lines, with their own ids.
 
 ### Where the story and the product differ
 
-- Step 6 says the log line gives the delivery's actor. `sous trigger log` prints the time, the
+- Step 6 said the log line gives the delivery's kind and actor, and was reworded after part A to match the product. `sous trigger log` prints the time, the
   trigger, the delivery's id, the outcome, the run and its status, and its JSON line has `item`
   and `title`, but no actor and no kind (`TriggerLogLine` in `packages/sdk/src/triggers.ts`, and
   design 4.4 names none). The actor is on the saved delivery and the run's `event.json`. The
@@ -302,7 +302,7 @@ This part needs a public address for the sous server. A tunnel such as
 | Step | Action | What it shows when it works |
 |---|---|---|
 | 5 | GitHub's webhook page, Recent Deliveries | The `ping` answered 202. |
-| 6 | Comment `go` on the issue, from your own account | `sous trigger log comment-go` gives a `commented` delivery, `started`. Its id is the `X-GitHub-Delivery` of the request on GitHub's page. |
+| 6 | Comment `go` on the issue, from your own account | `sous trigger log comment-go` gives a line for the delivery, `started`. Its id is the `X-GitHub-Delivery` of the request on GitHub's page. The run's `event.json` gives the kind `commented`. |
 | 7 | The issue | The started and finished comments, with the new pull request's link. |
 | 8 | `sous trigger log comment-go` | The webhooks of the run's own comments, from your account with the mark, give `bot`, and no run. |
 | 9 | Recent Deliveries, Redeliver on the `go` comment | The log gives `duplicate`. |
