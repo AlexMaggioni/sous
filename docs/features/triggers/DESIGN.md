@@ -791,7 +791,9 @@ The SDK's client gets these calls, with their types in `sdk/src/triggers.ts`. `s
 the trigger calls as tools.
 
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
-trigger, the delivery's id, item and title, the outcome, the run when one was made, and why.
+trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
+about the whole part, such as a reports.json that does not read, has an empty project and
+trigger, so only the unfiltered log shows it.
 
 ## 11. Files under the home
 

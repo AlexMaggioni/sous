@@ -148,6 +148,7 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
   /**
    * The runs followed, read from reports.json once. A file that does not read is set aside as
    * reports.json.damaged with one error line in the log, and the part follows the runs after it.
+   * When the rename fails, the line names its code, and the next save writes over the file.
    */
   function followed(): Followed[] {
     if (runs) return runs;
@@ -157,13 +158,19 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
       runs = read.runs as Followed[];
     } catch (error) {
       runs = [];
-      store.setReportsAside();
+      let aside = "sous set it aside as reports.json.damaged";
+      try {
+        store.setReportsAside();
+      } catch (failure) {
+        const code = (failure as NodeJS.ErrnoException).code;
+        aside = `sous could not set it aside as reports.json.damaged${code ? ` (${code})` : ""}, and writes over it`;
+      }
       store.log({
         at: now().toISOString(),
         project: "",
         trigger: "",
         outcome: "error",
-        why: `~/.sous/triggers/reports.json does not read: ${(error as Error).message} sous set it aside as reports.json.damaged, and sends no report of the runs it held.`,
+        why: `~/.sous/triggers/reports.json does not read: ${(error as Error).message} ${aside}, and sends no report of the runs it held.`,
       });
     }
     return runs;
