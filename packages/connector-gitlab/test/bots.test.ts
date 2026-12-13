@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReportRequest } from "@sous-run/connector";
-import { eventDelivery, type GitLabEvent } from "../src/index.js";
+import { eventDelivery, isBot, type GitLabEvent } from "../src/index.js";
 import { accepted, poll, receive, report } from "./helpers/call.js";
 import { recording, type Exchange } from "./helpers/replay.js";
 
@@ -87,4 +87,9 @@ test("report ends the note with the mark, with a link and without one", async ()
   const { link: _link, ...plain } = request;
   const notes = [{ request: { method: "POST", path: "/projects/acme%2Fapp/issues/3/notes" }, response: { status: 201, body: { id: 512 } } }];
   assert.equal(sent(await report(notes, plain)), `sous finished run r-1.\n\n${mark}`);
+});
+
+test("the bot names of older GitLab count, and a person's name that only starts like one does not", () => {
+  for (const name of ["project_42_bot", "project_42_bot1", "project_42_bot_4ffca233", "group_7_bot_9a1b"]) assert.equal(isBot(name), true, name);
+  for (const name of ["project_42_botany", "project_42", "dana"]) assert.equal(isBot(name), false, name);
 });

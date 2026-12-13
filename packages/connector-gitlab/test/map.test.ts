@@ -135,7 +135,7 @@ test("a comment on an issue gives commented with the note's id, text and link", 
   });
 });
 
-test("a system note, a note on a merge request and an event of another action give nothing", () => {
+test("a system note, a note on a merge request and an event on a merge request give nothing", () => {
   const note = (over: object): GitLabEvent => ({
     id: 208,
     action_name: "commented on",
@@ -154,7 +154,8 @@ test("a system note, a note on a merge request and an event of another action gi
   });
   assert.equal(eventDelivery(note({ system: true }), context, issue), null);
   assert.equal(eventDelivery(note({ noteable_type: "MergeRequest", noteable_iid: 9 }), context), null);
-  assert.equal(eventDelivery(issueEvent(209, "updated", "2026-12-11T10:10:00.000Z"), context, issue), null);
+  const other = eventDelivery(issueEvent(209, "updated", "2026-12-11T10:10:00.000Z"), context, issue);
+  assert.deepEqual([other?.id, other?.kind, other?.fields], ["event-209", "updated", { state: "opened" }]);
   assert.equal(eventDelivery({ ...issueEvent(210, "opened", "2026-12-11T10:10:00.000Z"), target_type: "MergeRequest" }, context), null);
 });
 

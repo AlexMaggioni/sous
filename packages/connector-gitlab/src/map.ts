@@ -64,13 +64,15 @@ export interface Context {
   self?: string;
 }
 
-/** The names GitLab gives the bot user of a project or group access token. */
-const BOT_NAME = /^(project|group)_\d+_bot_/;
+/**
+ * The names GitLab gives the bot user of a project or group access token: `project_<id>_bot_<random>`
+ * and `group_<id>_bot_<random>`, and on older GitLab `project_<id>_bot` and `project_<id>_bot<n>`.
+ */
+const BOT_NAME = /^(project|group)_\d+_bot(\d*|_\w+)$/;
 
 /**
  * Whether a username is a bot's: the account the user setting names as sous's own, or a bot user
- * GitLab makes for a project or group access token, named `project_<id>_bot_<random>` or
- * `group_<id>_bot_<random>`. The token's own user is no bot, as it is often the person's own.
+ * GitLab makes for a project or group access token (BOT_NAME). The token's own user is no bot, as it is often the person's own.
  */
 export function isBot(username: string, self?: string): boolean {
   return (self !== undefined && self !== "" && username === self) || BOT_NAME.test(username);
@@ -137,7 +139,8 @@ const STATE_OF = { opened: "opened", closed: "closed", reopened: "opened" } as c
 /**
  * The delivery of one event of the events API, or null for an event it does not map. An issue
  * event whose action_name is opened (or created), closed or reopened gives that kind, with the id
- * `event-<id>`. A "commented on" event of a note that is not a system note, on an issue, gives
+ * `event-<id>`. An issue event of another action_name keeps that word as its kind, with the issue's
+ * state when the issue is given. A "commented on" event of a note that is not a system note, on an issue, gives
  * `commented` with the id `note-<note id>`, which a Note Hook of the same note gives too. The issue,
  * when given, adds the title, the link, the labels and the state; the state of opened, closed and
  * reopened comes from the kind. raw is the event.
@@ -160,19 +163,20 @@ export function eventDelivery(event: GitLabEvent, context: Context, issue?: GitL
       raw: event,
     };
   }
-  const kind = ISSUE_KINDS[event.action_name];
-  if (event.target_type !== "Issue" || !kind || typeof event.target_iid !== "number") return null;
+  if (event.target_type !== "Issue" || !event.action_name || typeof event.target_iid !== "number") return null;
+  const known = ISSUE_KINDS[event.action_name];
+  const kind = known ?? event.action_name;
   const { title, link } = described(issue, event.target_title);
   return {
     id: `event-${event.id}`,
     kind,
     ...common(event.target_iid, event.author, context),
     ...(title ? { title } : {}),
-    ...(kind === "opened" && issue?.description ? { body: issue.description } : {}),
+    ...(known === "opened" && issue?.description ? { body: issue.description } : {}),
     ...(link ? { link } : {}),
     at: isoTime(event.created_at),
     ...(issue ? { labels: issue.labels } : {}),
-    fields: { state: STATE_OF[kind] },
+    fields: { state: known ? STATE_OF[known] : (issue?.state ?? null) },
     raw: event,
   };
 }
@@ -291,6 +295,7 @@ function issueHook(payload: unknown, context: Context): Delivery[] {
   if (action === "open") return [make("opened", "", {}, issue.description)];
   if (action === "close") return [make("closed", "", {})];
   if (action === "reopen") return [make("reopened", "", {})];
+  if (action && action !== "update") return [make(action, "", {})];
   if (action !== "update") return [];
   const changes = at(payload, "changes");
   const deliveries: Delivery[] = [];
@@ -307,9 +312,14 @@ function issueHook(payload: unknown, context: Context): Delivery[] {
   const assignees = at(changes, "assignees");
   if (assignees) {
     const had = new Set(list(at(assignees, "previous")).map((user) => at(user, "username")));
+    const has = new Set(list(at(assignees, "current")).map((user) => at(user, "username")));
     for (const user of list(at(assignees, "current"))) {
       const name = text(at(user, "username"));
       if (name && !had.has(name)) deliveries.push(make("assigned", `-${name}`, { assignee: name }));
+    }
+    for (const user of list(at(assignees, "previous"))) {
+      const name = text(at(user, "username"));
+      if (name && !has.has(name)) deliveries.push(make("unassigned", `-${name}`, { assignee: name }));
     }
   }
   const keys = changes !== null && typeof changes === "object" ? Object.keys(changes) : [];
@@ -354,10 +364,11 @@ function noteHook(payload: unknown, context: Context): Delivery[] {
 /**
  * The deliveries of one webhook body. An Issue Hook (object_kind issue) gives opened, closed or
  * reopened for the actions open, close and reopen. An update gives labeled and unlabeled for each
- * label its changes add or remove, assigned for each assignee they add, and updated when they change
+ * label its changes add or remove, assigned and unassigned for each assignee they add or remove,
+ * and updated when they change
  * anything else than labels, assignees and GitLab's bookkeeping (updated_at, updated_by_id,
  * last_edited_at, last_edited_by_id). Their ids are `issue-<id>-<at>-<kind>`, with the label's id
- * or the assignee's username after a dash. A Note Hook (object_kind note) of a new comment on an
+ * or the assignee's username after a dash. Another action keeps GitLab's word as its kind. A Note Hook (object_kind note) of a new comment on an
  * issue, not a system note, gives commented with the id `note-<id>`. Every other body gives none.
  */
 export function hookDeliveries(payload: unknown, context: Context): Delivery[] {
