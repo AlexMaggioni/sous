@@ -1378,8 +1378,10 @@ for an older `sous serve` that still runs, through its `~/.sous/serve.json`, and
 it, since an old server would take the new runs for its own.
 
 The packages are named `@sous-run/engine`, `@sous-run/sdk`, `@sous-run/cli2` and
-`@sous-run/view2`. `@sous-run/engine` was the name of the 0.1.0 engine and is still on npm at that
-version. The new engine takes the name back at the next release.
+`@sous-run/view2`. `@sous-run/engine` was the name of the 0.1.0 engine, but the npm registry has
+no package of that name any more: on 2026-12-12 it answered 404 for it, as for `@sous-run/sdk`.
+So both are new to npm at the next release, and CONTRIBUTING.md has the owner publish each
+package npm does not have yet once by hand, so its trusted publisher can be set.
 
 Who imports whom: `engine` imports `harnesses` and the types of `sdk`. `cli2` imports `sdk` and
 `engine`, the second only to run the server in `sous serve`. `view2` imports `sdk`. `sdk` imports
