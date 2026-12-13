@@ -84,7 +84,8 @@ function triggerOf(file: TriggerFile, project: string, name: unknown): Trigger {
 /**
  * GET /triggers?project=: each trigger of the project's file. A file with problems that names no
  * trigger, such as one that does not read as YAML, is refused with its problems. A file with
- * problems that still names triggers gives the problems on each row.
+ * problems that still names triggers gives the problems on each row. A trigger that takes
+ * webhooks, by takesWebhooks, gives its address.
  */
 function list(context: Context, query: URLSearchParams): TriggerRow[] {
   const project = projectOf(query.get("project") ?? undefined);
@@ -98,7 +99,7 @@ function list(context: Context, query: URLSearchParams): TriggerRow[] {
     const row: TriggerRow = { name: trigger.name, source: trigger.source, on: on.has(trigger.name) };
     if (trigger.workflow) row.workflow = trigger.workflow;
     if (trigger.clock) row.clock = trigger.clock;
-    if (trigger.webhook) row.address = `${context.url}/hooks/${projectHash(project)}/${trigger.name}`;
+    if (takesWebhooks(trigger)) row.address = `${context.url}/hooks/${projectHash(project)}/${trigger.name}`;
     if (trigger.cron && row.on && !problem) {
       const minute = next(trigger.cron, context.now());
       if (minute) row.next = minute.toISOString();
@@ -108,6 +109,15 @@ function list(context: Context, query: URLSearchParams): TriggerRow[] {
     if (line) row.last = line;
     return row;
   });
+}
+
+/**
+ * Whether a trigger takes webhooks at its address, design 4.2: the generic webhook, and a
+ * connector trigger without poll, whose webhooks go to its connector's receive. The hook hands
+ * those to receive whatever verbs the connector lists, so this does not read the connector.
+ */
+function takesWebhooks(trigger: Trigger): boolean {
+  return trigger.webhook !== undefined || (trigger.connector !== undefined && trigger.poll === undefined);
 }
 
 /** The names a switch names: its names, or every one of `all` when it says all. */

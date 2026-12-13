@@ -135,7 +135,7 @@ export const MCP_TOOLS: Tool[] = [
   ),
   tool(
     "list_triggers",
-    "Lists the triggers of the project's .sous/triggers.yaml as JSON: each with its source, whether it is on on this machine, its workflow, its problem, the next minute of a clock and its last line in the delivery log.",
+    "Lists the triggers of the project's .sous/triggers.yaml as JSON: each with its source, whether it is on on this machine, its workflow, its problem, the webhook address of a trigger that takes webhooks, the next minute of a clock and its last line in the delivery log.",
     { project: PROJECT },
   ),
   tool("turn_on_triggers", "Turns triggers of the project on for this machine, as `sous trigger on` does, and gives the names it turned on as JSON.", { project: PROJECT, names: NAMES, all: ALL("every trigger of the project's file") }),

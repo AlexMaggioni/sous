@@ -16,7 +16,7 @@ import type { Command } from "./runs.js";
 /** The project folder of a call: --project, read from the folder sous runs in, else that folder. */
 const projectOf = (parsed: Parsed): string => resolve(valueOf(parsed, "project") ?? ".");
 
-/** What `trigger list` prints of a row: its line, then a webhook's address, a clock's next minute, the problem and the last log line. */
+/** What `trigger list` prints of a row: its line, then the address of a trigger that takes webhooks, a clock's next minute, the problem and the last log line. */
 function rowText(row: TriggerRow): string[] {
   const source = row.clock !== undefined ? `${row.source} ${row.clock}` : row.source;
   const lines = [`${row.name}  ${row.on ? "on" : "off"}  ${source}${row.workflow !== undefined ? `  workflow ${row.workflow}` : ""}`];
