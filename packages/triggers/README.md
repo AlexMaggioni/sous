@@ -42,6 +42,6 @@ and its name.
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
 | `triggers/state/<key>.json` | The ids of the deliveries that passed the bot and duplicate checks and the filter in the last 30 days (none for a clock), the clock's last minute, and the file's problem once logged. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
-| `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. |
+| `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. A file that does not read becomes `reports.json.damaged`. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, one per webhook refused, and one per failed report. |
 | `secrets.env` | The named secrets a webhook's proof uses, one `NAME=value` per line. The part reads it and never writes it. |
