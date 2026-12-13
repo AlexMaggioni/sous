@@ -27,6 +27,7 @@ triggers.
 | `src/template.ts` | `{{ path }}` templates, and the paths that were empty. |
 | `src/request.ts` | The `POST /runs` request a delivery makes. |
 | `src/pipeline.ts` | The checks a delivery goes through, the run request, and the log line. |
+| `src/items.ts` | Work items: whether an item is busy, the runs each started, and the items dropped after 30 days. |
 | `src/store.ts` | The files under `~/.sous/triggers/`, each written whole and renamed. |
 | `src/home.ts` | The paths of those files, a project's hash, a trigger's key, and the secrets of `secrets.env`. |
 | `schema/triggers.schema.json` | The JSON schema of `.sous/triggers.yaml`, for editors. |
@@ -39,7 +40,8 @@ and its name.
 | File | What it holds |
 |---|---|
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
-| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot and duplicate checks and the filter in the last 30 days (none for a clock), the clock's last minute, and the file's problem once logged. |
+| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot, duplicate, filter and busy checks in the last 30 days (none for a clock), the clock's last minute, and the file's problem once logged. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
+| `triggers/items.json` | By trigger key, each item a run was made for, with each run's id and when its run request answered. An item whose runs all ended is dropped 30 days after its latest run. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, and one per webhook refused. |
 | `secrets.env` | The named secrets a webhook's proof uses, one `NAME=value` per line. The part reads it and never writes it. |

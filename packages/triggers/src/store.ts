@@ -1,5 +1,5 @@
 // The triggers part's files under the home (triggers design 11): on.json, each trigger's state and
-// saved deliveries, and the delivery log. Each file but the log is written whole to a temporary
+// saved deliveries, the work items, and the delivery log. Each file but the log is written whole to a temporary
 // name and renamed, so a crash never leaves half a file. The log only grows, one line per append,
 // a reader skips a line a crash cut short, and the next line starts on a line of its own. Every
 // call is synchronous, so a read and the write after it never interleave with another. A
@@ -11,6 +11,7 @@ import { dirname } from "node:path";
 import type { Delivery } from "@sous-run/connector";
 import type { TriggerLogLine } from "@sous-run/sdk";
 import { homeFiles } from "./home.js";
+import type { Items } from "./items.js";
 
 /** A trigger turned on, on this machine. */
 export interface OnEntry {
@@ -132,6 +133,16 @@ export function openStore(home: string) {
       change(state);
       writeWhole(files.state(key), `${JSON.stringify(state, null, 2)}\n`);
       states.set(key, { stamp: stampOf(files.state(key)), state: structuredClone(state) });
+    },
+    /** The work items of every trigger, read now. */
+    items(): Items {
+      return JSON.parse(readText(files.items) ?? "{}") as Items;
+    },
+    /** Changes the work items and writes them whole, with no wait between the read and the write. */
+    changeItems(change: (items: Items) => void): void {
+      const items = this.items();
+      change(items);
+      writeWhole(files.items, `${JSON.stringify(items, null, 2)}\n`);
     },
     saved(key: string): Delivery[] {
       return readLines<Delivery>(files.saved(key));

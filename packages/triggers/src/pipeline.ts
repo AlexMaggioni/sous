@@ -1,13 +1,15 @@
 // What happens to a delivery (triggers design 4.4). A trigger's deliveries go one at a time, in
-// the order they came, through bot, duplicate and filtered, then the request for a run. The id is
-// saved as seen before the run is asked for, so a crash between the two never starts it twice. A
-// clock trigger keeps no seen ids: the minute it last fired keeps a minute from firing twice. Each
+// the order they came, through bot, duplicate, filtered and busy, then the request for a run. The
+// id is saved as seen before the run is asked for, so a crash between the two never starts it
+// twice. A clock trigger keeps no seen ids: the minute it last fired keeps a minute from firing
+// twice. A run made for an item joins the item's runs before the next delivery is taken. Each
 // delivery appends one line to the delivery log.
 
 import type { Delivery } from "@sous-run/connector";
 import { type Client, SousError, type TriggerLogLine, type TriggerOutcome } from "@sous-run/sdk";
 import type { Trigger } from "./file.js";
 import { failingPath } from "./filter.js";
+import { addRun, busy, prune } from "./items.js";
 import { type Place, runRequest } from "./request.js";
 import { triggerKey } from "./home.js";
 import type { Store } from "./store.js";
@@ -20,7 +22,7 @@ export interface Stop {
 
 /**
  * The checks before the request for a run: `bot`, then `duplicate` against `seen`, then
- * `filtered`. `busy` comes with work items (design 5), after `filtered`. Pure.
+ * `filtered`. `busy` comes after, from items.ts, since it asks the API. Pure.
  */
 export function check(trigger: Trigger, delivery: Delivery, seen: Record<string, string>): Stop | undefined {
   if (delivery.actor?.bot) return { outcome: "bot", why: `${delivery.actor.name} is a bot.` };
@@ -66,7 +68,7 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
   async function run(place: Place, trigger: Trigger, delivery: Delivery, replay: boolean): Promise<TriggerLogLine> {
     const key = triggerKey(place.hash, trigger.name);
     if (!replay) store.save(key, delivery);
-    const stop = check(trigger, delivery, store.state(key, now()).seen);
+    const stop = check(trigger, delivery, store.state(key, now()).seen) ?? (await busy(client, store, key, delivery.item));
     if (stop) {
       const line = lineOf(now(), place, trigger, delivery, stop.outcome, { why: stop.why });
       store.log(line);
@@ -81,12 +83,14 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
     try {
       const answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
       const queued = (answer as { status?: unknown }).status === "queued";
+      if (delivery.item) addRun(store, key, delivery.item, answer.id, now());
       line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     } catch (error) {
       const why = error instanceof SousError ? error.message : unanswered(error, limit);
       line = lineOf(now(), place, trigger, delivery, "failed", { why });
     }
     store.log(line);
+    if (line.run) await prune(client, store, now());
     return line;
   }
 

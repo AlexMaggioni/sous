@@ -17,6 +17,7 @@ import { minuteOf, tickOf } from "./clock.js";
 import { next } from "./cron.js";
 import type { Trigger, TriggerFile } from "./file.js";
 import { projectHash, triggerKey } from "./home.js";
+import { busy } from "./items.js";
 import { check, type Pipeline } from "./pipeline.js";
 import type { ProjectFiles } from "./projects.js";
 import { realProject } from "./projects.js";
@@ -161,11 +162,12 @@ function replayOf(context: Context, body: TriggerTestRequest): { place: Place; t
 
 /**
  * POST /triggers/test: what the delivery would do, as a fire would take it, so the duplicate
- * check does not apply. It starts nothing and writes nothing.
+ * check does not apply. It asks the API whether the item is busy. It starts nothing and writes
+ * nothing.
  */
-function test(context: Context, body: TriggerTestRequest): TriggerTest {
+async function test(context: Context, body: TriggerTestRequest): Promise<TriggerTest> {
   const { place, trigger, delivery } = replayOf(context, body);
-  const stop = check(trigger, delivery, {});
+  const stop = check(trigger, delivery, {}) ?? (await busy(context.client, context.store, triggerKey(place.hash, trigger.name), delivery.item));
   const { request, empty } = runRequest({ ...place, trigger, delivery });
   const shown: TriggerTest = { outcome: stop?.outcome ?? "started", delivery: delivery as unknown as DeliveryJson, workflow: request.workflow, inputs: request.inputs ?? {}, remote: trigger.remote, title: request.title!, empty };
   if (stop) shown.why = stop.why;
@@ -221,7 +223,7 @@ export async function answer(context: Context, call: { method: string; parts: st
     if (route === "GET ") return { status: 200, json: list(context, call.query) };
     if (route === "POST on") return { status: 200, json: turnOn(context, body) };
     if (route === "POST off") return { status: 200, json: turnOff(context, body) };
-    if (route === "POST test") return { status: 200, json: test(context, body) };
+    if (route === "POST test") return { status: 200, json: await test(context, body) };
     if (route === "POST fire") return { status: 200, json: await fire(context, body) };
     if (route === "GET log") return { status: 200, json: await log(context, call.query) };
     return { status: 404, json: { error: `The triggers part has no call ${call.method} /triggers/${call.parts.join("/")}.` } };

@@ -14,14 +14,16 @@ export interface Place {
 /**
  * The start of a run for `delivery`, and each path its templates named that the delivery lacks,
  * inputs first, then the branch. An empty branch is the remote's default branch, and an empty
- * item is no item (design choice 21). `group` waits for the dispatcher.
+ * item is no item (design choice 21). A trigger with `concurrency` sends its runs in the group
+ * `trigger:<hash>#<name>`, whose name holds the `sous.trigger` tag, with that cap (design 4.5).
  */
 export function runRequest({ project, hash, trigger, delivery }: Place & { trigger: Trigger; delivery: Delivery }): { request: WorkflowStart; empty: string[] } {
   const empty: string[] = [];
   const inputs: Record<string, string> = {};
   for (const [name, template] of Object.entries(trigger.inputs)) inputs[name] = fill(template, delivery, empty).text;
   const branch = trigger.branch === undefined ? "" : fill(trigger.branch, delivery, empty).text;
-  const tags: Record<string, string> = { "sous.trigger": `${hash}#${trigger.name}` };
+  const named = `${hash}#${trigger.name}`;
+  const tags: Record<string, string> = { "sous.trigger": named };
   if (delivery.item) tags["sous.item"] = delivery.item;
   tags["sous.delivery"] = delivery.id;
   const request: WorkflowStart = {
@@ -34,5 +36,6 @@ export function runRequest({ project, hash, trigger, delivery }: Place & { trigg
     tags,
     title: delivery.title ? `${trigger.name}: ${delivery.title}` : trigger.name,
   };
+  if (trigger.concurrency !== undefined) request.group = { name: `trigger:${named}`, cap: trigger.concurrency };
   return { request, empty };
 }
