@@ -1,22 +1,19 @@
-// Runs a connector program once, as the triggers part does (design 6.1): `node <entry> <verb>`,
-// the request as JSON on stdin, one JSON answer on stdout, and a time limit that kills the
-// program's process group.
+// Runs a connector program once for the kit, through runConnector, which starts it as the
+// triggers part does (design 6.1). This file gives the program the kit's own environment and
+// folder, and turns what runConnector answers into the kit's sentences.
 
-import { spawn } from "node:child_process";
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { StringDecoder } from "node:string_decoder";
+import { connectorEnv, runConnector } from "../run.js";
+import type { ProgramRun } from "../run.js";
+import type { Verb } from "../protocol.js";
 
-/** What one call of the program gave: its answer, or a sentence that says how it failed. */
-export type ProgramResult = { answer: unknown } | { failure: string };
-
-/** The variables of the kit's own environment that the program gets, besides the case's secrets. */
-const PASSED_ON = ["PATH", "HOME", "TMPDIR", "LANG"];
+/**
+ * What one call of the program gave: its answer, the problems checkAnswer found in it, or a
+ * sentence that says how the call failed.
+ */
+export type ProgramResult = { answer: unknown } | { problems: string[] } | { failure: string };
 
 /** How much of the program's stderr a failure quotes, from its end. */
 const STDERR_TAIL = 400;
-
-/** The most a call reads of the program's stdout, as the triggers runner does: 8 MB. */
-const STDOUT_CAP = 8 * 1024 * 1024;
 
 /** The time limit as words, such as "1.5 seconds". */
 function secondsOf(timeoutMs: number): string {
@@ -24,134 +21,67 @@ function secondsOf(timeoutMs: number): string {
   return `${seconds} second${seconds === 1 ? "" : "s"}`;
 }
 
-/** The environment of a call: PATH, HOME, TMPDIR and LANG when they are set, then the secrets. */
-function environment(secrets: Record<string, string>): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const name of PASSED_ON) {
-    const value = process.env[name];
-    if (value !== undefined) env[name] = value;
-  }
-  return { ...env, ...secrets };
-}
-
-/** Kills a process group, and ignores a group that is gone. */
-function killGroup(pid: number | undefined): void {
-  if (pid === undefined) return;
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    // The group has no process left.
-  }
-}
-
-/** How long a call waits for the program's pipes to close once it has exited. */
-const EXIT_GRACE_MS = 250;
-
 /**
- * Calls the program once and answers what it gave. The program starts with `process.execPath`
- * in its own process group, in its folder, so the kit can kill it with its children. The rules:
+ * Calls the program once and answers what it gave. The program runs in its folder, with PATH,
+ * HOME, TMPDIR and LANG of the kit's own environment and the case's secrets. The rules:
  *
- * - The call settles once the pipes close, EXIT_GRACE_MS after the program exits, or at the time
- *   limit, whichever comes first. It never waits for the pipes past that, since a detached child
- *   of the program, in a group of its own, may hold them open.
- * - At the limit, or once the program exits, the kit kills the program's group, so no child of it
- *   in that group lives on. A program that exited before the limit has answered, and is not late.
- * - A program that writes more than STDOUT_CAP bytes on stdout is stopped with its group, and the
- *   call settles with a failure that says so.
- * - A program that exits before it reads its request closes stdin early: the kit ignores that
- *   EPIPE.
- * - A failure is one sentence that starts with "The connector's <verb>". An error answer with an
- *   exit code other than 0 is a failure that quotes its error. Any other answer goes back as it
- *   is, for the caller to check with checkAnswer.
+ * - runConnector starts it, stops it at the time limit or past 8 MB of stdout, and judges its
+ *   exit and its answer.
+ * - A failure is one sentence that starts with "The connector's <verb>", and quotes at most the
+ *   last STDERR_TAIL characters of stderr. An error answer with an exit code other than 0 is a
+ *   failure that quotes its error, and so is an error answer with exit code 0.
+ * - A good answer goes back as it is, and a wrong one as checkAnswer's problems.
  */
-export function runProgram(
-  call: { folder: string; entry: string; verb: string; request: unknown; secrets: Record<string, string> },
+export async function runProgram(
+  call: { folder: string; entry: string; verb: Verb; request: unknown; secrets: Record<string, string> },
   timeoutMs: number,
 ): Promise<ProgramResult> {
-  const who = `The connector's ${call.verb}`;
-  return new Promise((resolve) => {
-    let child: ChildProcessWithoutNullStreams;
-    try {
-      child = spawn(process.execPath, [call.entry, call.verb], {
-        cwd: call.folder,
-        env: environment(call.secrets),
-        detached: true,
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-    } catch (error) {
-      resolve({ failure: `${who} could not start: ${error instanceof Error ? error.message : String(error)}` });
-      return;
-    }
-    const stdout: Buffer[] = [];
-    let stdoutBytes = 0;
-    const decoder = new StringDecoder("utf8");
-    let stderr = "";
-    let exit: { code: number | null; signal: NodeJS.Signals | null } = { code: null, signal: null };
-    let exited = false;
-    let grace: NodeJS.Timeout | undefined;
-    let settled = false;
-    const settle = (result: () => ProgramResult) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      clearTimeout(grace);
-      child.stdout.destroy();
-      child.stderr.destroy();
-      resolve(result());
-    };
-    const answered = () => judgeOutput(who, Buffer.concat(stdout).toString("utf8").trim(), (stderr + decoder.end()).trim(), exit);
-    const timer = setTimeout(() => {
-      killGroup(child.pid);
-      if (exited) settle(answered);
-      else settle(() => ({ failure: `${who} gave no answer within ${secondsOf(timeoutMs)}, so the kit stopped it.` }));
-    }, timeoutMs);
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdoutBytes += chunk.length;
-      if (stdoutBytes <= STDOUT_CAP) {
-        stdout.push(chunk);
-        return;
-      }
-      killGroup(child.pid);
-      settle(() => ({ failure: `${who} wrote more than 8 MB on stdout, so the kit stopped it.` }));
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + decoder.write(chunk)).slice(-STDERR_TAIL);
-    });
-    child.stdin.on("error", () => {
-      // A program that exits before it reads its request closes the pipe: EPIPE, which its exit
-      // code explains.
-    });
-    child.on("error", (error) => settle(() => ({ failure: `${who} could not start: ${error.message}` })));
-    child.on("exit", (code, signal) => {
-      exit = { code, signal };
-      exited = true;
-      killGroup(child.pid);
-      grace = setTimeout(() => settle(answered), EXIT_GRACE_MS);
-    });
-    child.on("close", (code, signal) => {
-      exit = { code, signal };
-      settle(answered);
-    });
-    child.stdin.end(`${JSON.stringify(call.request)}\n`);
+  const ran = await runConnector({
+    entry: call.entry,
+    verb: call.verb,
+    request: call.request,
+    env: connectorEnv(process.env, call.secrets),
+    cwd: call.folder,
+    timeoutMs,
+    stderrChars: STDERR_TAIL,
   });
+  return resultOf(`The connector's ${call.verb}`, ran, timeoutMs);
 }
 
-/** What the program's output and exit say. */
-function judgeOutput(who: string, out: string, err: string, exit: { code: number | null; signal: NodeJS.Signals | null }): ProgramResult {
-  const tail = err ? ` Its stderr ends: ${err.slice(-STDERR_TAIL)}` : "";
-  if (exit.signal) return { failure: `${who} was stopped by ${exit.signal} and wrote ${out ? "no full answer" : "no answer"}.${tail}` };
-  if (!out) return { failure: `${who} exited with code ${exit.code} and wrote no answer.${tail}` };
-  let answer: unknown;
+/** What runConnector answered, as the kit's result. */
+function resultOf(who: string, ran: ProgramRun, timeoutMs: number): ProgramResult {
+  switch (ran.outcome) {
+    case "answer":
+      return { answer: ran.answer };
+    case "no-start":
+      return { failure: `${who} could not start: ${ran.why}` };
+    case "time":
+      return { failure: `${who} gave no answer within ${secondsOf(timeoutMs)}, so the kit stopped it.` };
+    case "cap":
+      return { failure: `${who} wrote more than 8 MB on stdout, so the kit stopped it.` };
+    case "error":
+      return { failure: `${who} failed: ${ran.error}` };
+    case "wrong": {
+      const answer = ran.answer;
+      if (typeof answer === "object" && answer !== null && "error" in answer) {
+        return { failure: `${who} answered an error and exited with 0. A program that fails exits with another code. The error: ${String(answer.error)}` };
+      }
+      return { problems: ran.problems };
+    }
+    default:
+      return { failure: ended(who, ran.stdout.trim(), ran.stderr.text.trim(), ran.outcome === "exit" ? ran : { code: 0, signal: null }) };
+  }
+}
+
+/** The sentence of a program that ended with no answer the kit can use. */
+function ended(who: string, out: string, err: string, exit: { code: number | null; signal: NodeJS.Signals | null }): string {
+  const tail = err ? ` Its stderr ends: ${err}` : "";
+  if (exit.signal) return `${who} was stopped by ${exit.signal} and wrote ${out ? "no full answer" : "no answer"}.${tail}`;
+  if (!out) return `${who} exited with code ${exit.code} and wrote no answer.${tail}`;
   try {
-    answer = JSON.parse(out);
+    JSON.parse(out);
   } catch {
-    return { failure: `${who} wrote an answer that is not JSON: ${out.slice(0, STDERR_TAIL)}` };
+    return `${who} wrote an answer that is not JSON: ${out.slice(0, STDERR_TAIL)}`;
   }
-  const error = typeof answer === "object" && answer !== null && "error" in answer ? (answer as { error: unknown }).error : undefined;
-  if (exit.code !== 0) {
-    if (typeof error === "string") return { failure: `${who} failed: ${error}` };
-    return { failure: `${who} exited with code ${exit.code}. A program exits with 0 when it answers, and with another code and { "error" } when it fails.${tail}` };
-  }
-  if (error !== undefined) return { failure: `${who} answered an error and exited with 0. A program that fails exits with another code. The error: ${String(error)}` };
-  return { answer };
+  return `${who} exited with code ${exit.code}. A program exits with 0 when it answers, and with another code and { "error" } when it fails.${tail}`;
 }
