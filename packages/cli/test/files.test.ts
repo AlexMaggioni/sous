@@ -2,7 +2,7 @@
 // then the warnings, and exits 1 on a problem. init writes a working workflow into an empty git
 // project, which check then passes. doctor fails until the skill is installed, and skill installs,
 // shows and removes the sous skill in the places of Claude Code and Codex in the command's HOME,
-// in place of the copy sous 0.2.0 installed there (decision 106), or of a link, or a chain of
+// in place of a copy an older sous installed there (decision 106), or of a link, or a chain of
 // links, that ends at a cli package's skill folder.
 
 import assert from "node:assert/strict";
@@ -11,6 +11,7 @@ import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import type { Catalog, Doctor } from "@sous-run/sdk";
 import { homePaths } from "@sous-run/engine";
+import { VERSION } from "./helpers/version.js";
 import { git, world } from "./helpers/world.js";
 
 const AGENT = "---\ndescription: Builds.\n---\nYou build.\n";
@@ -95,15 +96,20 @@ test("doctor fails until the skill is installed, and skill install, status and u
   const none = await w.sous("skill", "status");
   assert.deepEqual(Object.values(none), [0, `Claude Code: none, it would be ${claude}\nCodex: none, it would be ${codex}\n`, ""]);
 
-  // The copy sous 0.2.0 installed for Claude Code, with its mark, which install replaces (decision 106).
+  // A copy an older sous installed for Claude Code, with its mark, which install replaces (decision
+  // 106). sous 0.2.0 wrote the first such copies. This mark names 0.1.0, which this sous can never
+  // be, so the mark install writes in its place differs from it.
+  const old = "0.1.0";
+  assert.notEqual(old, VERSION, "the old copy's version is not this sous's");
   mkdirSync(claude, { recursive: true });
-  writeFileSync(join(claude, "SKILL.md"), "---\nname: sous\n---\nThe skill of sous 0.2.0, with its old commands.\n");
-  writeFileSync(join(claude, ".sous.json"), `${JSON.stringify({ version: "0.2.0" })}\n`);
+  writeFileSync(join(claude, "SKILL.md"), `---\nname: sous\n---\nThe skill of sous ${old}, with its old commands.\n`);
+  writeFileSync(join(claude, ".sous.json"), `${JSON.stringify({ version: old })}\n`);
+  assert.deepEqual(Object.values(await w.sous("skill", "status")), [0, `Claude Code: ${claude}, from sous ${old}, and not the skill of this sous, ${VERSION}. Run sous skill install to update it.\nCodex: none, it would be ${codex}\n`, ""]);
   const installed = await w.sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${claude}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous ${VERSION} is installed:\n  Claude Code: ${claude}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   for (const place of [claude, codex]) {
     assert.equal(readFileSync(join(place, "SKILL.md"), "utf8"), readFileSync(new URL("../skill/sous/SKILL.md", import.meta.url), "utf8"), `${place} holds the skill of this sous`);
-    assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
+    assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: VERSION });
   }
   // What the skill says a tell and a hands-off run do, as design 6.5, 6.7, 6.8 and decision 107 have
   // it, and the name it adds the MCP server under (decision 106).
@@ -119,13 +125,13 @@ test("doctor fails until the skill is installed, and skill install, status and u
   const status = await w.sous("skill", "status", "--json");
   assert.equal(status.code, 0, status.err);
   assert.deepEqual(JSON.parse(status.out), {
-    version: "0.2.0",
+    version: VERSION,
     places: [
-      { program: "claude", place: claude, held: "copy", version: "0.2.0", target: null, stale: false },
-      { program: "codex", place: codex, held: "copy", version: "0.2.0", target: null, stale: false },
+      { program: "claude", place: claude, held: "copy", version: VERSION, target: null, stale: false },
+      { program: "codex", place: codex, held: "copy", version: VERSION, target: null, stale: false },
     ],
   });
-  assert.equal((await w.sous("skill", "status")).out, `Claude Code: ${claude}, from sous 0.2.0\nCodex: ${codex}, from sous 0.2.0\n`);
+  assert.equal((await w.sous("skill", "status")).out, `Claude Code: ${claude}, from sous ${VERSION}\nCodex: ${codex}, from sous ${VERSION}\n`);
 
   const after = await w.sous("doctor", "--json");
   assert.equal(after.code, 0, after.err);
@@ -177,27 +183,27 @@ test("skill install, status and uninstall treat a link to a link to a cli packag
   };
 
   const installed = await sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${place}, in place of a link to ${end}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous ${VERSION} is installed:\n  Claude Code: ${place}, in place of a link to ${end}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   assert.ok(lstatSync(place).isDirectory(), "the place holds a copy, and no link");
   assert.equal(readFileSync(join(place, "SKILL.md"), "utf8"), readFileSync(new URL("../skill/sous/SKILL.md", import.meta.url), "utf8"), "the place holds the skill of this sous");
-  assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
+  assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: VERSION });
   untouched();
 
   chain();
-  assert.deepEqual(Object.values(await sous("skill", "status")), [0, `Claude Code: ${place}, a link to ${end}\nCodex: ${codex}, from sous 0.2.0\n`, ""]);
+  assert.deepEqual(Object.values(await sous("skill", "status")), [0, `Claude Code: ${place}, a link to ${end}\nCodex: ${codex}, from sous ${VERSION}\n`, ""]);
   const status = await sous("skill", "status", "--json");
   assert.equal(status.code, 0, status.err);
   assert.deepEqual(JSON.parse(status.out), {
-    version: "0.2.0",
+    version: VERSION,
     places: [
       { program: "claude", place, held: "link", version: null, target: end, stale: false },
-      { program: "codex", place: codex, held: "copy", version: "0.2.0", target: null, stale: false },
+      { program: "codex", place: codex, held: "copy", version: VERSION, target: null, stale: false },
     ],
   });
   const json = await sous("skill", "install", "--json");
   assert.equal(json.code, 0, json.err);
   assert.deepEqual(JSON.parse(json.out), {
-    version: "0.2.0",
+    version: VERSION,
     places: [
       { program: "claude", place, replaced: "link", target: end },
       { program: "codex", place: codex, replaced: "copy" },
@@ -256,7 +262,7 @@ test("a chain of links whose last target is a cli package's skill folder that is
   assert.deepEqual(JSON.parse(status.out).places[0], { program: "claude", place, held: "link", version: null, target: gone, stale: true });
 
   const installed = await w.sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${place}, in place of a link to ${gone}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous ${VERSION} is installed:\n  Claude Code: ${place}, in place of a link to ${gone}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   assert.ok(lstatSync(place).isDirectory(), "the place holds a copy, and no link");
   assert.equal(readlinkSync(second), gone, "the second link of the chain is unchanged");
   assert.ok(!existsSync(gone), "install makes no folder at the end of the chain");
@@ -280,7 +286,7 @@ test("skill install replaces a link to a sous package's skill folder, live or br
   assert.deepEqual((JSON.parse(before.out) as { places: Array<{ held: string; target: string | null; stale: boolean }> }).places.map((one) => [one.held, one.target, one.stale]), [["link", live, false], ["link", gone, true]]);
 
   const installed = await w.sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${claude}, in place of a link to ${live}\n  Codex: ${codex}, in place of a link to ${gone}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous ${VERSION} is installed:\n  Claude Code: ${claude}, in place of a link to ${live}\n  Codex: ${codex}, in place of a link to ${gone}\nA session that starts from now on loads it.\n`, ""]);
   for (const place of [claude, codex]) {
     assert.ok(lstatSync(place).isDirectory(), `${place} is a folder now`);
     assert.equal(readFileSync(join(place, "SKILL.md"), "utf8"), readFileSync(new URL("../skill/sous/SKILL.md", import.meta.url), "utf8"));
@@ -338,7 +344,7 @@ test("a link whose path runs through a file reads as a stale link when it names 
   assert.throws(() => lstatSync(place), { code: "ENOENT" });
   relink(place, target);
   const installed = await w.sous("skill", "install");
-  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${place}, in place of a link to ${target}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
+  assert.deepEqual(Object.values(installed), [0, `The sous skill of sous ${VERSION} is installed:\n  Claude Code: ${place}, in place of a link to ${target}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   assert.equal(readFileSync(join(w.dir, "loop", "file"), "utf8"), "A file, and no folder.\n");
 });
 
