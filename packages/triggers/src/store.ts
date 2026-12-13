@@ -1,0 +1,123 @@
+// The triggers part's files under the home (triggers design 11): on.json, each trigger's state and
+// saved deliveries, and the delivery log. Each file but the log is written whole to a temporary
+// name and renamed, so a crash never leaves half a file. The log only grows, one line per append,
+// and a reader skips a line a crash cut short. Every call is synchronous, so a read and the write
+// after it never interleave with another.
+
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { Delivery } from "@sous-run/connector";
+import type { TriggerLogLine } from "@sous-run/sdk";
+import { homeFiles } from "./home.js";
+
+/** A trigger turned on, on this machine. */
+export interface OnEntry {
+  /** The project folder, its real path. */
+  project: string;
+  trigger: string;
+  /** When it was turned on, as an ISO time. */
+  at: string;
+}
+
+/** A trigger's state. */
+export interface TriggerState {
+  /** Each id the trigger saw, with the ISO time it saw it. */
+  seen: Record<string, string>;
+  /** The clock's last minute that fired, as an ISO time. */
+  minute?: string;
+  /** The problem the log last recorded for the trigger's file. */
+  problem?: string;
+}
+
+const SEEN_FOR = 30 * 24 * 60 * 60_000;
+const SAVED = 50;
+
+/** Writes `text` to `path` whole: to a temporary name, then renamed. */
+function writeWhole(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, text);
+  renameSync(temporary, path);
+}
+
+/** The text of a file, or undefined when it does not exist. */
+function readText(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
+/** The JSON lines of a file, skipping a line that does not read. */
+function readLines<T>(path: string): T[] {
+  const lines: T[] = [];
+  for (const line of (readText(path) ?? "").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      lines.push(JSON.parse(line) as T);
+    } catch {
+      // A line a crash cut short.
+    }
+  }
+  return lines;
+}
+
+/** The store of the home folder `home`. */
+export function openStore(home: string) {
+  const files = homeFiles(home);
+  let onCache: { stamp: string; entries: OnEntry[] } | undefined;
+  const stampOf = (path: string) => {
+    try {
+      const stat = statSync(path);
+      return `${stat.mtimeMs}:${stat.size}`;
+    } catch {
+      return "none";
+    }
+  };
+  return {
+    /** The triggers turned on. It reads on.json again only when the file changed. */
+    on(): OnEntry[] {
+      const stamp = stampOf(files.on);
+      if (onCache?.stamp !== stamp) onCache = { stamp, entries: JSON.parse(readText(files.on) ?? "[]") as OnEntry[] };
+      return onCache.entries;
+    },
+    setOn(entries: OnEntry[]): void {
+      writeWhole(files.on, `${JSON.stringify(entries, null, 2)}\n`);
+      onCache = { stamp: stampOf(files.on), entries };
+    },
+    /** A trigger's state, without the ids seen more than 30 days before `now`. */
+    state(key: string, now: Date): TriggerState {
+      const text = readText(files.state(key));
+      const state = text ? (JSON.parse(text) as TriggerState) : { seen: {} };
+      const oldest = now.getTime() - SEEN_FOR;
+      state.seen = Object.fromEntries(Object.entries(state.seen).filter(([, at]) => Date.parse(at) >= oldest));
+      return state;
+    },
+    /** Changes a trigger's state, and writes it without the ids seen more than 30 days before `now`. */
+    changeState(key: string, now: Date, change: (state: TriggerState) => void): void {
+      const state = this.state(key, now);
+      change(state);
+      writeWhole(files.state(key), `${JSON.stringify(state, null, 2)}\n`);
+    },
+    saved(key: string): Delivery[] {
+      return readLines<Delivery>(files.saved(key));
+    },
+    /** Keeps a delivery among the trigger's last 50, once, as the newest. */
+    save(key: string, delivery: Delivery): void {
+      const kept = [...this.saved(key).filter((one) => one.id !== delivery.id), delivery].slice(-SAVED);
+      writeWhole(files.saved(key), kept.map((one) => `${JSON.stringify(one)}\n`).join(""));
+    },
+    log(line: TriggerLogLine): void {
+      mkdirSync(files.dir, { recursive: true });
+      appendFileSync(files.log, `${JSON.stringify(line)}\n`);
+    },
+    lines(): TriggerLogLine[] {
+      return readLines<TriggerLogLine>(files.log);
+    },
+  };
+}
+
+/** The store of a home folder. */
+export type Store = ReturnType<typeof openStore>;

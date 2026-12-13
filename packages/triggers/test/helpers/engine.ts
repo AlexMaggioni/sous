@@ -1,0 +1,69 @@
+// A small stand-in for the engine's server, on loopback: it takes POST /api/v1/runs and answers
+// GET /api/v1/runs/<id>, as the triggers part calls them through the sdk client. Each test sets
+// how it answers a start, and reads back each start it took.
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { WorkflowStart } from "@sous-run/sdk";
+
+/** How the stand-in answers one start: a status and a JSON body, now or after a promise. */
+export type StartAnswer = { status: number; json: unknown } | Promise<{ status: number; json: unknown }>;
+
+export interface FakeEngine {
+  url: string;
+  token: string;
+  /** Each start the stand-in took, in the order the requests came. */
+  starts: WorkflowStart[];
+  /** Answers each start. Left as it is, a new run `run-<n>`, with n from 1. */
+  answer: (start: WorkflowStart, index: number) => StartAnswer;
+  /** The status GET /runs/<id> gives for a run. A run not here is gone, a 404. */
+  statuses: Map<string, string>;
+  close(): Promise<void>;
+}
+
+/** Reads a request's body as JSON. */
+async function bodyOf(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+function send(response: ServerResponse, status: number, json: unknown): void {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(json));
+}
+
+/** Starts the stand-in on a free port of 127.0.0.1. */
+export async function fakeEngine(): Promise<FakeEngine> {
+  const engine: FakeEngine = {
+    url: "",
+    token: "test-token",
+    starts: [],
+    answer: (_start, index) => ({ status: 201, json: { id: `run-${index + 1}` } }),
+    statuses: new Map(),
+    close: async () => {},
+  };
+  const server = createServer((request, response) => {
+    void (async () => {
+      if (request.headers.authorization !== `Bearer ${engine.token}`) return send(response, 401, { error: "The token is wrong." });
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      if (request.method === "POST" && url.pathname === "/api/v1/runs") {
+        const start = (await bodyOf(request)) as WorkflowStart;
+        const index = engine.starts.push(start) - 1;
+        const { status, json } = await engine.answer(start, index);
+        return send(response, status, json);
+      }
+      const run = /^\/api\/v1\/runs\/([^/]+)$/.exec(url.pathname);
+      if (request.method === "GET" && run) {
+        const id = decodeURIComponent(run[1]!);
+        const status = engine.statuses.get(id);
+        return status === undefined ? send(response, 404, { error: `There is no run ${id}.` }) : send(response, 200, { id, status });
+      }
+      send(response, 404, { error: "No such call." });
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  engine.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  engine.close = () => new Promise<void>((done) => server.close(() => done()));
+  return engine;
+}
