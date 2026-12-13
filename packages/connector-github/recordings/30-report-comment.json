@@ -1,0 +1,55 @@
+{
+  "verb": "report",
+  "settings": {},
+  "secrets": {
+    "GITHUB_TOKEN": "test-token"
+  },
+  "request": {
+    "item": "github:acme/app#3",
+    "delivery": {
+      "id": "15500000103",
+      "source": "github",
+      "kind": "labeled",
+      "item": "github:acme/app#3",
+      "at": "2026-12-13T10:04:00Z",
+      "raw": null
+    },
+    "status": "done",
+    "text": "The run finished.",
+    "run": "r-20261213-0001",
+    "link": "https://github.com/acme/app/pull/9",
+    "results": {
+      "pr_url": "https://github.com/acme/app/pull/9"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/repos/acme/app/issues/3/comments",
+        "body": {
+          "body": "The run finished.\n\nhttps://github.com/acme/app/pull/9\n\n<!-- sous -->"
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": 1081119460,
+          "node_id": "IC_kwDOABCD5M5AcxKk",
+          "url": "https://api.github.com/repos/acme/app/issues/comments/1081119460",
+          "html_url": "https://github.com/acme/app/issues/3#issuecomment-1081119460",
+          "body": "The run finished.\n\nhttps://github.com/acme/app/pull/9\n\n<!-- sous -->",
+          "user": {
+            "login": "sous-reporter",
+            "id": 7310,
+            "type": "User"
+          },
+          "created_at": "2026-12-13T12:30:00Z",
+          "updated_at": "2026-12-13T12:30:00Z",
+          "issue_url": "https://api.github.com/repos/acme/app/issues/3",
+          "author_association": "MEMBER"
+        }
+      }
+    }
+  ]
+}
