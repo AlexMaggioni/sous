@@ -3,7 +3,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollCall, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
-import { REPORT_MARK, deliveriesOfWebhook, deliveryOfTask, updatedOf } from "./map.js";
+import { REPORT_MARK, deliveriesOfWebhook, deliveryOfTask, reportActorOf, updatedOf } from "./map.js";
 
 /** The tasks ClickUp gives on one page of the task list. */
 export const PAGE_SIZE = 100;
@@ -74,15 +74,33 @@ async function failure(response: Response, what: string): Promise<Error> {
   return new Error(`ClickUp answered ${response.status} to ${what}${why ? `: ${why}` : "."}`);
 }
 
-/** A request to ClickUp's API with the token, and its JSON answer. Throws a sentence on a status other than 200. */
+/**
+ * The sentence of a request that got no answer. It gives the error's code, such as ECONNREFUSED,
+ * and never fetch's own message, which can hold a header's value, the token among them.
+ */
+function unreached(error: unknown, what: string): Error {
+  const cause = error instanceof Error && isObject(error.cause) ? error.cause : {};
+  const code = typeof cause.code === "string" && /^[A-Z_]+$/.test(cause.code) ? ` (${cause.code})` : "";
+  return new Error(`Could not reach ClickUp for ${what}${code}. Check settings.api, the network, and that the token is the one ClickUp gave.`);
+}
+
+/**
+ * A request to ClickUp's API with the token, and its JSON answer. Throws a sentence on a status
+ * other than 200, and on a request that gets no answer.
+ */
 async function call(url: string, token: string, what: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
   const headers: Record<string, string> = { authorization: token };
   if (init.body !== undefined) headers["content-type"] = "application/json";
-  const response = await fetch(url, {
-    method: init.method ?? "GET",
-    headers,
-    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: init.method ?? "GET",
+      headers,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+  } catch (error) {
+    throw unreached(error, what);
+  }
   if (!response.ok) throw await failure(response, what);
   return response.json();
 }
@@ -109,6 +127,19 @@ async function readPage(url: string, token: string): Promise<{ tasks: Json[]; mo
   return { tasks, more: !last && tasks.length >= PAGE_SIZE };
 }
 
+/**
+ * The latest time of update of the tasks before `open`, a time whose tasks a poll may not all have
+ * read, or `open` itself when no task is before it.
+ */
+function below(tasks: Json[], open: string): string {
+  let newest: string | undefined;
+  for (const task of tasks) {
+    const updated = updatedOf(task);
+    if (updated && Number(updated) < Number(open) && (newest === undefined || Number(updated) > Number(newest))) newest = updated;
+  }
+  return newest ?? open;
+}
+
 /** The latest time of update of the tasks, or the cursor when none is later. */
 function latest(tasks: Json[], cursor: string): string {
   let newest = cursor;
@@ -127,8 +158,15 @@ function latest(tasks: Json[], cursor: string): string {
  * a cursor, a time in milliseconds, it reads the tasks updated after it, oldest first, a page at
  * a time while a page is full, at most MAX_PAGES pages. It skips a task updated at or before the
  * cursor, and answers a delivery for each other task, oldest first, with the latest time of
- * update it read as the next cursor, so the tasks past the last page come in the next poll. A
- * task ClickBot or the account settings.user names made is a bot's.
+ * update it read as the next cursor. A task ClickBot or the account settings.user names made is
+ * a bot's.
+ *
+ * For each updated task it reads the task's comments, at most MAX_COMMENT_READS, and the update
+ * is a bot's when its newest comment is sous's report, made at the update. When the page cap or
+ * that budget stops the poll, the next cursor is the latest update before the time it stopped at,
+ * so the tasks of that time come again: the ones it gave keep their ids, and sous drops them as
+ * duplicates. When no update is before that time, the cursor is that time, and the tasks of that
+ * time it did not read are lost.
  */
 async function poll(request: PollCall) {
   const { settings, cursor, secrets } = request;
@@ -145,19 +183,35 @@ async function poll(request: PollCall) {
     return { deliveries: [], cursor: latest([...first.tasks, ...other], "0") };
   }
   const tasks: Json[] = [];
+  let open: string | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
     const read = await readPage(pageUrl(api, team, settings, cursor, page, true), token);
     tasks.push(...read.tasks);
     if (!read.more) break;
+    if (page === MAX_PAGES - 1) open = latest(tasks, cursor);
   }
   const fresh = tasks.filter((task) => Number(updatedOf(task) ?? 0) > Number(cursor));
+  fresh.sort((a, b) => Number(updatedOf(a)) - Number(updatedOf(b)));
   const byId = new Map<string, Delivery>();
+  let reads = 0;
   for (const task of fresh) {
-    const delivery = deliveryOfTask(task, cursor, self);
-    if (delivery) byId.set(delivery.id, delivery);
+    let delivery = deliveryOfTask(task, cursor, self);
+    if (!delivery || byId.has(delivery.id)) continue;
+    if (delivery.kind === "updated" && !delivery.actor?.bot) {
+      if (reads === MAX_COMMENT_READS) {
+        open = updatedOf(task);
+        break;
+      }
+      reads++;
+      const id = String(task.id);
+      const answer = await call(`${api}/v2/task/${encodeURIComponent(id)}/comment`, token, `the comments of task ${id}`);
+      const actor = reportActorOf(answer, updatedOf(task)!);
+      if (actor) delivery = { ...delivery, actor };
+    }
+    byId.set(delivery.id, delivery);
   }
   const deliveries = [...byId.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { deliveries, cursor: latest(tasks, cursor) };
+  return { deliveries, cursor: open === undefined ? latest(tasks, cursor) : below(fresh, open) };
 }
 
 /** Whether the X-Signature a webhook gave is the hex HMAC SHA-256 of its body, compared in constant time. */

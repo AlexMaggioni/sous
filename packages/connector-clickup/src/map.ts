@@ -6,8 +6,8 @@ import type { Delivery } from "@sous-run/connector";
 /** The status types ClickUp gives a task that is finished. */
 const CLOSED_TYPES = new Set(["closed", "done"]);
 
-/** The name ClickUp's automations act under. */
-const CLICKBOT = "ClickBot";
+/** The name and the id ClickUp's automations act under. */
+const CLICKBOT = { name: "ClickBot", id: "-1" };
 
 /**
  * The last line of each comment sous's report writes. ClickUp shows a comment's text as it is, and
@@ -15,12 +15,19 @@ const CLICKBOT = "ClickBot";
  */
 export const REPORT_MARK = "Reported by sous.";
 
+/**
+ * How far apart, in milliseconds, a report's comment and a task's update may be for poll to take
+ * the update as the report's. Posting a comment moves the task's date_updated to about its time.
+ */
+const REPORT_WINDOW = 2000;
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown): string | undefined => (typeof value === "string" ? value : typeof value === "number" ? String(value) : undefined);
 const iso = (ms: string): string => new Date(Number(ms)).toISOString();
 const isTime = (value: unknown): value is string => typeof value === "string" && /^\d+$/.test(value);
+const msOf = (value: unknown): number | undefined => (typeof value === "number" ? value : isTime(value) ? Number(value) : undefined);
 
 /** The address of a task on ClickUp's site. */
 function taskLink(id: string): string {
@@ -28,11 +35,13 @@ function taskLink(id: string): string {
 }
 
 /**
- * Whether a ClickUp user is a bot: ClickBot, or the account settings.user names as sous's own. The
- * token's own user is a person unless that setting names it (design choice 38).
+ * Whether a ClickUp user is a bot: ClickBot, by its name or its id -1, or the account settings.user
+ * names as sous's own. The token's own user is a person unless that setting names it (design
+ * choice 38).
  */
 function isBot(user: Json, self: string | undefined): boolean {
-  return (self !== undefined && text(user.id) === self) || user.username === CLICKBOT;
+  const id = text(user.id);
+  return (self !== undefined && id === self) || id === CLICKBOT.id || user.username === CLICKBOT.name;
 }
 
 /** The actor of a ClickUp user, or none when it has no name. `sous` marks a comment sous's report wrote. */
@@ -44,6 +53,23 @@ function actorOf(user: unknown, self: string | undefined, sous = false): Deliver
 /** Whether a comment's text is one sous's report wrote: its last line is the mark. */
 function isReport(comment: string): boolean {
   return comment.trimEnd().split("\n").at(-1)?.trim() === REPORT_MARK;
+}
+
+/**
+ * The actor of a task's update when sous's report made it, from the answer of the task's
+ * comments: the newest comment ends with REPORT_MARK and came within REPORT_WINDOW of `updated`.
+ * The actor is a bot, named after the comment's user. Undefined otherwise.
+ */
+export function reportActorOf(answer: unknown, updated: string): Delivery["actor"] {
+  const comments = isObject(answer) && Array.isArray(answer.comments) ? answer.comments.filter(isObject) : [];
+  let newest: Json | undefined;
+  for (const comment of comments) {
+    const at = msOf(comment.date);
+    if (at !== undefined && (newest === undefined || at > msOf(newest.date)!)) newest = comment;
+  }
+  if (newest === undefined || typeof newest.comment_text !== "string" || !isReport(newest.comment_text)) return undefined;
+  if (Math.abs(msOf(newest.date)! - Number(updated)) > REPORT_WINDOW) return undefined;
+  return actorOf(newest.user, undefined, true) ?? { name: "sous", bot: true };
 }
 
 /** A task's time of update, in milliseconds as text, or undefined when it has none. */
@@ -114,8 +140,9 @@ type Change = { kind: string; fields?: Delivery["fields"]; body?: string; tag?: 
  * - `task_creation`: opened. The first status of a new task (before of type "removed"): none.
  * - `status`: closed when it moves into a closed or done type, reopened when it moves out of one,
  *   updated otherwise, each with the new status as `state`.
- * - `tag` and `tag_removed`: labeled for each tag in after, or unlabeled for each tag in before
- *   when after has none, each with the tag as `label`.
+ * - `tag`: labeled for each tag in after, or unlabeled for each tag in before when after has none.
+ * - `tag_removed`: unlabeled for each tag in before, or in after when before has none.
+ *   Each tag's change has the tag as `label`.
  * - `assignee_add`: assigned, with the assignee's name as `assignee`.
  * - `comment`: commented, with the comment's text as `comment` and as the body.
  * - any other field: updated, with the field's name as `field`.
@@ -136,7 +163,9 @@ function changesOf(entry: Json): Change[] {
   if (field === "tag" || field === "tag_removed") {
     const added = field === "tag" ? tagNames(entry.after) : [];
     if (added.length) return added.map((tag) => ({ kind: "labeled", fields: { label: tag }, tag }));
-    return tagNames(entry.before).map((tag) => ({ kind: "unlabeled", fields: { label: tag }, tag }));
+    const before = tagNames(entry.before);
+    const removed = before.length || field === "tag" ? before : tagNames(entry.after);
+    return removed.map((tag) => ({ kind: "unlabeled", fields: { label: tag }, tag }));
   }
   if (field === "assignee_add") return [{ kind: "assigned", fields: { assignee: text(after.username) ?? text(after.id) ?? null } }];
   if (field === "comment") {
