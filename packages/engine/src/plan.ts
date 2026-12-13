@@ -13,6 +13,8 @@ export interface Plan {
   context?: string;
   /** In the file's order. The first is where a frame starts. */
   steps: PlanStep[];
+  /** The named results, a name and the <step>/<file> it gives, when the workflow has any (triggers design 8.5). The run's view reads the root plan's. */
+  results?: Record<string, string>;
   /** The run's plan only: the plan of each helper its agents started, by the helper's frame path (8.3). */
   helpers?: Record<string, Plan>;
 }
@@ -82,6 +84,8 @@ export interface SessionSettings {
   mcpServers?: McpServer[];
   /** The tools the session may use, and those it may not. */
   tools?: { allow?: string[]; deny?: string[] };
+  /** The names of the secrets of ~/.sous/secrets.env the session gets as variables (triggers design 8.4). sous reads their values when each turn starts. */
+  secrets?: string[];
   /** The avatar the page draws for the session. */
   avatar: Avatar;
 }
@@ -117,6 +121,8 @@ export interface ScriptStep extends StepBase {
   onFail?: string;
   /** The files the script must save. */
   outputs: Output[];
+  /** The names of the secrets of ~/.sous/secrets.env the script gets as variables (triggers design 8.4). sous reads their values when it starts. */
+  secrets?: string[];
 }
 
 /** A step that runs another workflow as a frame of its own. */

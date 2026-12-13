@@ -19,12 +19,14 @@ export interface Node {
   declares?: string[];
 }
 
-/** An artifact reference of a step or of a branch, which names a step of this workflow. */
+/** An artifact reference of a step, of a branch or of the workflow's results, which names a step of this workflow. */
 export interface Reference {
   /** The step or branch that lists it: "step a", or "branch x of step r". */
   label: string;
   /** <step>/<name>, as written. */
   ref: string;
+  /** What starts a problem of it, when not "`inputs` of <label> names <ref>", such as "`results` names <ref> for pr_url". */
+  names?: string;
 }
 
 /** The problems of the graph of `nodes`, in the order of design 3.6. The first node is where the workflow starts. */
@@ -42,15 +44,16 @@ export function graphProblems(nodes: Node[], references: Reference[]): string[] 
     for (const exit of node.exits) if (!known(exit.to)) problems.push(`\`to\` of ${node.label} names ${exit.to}, which is no step. ${steps}`);
     if (node.onFail !== undefined && !known(node.onFail)) problems.push(`\`on_fail\` of ${node.label} names ${node.onFail}, which is no step. ${steps}`);
   }
-  for (const { label, ref } of references) {
+  for (const { label, ref, names } of references) {
+    const start = names ?? `\`inputs\` of ${label} names ${ref}`;
     const slash = ref.indexOf("/");
     const step = ref.slice(0, slash);
     const name = ref.slice(slash + 1);
     const node = nodes.find((one) => one.id === step);
-    if (node === undefined) problems.push(`\`inputs\` of ${label} names ${ref}, and the workflow has no step ${step}.`);
+    if (node === undefined) problems.push(`${start}, and the workflow has no step ${step}.`);
     else if (node.declares !== undefined && !node.declares.includes(name)) {
       const declared = node.declares.length ? joined(node.declares) : "none";
-      problems.push(`\`inputs\` of ${label} names ${ref}, and step ${step} declares no output ${name}. It declares ${declared}.`);
+      problems.push(`${start}, and step ${step} declares no output ${name}. It declares ${declared}.`);
     }
   }
   if (nodes.length === 0) return problems;

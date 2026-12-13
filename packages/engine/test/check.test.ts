@@ -31,10 +31,10 @@ test("the example of design 3.1 has no problem and no warning in a git repositor
 
 test("a key the schema does not have names the keys its place takes", async (t) => {
   const top = await checked(t, w(A, "zzz: 1\n"));
-  assert.deepEqual(top.problems, ["The workflow has an unknown key `zzz`. It takes name, description, inputs, context, defaults, place, copy, steps."]);
+  assert.deepEqual(top.problems, ["The workflow has an unknown key `zzz`. It takes name, description, inputs, context, defaults, place, copy, steps, results."]);
   const step = await checked(t, w(`${A}    on_fail: done\n`));
   assert.deepEqual(step.problems, [
-    "Step a has an unknown key `on_fail`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, fresh, session, outputs, handoff.",
+    "Step a has an unknown key `on_fail`. It takes id, to, inputs, max_entries, prompt, agent, harness, model, effort, skills, mcp_servers, tools, helpers, secrets, fresh, session, outputs, handoff.",
   ]);
 });
 
@@ -340,7 +340,7 @@ test("check of an agent file alone names its problems and warnings", async (t) =
   const wrong = await checked(t, { ".sous/agents/bad.md": bad }, "bad");
   const file = join(wrong.project, ".sous/agents/bad.md");
   assert.deepEqual(wrong.problems, [
-    `The agent file ${file} has an unknown key \`modle\`. It takes description, harness, model, effort, skills, mcp_servers, tools, avatar.`,
+    `The agent file ${file} has an unknown key \`modle\`. It takes description, harness, model, effort, skills, mcp_servers, tools, secrets, avatar.`,
     `${file}: avatar color "pink" is not one of sage, lavender, teal, rose, olive, sand, slate, stone.`,
     `${file}: Claude Code has no model gpt-9. It lists: default, sonnet, opus, haiku.`,
   ]);
@@ -408,7 +408,7 @@ steps:
   const { problems, project, home } = await checked(t, files, "all", true);
   const file = join(project, ".sous/workflows/all.yaml");
   const expected = [
-    "The workflow has an unknown key `zzz`. It takes name, description, inputs, context, defaults, place, copy, steps.",
+    "The workflow has an unknown key `zzz`. It takes name, description, inputs, context, defaults, place, copy, steps, results.",
     "`fresh` of step start must be true or false.",
     "Step both has prompt and approval. A step has exactly one of prompt, approval, script or run, workflow and parallel.",
     "Step none has none of prompt, approval, script, run, workflow and parallel. One of them says what the step does.",
