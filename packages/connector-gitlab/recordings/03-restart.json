@@ -167,6 +167,6 @@
       { "id": "label-64", "kind": "labeled", "item": "gitlab:acme/app#3" },
       { "id": "event-211", "kind": "closed", "item": "gitlab:acme/app#3" }
     ],
-    "cursor": "{\"issue\":211,\"note\":210,\"issues\":\"2026-12-11T10:59:55.000Z\",\"skip\":0,\"labels\":\"2026-12-11T10:59:55.000Z\",\"seen\":[[64,\"2026-12-11T11:00:00.000Z\"]]}"
+    "cursor": "{\"issue\":211,\"note\":210,\"issues\":\"2026-12-11T10:59:55.000Z\",\"read\":[[3,\"2026-12-11T11:00:00.000Z\",true]],\"labels\":\"2026-12-11T10:59:50.000Z\",\"seen\":[]}"
   }
 }

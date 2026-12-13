@@ -33,7 +33,7 @@ test("the baseline of an empty project starts each list from the first time", as
       issue: "1970-01-01T00:00:00.000Z",
       note: "1970-01-01T00:00:00.000Z",
       issues: "1970-01-01T00:00:00.000Z",
-      skip: 0,
+      read: [],
       labels: "1970-01-01T00:00:00.000Z",
       seen: [],
     }),
@@ -93,7 +93,7 @@ const page = (target: string, number: number, body: unknown[], more = false): Ex
   response: { status: 200, body, headers: { "x-page": String(number), "x-next-page": more ? String(number + 1) : "" } },
 });
 const cursorAt = (event: number) =>
-  JSON.stringify({ issue: event, note: event, issues: "2026-12-12T00:00:00.000Z", skip: 0, labels: "2026-12-12T00:00:00.000Z", seen: [] });
+  JSON.stringify({ issue: event, note: event, issues: "2026-12-12T00:00:00.000Z", read: [], labels: "2026-12-12T00:00:00.000Z", seen: [] });
 const quiet = (issuePages: Exchange[]): Exchange[] => [
   ...issuePages,
   page("note", 1, []),
