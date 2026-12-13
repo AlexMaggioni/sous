@@ -1,15 +1,20 @@
 // The views of a run (design 17.4), on the fakes with a real worker process: the RunView and the
-// RunRow of a run that waits for the person, of one that is blocked at a step's cap, and of one
-// that is done.
+// RunRow of a run that waits for the person, of one whose worker has saved a question and not yet
+// appended its event, of one that is blocked at a step's cap, and of one that is done.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tellRun } from "../src/control.js";
 import { readEntry } from "../src/entries.js";
+import { readEvents } from "../src/events.js";
 import { startRun } from "../src/runs.js";
+import { readState } from "../src/store.js";
 import { runRows, runView } from "../src/views.js";
 import { agent, exit, plan } from "./helpers/plan.js";
-import { ask, handoff, world } from "./helpers/world.js";
+import { ask, handoff, withEnv, world } from "./helpers/world.js";
+
+// A file URL, so a path with a space stays one word of NODE_OPTIONS.
+const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
 
 test("the view of a run that waits shows the question, the entry that asks, and the calls it allows", async (t) => {
   const w = world(t, [
@@ -76,6 +81,38 @@ test("the view of a run that waits shows the question, the entry that asks, and 
   // Once the person answered, the row stops showing the question, even before the worker took the answer in.
   tellRun(w.home, id, { text: "Use SQLite." });
   assert.deepEqual(runView(w.home, id).waits, []);
+  assert.equal(await w.settled(id), "done");
+});
+
+test("a question the worker saved in state.json and has not appended to events.jsonl yet shows in the view with its event", async (t) => {
+  const w = world(t, [
+    { match: "Build the store", calls: [ask("Which database should I use?")] },
+    { match: "^The person answered", calls: [handoff("Built on SQLite.")] },
+  ]);
+  const p = plan("store", [agent("build", "Build the store.")]);
+  // The worker stops right after the save of the state that names the question, before it appends the question's event.
+  const pause = { NODE_OPTIONS: `--import ${KILLER}`, SOUS_TEST_KILL_MATCH: '"asked": \\{', SOUS_TEST_KILL_SIGNAL: "SIGSTOP" };
+  const { id, pid } = withEnv(pause, () => startRun(w.home, p, { project: w.projectDir }));
+  const run = w.run(id);
+  await w.until("the worker to save the question", () => readState(run).frames[""]?.current?.asked !== undefined);
+  assert.ok(!readEvents(run).some((event) => event.kind === "question"), "events.jsonl does not have the question yet");
+
+  // The API's wait, and so `sous wait`, answers with this view as soon as it shows a wait.
+  const view = runView(w.home, id);
+  assert.equal(view.status, "running");
+  const asked = view.events.find((event) => event.kind === "question");
+  assert.ok(asked, "the view holds the question's event");
+  assert.deepEqual(view.waits, [{ kind: "question", entry: "build.1", text: "Which database should I use?", since: asked.at, avatar: { shape: "circle", color: "sage" } }]);
+  assert.deepEqual(runRows(w.home)[0]!.waits, view.waits);
+
+  process.kill(pid!, "SIGCONT");
+  assert.equal(await w.settled(id), "waiting");
+  // The event the view showed is the one the worker appended.
+  assert.deepEqual(
+    readEvents(run).find((event) => event.kind === "question"),
+    asked,
+  );
+  tellRun(w.home, id, { text: "Use SQLite." });
   assert.equal(await w.settled(id), "done");
 });
 

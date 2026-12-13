@@ -1972,6 +1972,14 @@ Each choice the scope left open, the option taken, and why.
 126. `sous init` makes each script it writes runnable by its owner, its group and others, since
      a packed install can lose the template's mode. Slice 5's QA found
      `.sous/scripts/tests.sh` written without its execute bit from the packed sous.
+128. A run's view, and so the answer of `wait`, holds the events of the state it was built from.
+     The view reads `state.json` first, then `events.jsonl`, and adds the state's outbox events
+     that the file does not have yet. Ticket 18 found that `wait` could answer in the moment
+     between the worker's save of the state that names a question and the append of the
+     question's event, with the question in `waits` and not in `events`. Leaving the wait out
+     until its event is in the file would hide, for that moment, a question the state holds.
+     `GET /runs/<id>/events` still answers the file alone. A client that reads the view and then
+     asks for the events after its last seq gets the rest once they are appended.
 
 ## 16. Risks and what is left out
 
@@ -2213,6 +2221,11 @@ The worker reads the events the run functions wrote since it last looked, each 2
 and acts on them. A run function that finds no live worker for a run that waits writes its event
 and starts one.
 
+A change of the run's state saves `state.json` with the change's events in its `outbox`, then
+appends them to `events.jsonl`. A kill between the two leaves them in the outbox, and the next
+write of events appends the ones the file lacks first. For that moment, the file is behind the
+state.
+
 ### 17.4 The views
 
 `packages/sdk/src/contract.ts` declares what the API answers. The main ones:
@@ -2349,7 +2362,9 @@ interface ScriptView {
 type WaitResult = Pick<RunView, "id" | "status" | "result" | "reason" | "waits" | "artifacts" | "scripts">;
 ```
 
-`EventView` is an event of 17.3 as it is. The usage figures are in no view.
+`EventView` is an event of 17.3 as it is. The usage figures are in no view. A view reads
+`state.json` before `events.jsonl`, and its `events` add the state's outbox events that the file
+does not have yet, so a view that shows a wait shows its event too (decision 128).
 
 ## 18. State
 

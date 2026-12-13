@@ -3,7 +3,9 @@
 // each entry.json its times and its exit, each out/ folder the artifacts (artifacts.ts), events.jsonl
 // the events and the scripts, and the transcript of the entry at work what it does now (now.ts).
 // A question or an approval waits until the person's answer or choice is in the events. The server
-// answers the views as they are.
+// answers the views as they are. A view reads state.json before events.jsonl and adds the events of
+// the state's last change that the file lacks (events.ts), so a view that shows a wait also shows
+// its event.
 //
 // A workflow step's entry holds its child frame in `frames`, with the child's steps and entries by
 // their paths. While its child runs, the workflow step's entry shows the state of the child's
@@ -23,7 +25,7 @@ import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunV
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
 import { readEntry, readMessage, transcriptTail, type EntryFile } from "./entries.js";
 import { Missing } from "./errors.js";
-import { readEvents } from "./events.js";
+import { eventsOf } from "./events.js";
 import type { HomePaths } from "./home.js";
 import { plain } from "./markdown.js";
 import { helperApprovals } from "./helpers.js";
@@ -84,8 +86,7 @@ function openChoices(run: RunPaths, plan: Plan, state: RunState, events: EventVi
  * The questions that wait for the person, one per frame at most, each with the time of its event,
  * the avatar and name of the agent whose entry it is (decision 102), and from "sous" for the one
  * sous asks (decision 107), unless the person's answer is in the events already and the worker has
- * not taken it in yet. state.json names the question before events.jsonl has it, so its time may
- * come from the events the state holds to append, or failing those from when the entry started.
+ * not taken it in yet. Its time is its event's, or failing that when the entry started.
  */
 function openQuestions(run: RunPaths, plan: Plan, state: RunState, events: EventView[]): Waits[] {
   return currentEntries(state).flatMap((current): Waits[] => {
@@ -93,7 +94,7 @@ function openQuestions(run: RunPaths, plan: Plan, state: RunState, events: Event
     const answered = events.some((event) => event.kind === "answer" && event.entry === current.path && event.seq > state.seen);
     if (answered) return [];
     const seq = current.asked.seq;
-    const since = [...events, ...(state.outbox ?? [])].find((event) => event.seq === seq)?.at ?? readEntry(run, current.path)?.startedAt ?? "";
+    const since = events.find((event) => event.seq === seq)?.at ?? readEntry(run, current.path)?.startedAt ?? "";
     const step = stepAt(plan, current.path);
     const agent = step?.kind === "agent" ? step.settings : undefined;
     return [
@@ -113,7 +114,7 @@ function openQuestions(run: RunPaths, plan: Plan, state: RunState, events: Event
 /** The first line of a run's result or reason, its Markdown marks out, as a row shows it. */
 const firstLine = (text: string) => plain(text).trim().split("\n")[0]!.trim();
 
-/** The row of a run, from its record, its state and its events. */
+/** The row of a run, from its record, its state and its events as that state knows them (eventsOf). */
 function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventView[]): RunRow {
   const status = shownStatus(record);
   const live = status === "running" || status === "waiting";
@@ -148,7 +149,8 @@ export function runRows(home: HomePaths, query: RunsQuery = {}): RunRow[] {
   for (const record of listRuns(home)) {
     if (query.project !== undefined && record.projectDir !== query.project) continue;
     const run = runPaths(home, record.id);
-    const row = rowOf(run, record, readState(run), readEvents(run));
+    const state = readState(run);
+    const row = rowOf(run, record, state, eventsOf(run, state));
     if (query.status === undefined || row.status === query.status) rows.push(row);
   }
   return rows;
@@ -297,7 +299,7 @@ export function runView(home: HomePaths, id: string): RunView {
   const record = readRecord(run);
   if (!record) throw new Missing(`There is no run ${id}.`);
   const state = readState(run);
-  const events = readEvents(run);
+  const events = eventsOf(run, state);
   const status = shownStatus(record);
   const scripts = events.flatMap((event) => (event.kind === "script" ? [scriptOf(event)] : []));
   const seen: Seen = { run, plan: record.plan, state, status, stopped: record.status === "stopped", scripts };

@@ -5,7 +5,8 @@
 // those events in its outbox, and then appends them. A process killed between the two writes
 // leaves them in the outbox, and the next write of events appends the ones the file lacks first.
 // So a change and its events are never apart. A line cut short by a kill is dropped before the next
-// append, and readers skip it.
+// append, and readers skip it. A view reads the state, then the file, and adds the outbox events
+// the file lacks (eventsOf), since the file can be behind the state it reads for a moment.
 
 import type { EventView } from "@sous-run/sdk";
 import { appendFileSync, readFileSync, truncateSync } from "node:fs";
@@ -36,6 +37,18 @@ export function readEvents(run: RunPaths, after = 0): EventView[] {
     if (event.seq > after) events.push(event);
   }
   return events;
+}
+
+/**
+ * The run's events as `state` knows them: the file's, then the events of the state's last change
+ * that the file does not have yet. A change saves state.json before it appends its events, so a
+ * reader that reads the state first and then this sees every event that state names, such as the
+ * question of an entry that asks.
+ */
+export function eventsOf(run: RunPaths, state: RunState): EventView[] {
+  const events = readEvents(run);
+  const last = events.at(-1)?.seq ?? 0;
+  return [...events, ...(state.outbox ?? []).filter((event) => event.seq > last)];
 }
 
 /**
