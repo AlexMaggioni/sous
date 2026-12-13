@@ -1,7 +1,7 @@
 // The variables a run adds to its turns. `--env-file <path>` saves the file's path with the run,
-// and each turn reads the file when it starts. A program that a turn keeps open for the session's
-// next turns keeps the variables it started with, so a changed file reaches the programs started
-// after the change, such as after a resume.
+// and each turn reads the file when it starts. A program that a turn keeps open runs the session's
+// next turn only when that turn's variables are the same, so a changed file, other secrets or
+// another entry's SOUS_ENTRY start a new program that has them.
 //
 // The file takes NAME=value lines. A line may start with `export`, a value may be in quotes, and a
 // line that is empty or starts with # is skipped. Carried from sous 0.2.0's packages/cli/src/env.ts. The
