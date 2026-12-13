@@ -83,11 +83,11 @@ async function call(url: string, token: string, what: string, init: { method?: s
 
 /**
  * The address of one page of the workspace's tasks, every list, subtask and closed task included,
- * by time of update. A poll from a cursor reads the tasks updated after it in reverse order, which
- * is oldest first. The baseline reads ClickUp's default order, newest first.
+ * by time of update, in ClickUp's default order or in reverse, and updated after the cursor when
+ * there is one. The README says which way each order goes.
  */
-function pageUrl(api: string, team: string, settings: Settings, cursor: string | null, page: number): string {
-  const query = ["order_by=updated", ...(cursor === null ? [] : ["reverse=true"]), "subtasks=true", "include_closed=true"];
+function pageUrl(api: string, team: string, settings: Settings, cursor: string | null, page: number, reverse: boolean): string {
+  const query = ["order_by=updated", ...(reverse ? ["reverse=true"] : []), "subtasks=true", "include_closed=true"];
   if (cursor !== null) query.push(`date_updated_gt=${cursor}`);
   query.push(`page=${page}`);
   for (const id of idsOf(settings, "list")) query.push(`list_ids%5B%5D=${id}`);
@@ -115,7 +115,9 @@ function latest(tasks: Json[], cursor: string): string {
 
 /**
  * The poll. With no cursor it is the baseline: it reads the first page, newest first, and
- * answers no deliveries and the latest time of update, or "0" for a workspace with no task. With
+ * answers no deliveries and the latest time of update, or "0" for a workspace with no task. When
+ * that page is full it reads the first page in reverse too and keeps the latest of both, so the
+ * baseline holds whichever way ClickUp turns its order. With
  * a cursor, a time in milliseconds, it reads the tasks updated after it, oldest first, a page at
  * a time while a page is full, at most MAX_PAGES pages. It skips a task updated at or before the
  * cursor, and answers a delivery for each other task, oldest first, with the latest time of
@@ -132,12 +134,13 @@ async function poll(request: PollCall) {
     throw new Error(`The cursor "${cursor}" is not a ClickUp time in milliseconds, as this connector gives its cursors.`);
   }
   if (cursor === null) {
-    const { tasks } = await readPage(pageUrl(api, team, settings, null, 0), token);
-    return { deliveries: [], cursor: latest(tasks, "0") };
+    const first = await readPage(pageUrl(api, team, settings, null, 0, false), token);
+    const other = first.tasks.length >= PAGE_SIZE ? (await readPage(pageUrl(api, team, settings, null, 0, true), token)).tasks : [];
+    return { deliveries: [], cursor: latest([...first.tasks, ...other], "0") };
   }
   const tasks: Json[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
-    const read = await readPage(pageUrl(api, team, settings, cursor, page), token);
+    const read = await readPage(pageUrl(api, team, settings, cursor, page, true), token);
     tasks.push(...read.tasks);
     if (!read.more) break;
   }

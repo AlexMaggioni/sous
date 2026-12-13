@@ -38,7 +38,8 @@ Poll reads `GET /v2/team/{team}/task` with `order_by=updated`, `subtasks=true` a
 `include_closed=true`, so it sees every list, subtask and closed task the token can see.
 
 - The first poll is the baseline. It reads one page, newest first, gives no delivery, and keeps
-  the latest `date_updated` as its cursor, or `0` for a workspace with no task.
+  the latest `date_updated` as its cursor, or `0` for a workspace with no task. When that page is
+  full it reads the first page in reverse too, and keeps the latest of both.
 - Each later poll asks for `date_updated_gt=<cursor>` with `reverse=true`, oldest first. It reads
   pages of 100 tasks while a page is full, at most 5 pages, so one poll gives at most 500
   deliveries. Its next cursor is the latest `date_updated` it read, and the tasks past the fifth
@@ -183,8 +184,10 @@ ones that name a thing.
 Three points the pages leave open, which the live story checks:
 
 - Which way `reverse=true` turns the order of `order_by=updated`. The connector reads that the
-  default is newest first and the reverse is oldest first. Either way a poll reads every page up
-  to its cap, so the guess matters only past 500 tasks in one poll.
+  default is newest first and the reverse is oldest first. The baseline reads both orders when it
+  has to, and a later poll reads every page up to its cap, so the guess matters only past 500
+  tasks in one poll. Past that, the wrong order would skip the tasks between the fifth page and
+  the newest.
 - The shape of a removed tag. The pages show an added one in `after`. The connector reads a removed
   one from `before`, as for a status.
 - ClickBot's user. The connector knows it by the name `ClickBot`.

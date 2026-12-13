@@ -59,6 +59,24 @@ test("a baseline over a workspace with no task gives the cursor 0", async () => 
   assert.deepEqual(answer, { deliveries: [], cursor: "0" });
 });
 
+test("a baseline whose first page is full reads the other order too, and keeps the latest update of both", async () => {
+  const base = `/v2/team/${TEAM}/task?order_by=updated&subtasks=true&include_closed=true&page=0`;
+  const reversed = `/v2/team/${TEAM}/task?order_by=updated&reverse=true&subtasks=true&include_closed=true&page=0`;
+  const oldest = Array.from({ length: PAGE_SIZE }, (_, index) => task(`o${index}`, 1765000000000 + index));
+  const newest = [task("n0", 1765620000000), task("n1", 1765610000000)];
+  for (const [first, second] of [[oldest, newest], [newest.concat(oldest.slice(2)), oldest]] as const) {
+    const { answer, server } = await poll(
+      [
+        { request: { method: "GET", path: base }, response: { status: 200, body: { tasks: first } } },
+        { request: { method: "GET", path: reversed }, response: { status: 200, body: { tasks: second } } },
+      ],
+      null,
+    );
+    assert.deepEqual(answer, { deliveries: [], cursor: "1765620000000" });
+    assert.deepEqual(server.seen.map((seen) => seen.path), [base, reversed]);
+  }
+});
+
 test("a poll from a cursor maps each task to updated, opened or closed, with its fields, oldest first", async () => {
   const kinds = recording("02-poll-kinds.json");
   const { answer, server } = await poll(kinds.exchanges!, "1765620000000");
