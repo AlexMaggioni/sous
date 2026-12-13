@@ -141,3 +141,20 @@ test("the bearer's scheme and a signature's hex compare without regard to case, 
     assert.equal(s.engine.starts.length, 3);
   });
 });
+
+test("a hook refused with 400, 401 or 405 answers only its outcome, and only its log line says why", async () => {
+  await within(async (s) => {
+    const sent: [Parameters<Setup["hook"]>[1], number][] = [
+      [{ headers: bearer, body: "{not json" }, 400],
+      [{ headers: { authorization: "Bearer wrong" }, body: "{}" }, 401],
+      [{ headers: bearer, method: "GET" }, 405],
+    ];
+    for (const [options, status] of sent) {
+      const before = (await s.log()).length;
+      assert.deepEqual(await s.hook([s.hash, "by-bearer"], options), { status, json: { outcome: "refused" } });
+      const lines = (await s.log()).slice(before);
+      assert.equal(lines.length, 1);
+      assert.match(String(lines[0]!.why), /^.+\.$/);
+    }
+  });
+});
