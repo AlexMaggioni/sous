@@ -41,8 +41,17 @@ function lineOf(at: Date, place: Place, trigger: Trigger, delivery: Delivery, ou
   return line;
 }
 
-/** The pipeline of the part: it takes each delivery of a trigger after the ones before it. */
-export function createPipeline({ client, store, now }: { client: Client; store: Store; now: () => Date }) {
+/** Why a run request got no answer: the time limit of `limit` ms passed, or the call failed. */
+function unanswered(error: unknown, limit: number): string {
+  if ((error as Error).name === "TimeoutError") return `The server did not answer the run request within ${limit / 1000} seconds.`;
+  return `The server did not answer: ${(error as Error).message}`;
+}
+
+/**
+ * The pipeline of the part: it takes each delivery of a trigger after the ones before it. `limit`
+ * is the time limit of the client's calls, in ms, for the log's sentence. Left out, 2 minutes.
+ */
+export function createPipeline({ client, store, now, limit = 120_000 }: { client: Client; store: Store; now: () => Date; limit?: number }) {
   /** The last delivery taken of each trigger, by its key, which the next one waits for. */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -67,7 +76,7 @@ export function createPipeline({ client, store, now }: { client: Client; store: 
       const queued = (answer as { status?: unknown }).status === "queued";
       line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     } catch (error) {
-      const why = error instanceof SousError ? error.message : `The server did not answer: ${(error as Error).message}`;
+      const why = error instanceof SousError ? error.message : unanswered(error, limit);
       line = lineOf(now(), place, trigger, delivery, "failed", { why });
     }
     store.log(line);

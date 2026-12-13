@@ -2,7 +2,7 @@
 // doctor checks. The tick reads on.json and each project's trigger file again when they change,
 // fires the clock triggers whose minute came, and starts their run requests without waiting.
 
-import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
+import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { projectHash, triggerKey } from "./home.js";
@@ -10,11 +10,23 @@ import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
 
-/** The triggers part, on the server at `url` and the sous home `home`. */
-export function makePart({ url, token, home }: PartContext, now: () => Date): Part {
-  const client = createClient({ url, token });
+/**
+ * The global fetch, with a time limit of `limit` ms on each call, so a run request the server
+ * never answers does not hold its trigger's queue.
+ */
+function limitedFetch(limit: number): Fetch {
+  const fetch = (globalThis as unknown as { fetch: (url: string, init: object) => ReturnType<Fetch> }).fetch;
+  return (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(limit) });
+}
+
+/**
+ * The triggers part, on the server at `url` and the sous home `home`. Each call to the server
+ * fails after `limit` ms.
+ */
+export function makePart({ url, token, home }: PartContext, now: () => Date, limit: number): Part {
+  const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
+  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now, limit }), now };
   let stopped = false;
 
   /** The on triggers of each project. */
