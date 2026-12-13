@@ -28,7 +28,7 @@ export interface PartOptions {
   now: () => Date;
   /** The time limit of each call the part makes to the server, in milliseconds. */
   limit: number;
-  /** How long the doctor waits for a connector's describe, in milliseconds. */
+  /** How long the doctor and the reports wait for a connector's describe, in milliseconds. */
   describeLimitMs?: number;
   /** The lanes of the connector calls, one per trigger key. */
   lanes: Lanes;
@@ -53,7 +53,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
   const secrets = () => readSecrets(home);
-  const reports = createReports({ client, store, home, now, secrets, base: serverEnv, lane: (key, call) => lanes.run(key, call) });
+  const reports = createReports({ client, store, home, now, secrets, base: serverEnv, lane: (key, call) => lanes.run(key, call), describeLimitMs });
   const pipeline = createPipeline({ client, store, now, limit, onRun: reports.follow });
   const receiver = createReceiver({ lanes, store, pipeline, home, secrets });
   const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets, receive: receiver.receive };

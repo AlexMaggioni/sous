@@ -3,15 +3,17 @@
 // reports, and sends them to the target's connector one at a time, in order, with retries. A run
 // that shows interrupted for five minutes gives one waiting report. reports.json keeps each run
 // with the count of its events read and the reports still to send, so a restart neither loses nor
-// repeats one. A report never changes the run.
+// repeats one. A report never changes the run. A trigger with no `report` key reports to its source
+// only when the source's connector answers describe with a report verb (design 3.1 and choice 45).
 
 import type { Delivery, ReportRequest, ReportStatus } from "@sous-run/connector";
 import { type Client, type EventView, type ResultView, SousError } from "@sous-run/sdk";
 import { connectorEntry } from "./connector-entry.js";
 import type { Trigger } from "./file.js";
 import { triggerKey } from "./home.js";
+import { createAsk } from "./report-verbs.js";
 import type { Place } from "./request.js";
-import { callConnector, connectorEnv } from "./runner.js";
+import { callConnector, connectorEnv, DESCRIBE_LIMIT_MS } from "./runner.js";
 import type { Store } from "./store.js";
 
 /**
@@ -67,6 +69,11 @@ interface Followed {
   stalled?: boolean;
   /** The ISO time of the last status check. */
   checked?: string;
+  /**
+   * Whether the run's reports wait for the connector's describe to say it reports, since its
+   * trigger has no `report` key. A failed ask counts as a failed try of the first report.
+   */
+  ask?: true;
   reports: Pending[];
 }
 
@@ -86,7 +93,11 @@ const TEXTS = {
   stopped: "The run was stopped.",
 } as const;
 
-/** Where the trigger's reports go, or undefined when they go nowhere. `source` defaults for a connector trigger, `none` for the rest. */
+/**
+ * Where the trigger's reports go, or undefined when they go nowhere. With no `report` key, a
+ * connector trigger's target is its source, which follow() marks to ask whether the connector
+ * reports, and the rest's is `none`.
+ */
 function targetOf(trigger: Trigger): Target | undefined {
   const report = trigger.report ?? { to: trigger.source === "connector" ? "source" : "none" };
   const queued = report.queued ?? false;
@@ -158,12 +169,14 @@ export interface ReportsOptions {
   lane: <T>(key: string, call: () => Promise<T>) => Promise<T>;
   /** The secrets of ~/.sous/secrets.env, read at each report, or why the file cannot be read. */
   secrets: () => { secrets: Record<string, string> } | { problem: string };
-  /** The environment a connector program's is built from. */
+  /** The server's environment, which each connector program's is built from. */
   base: () => Record<string, string | undefined>;
+  /** How long a describe may take, in milliseconds. Left out, DESCRIBE_LIMIT_MS. */
+  describeLimitMs?: number;
 }
 
 /** The reports of a part. */
-export function createReports({ client, store, home, now, lane, secrets, base }: ReportsOptions) {
+export function createReports({ client, store, home, now, lane, secrets, base, describeLimitMs = DESCRIBE_LIMIT_MS }: ReportsOptions) {
   let runs: Followed[] | undefined;
   /** The text reports.json was last written with. */
   let written: string | undefined;
@@ -172,6 +185,7 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
   /** When each run's events were last read, in this process. */
   const readAt = new Map<string, number>();
   let stopped = false;
+  const ask = createAsk({ store, home, now, lane, base, describeLimitMs, retries: RETRIES, stopped: () => stopped });
 
   /** The runs followed, read from reports.json once. */
   function followed(): Followed[] {
@@ -310,11 +324,26 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
     }
   }
 
+  /** Stops following the run, with no more report sent or made. */
+  function drop(one: Followed): void {
+    one.reports = [];
+    one.ended = true;
+    delete one.ask;
+  }
+
   /** Sends the run's reports in order, until one waits for its next try. */
   async function send(one: Followed): Promise<void> {
     while (one.reports.length && !stopped) {
       const report = one.reports[0]!;
       if (report.next && Date.parse(report.next) > now().getTime()) return;
+      if (one.ask) {
+        const asked = await ask(one, report);
+        if (asked === "skipped") return;
+        if (asked === "send") delete one.ask;
+        if (asked === "drop") drop(one);
+        save();
+        if (asked !== "send") return;
+      }
       const failure = await deliver(one, report);
       if (failure === SKIPPED) return;
       if (failure === undefined) {
@@ -355,6 +384,8 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
       const target = targetOf(trigger);
       if (!target || stopped) return;
       const one: Followed = {
+        // With no report key, the target is the source only when its connector reports (design 3.1).
+        ...(trigger.report === undefined ? { ask: true as const } : {}),
         run,
         key: triggerKey(place.hash, trigger.name),
         project: place.project,

@@ -9,6 +9,9 @@ import { checkAnswer, type Answers, type Requests, type Verb } from "@sous-run/c
 /** How long a call may take before sous kills it, in milliseconds. */
 const CALL_LIMIT_MS = 60_000;
 
+/** How long the doctor and the reports wait for a connector's describe, in milliseconds. */
+export const DESCRIBE_LIMIT_MS = 10_000;
+
 /** The names of the server's environment a connector gets, besides the trigger's secrets. */
 const BASE_NAMES = ["PATH", "HOME", "TMPDIR", "LANG"] as const;
 
