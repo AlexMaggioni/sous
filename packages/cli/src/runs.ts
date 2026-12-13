@@ -79,6 +79,18 @@ function inputsOf(parsed: Parsed, workflow: boolean): Record<string, string> {
   return inputs;
 }
 
+/**
+ * The `from` of --from <remote>[/<branch>]. The part before the first / is the remote when it is a
+ * plain remote name, such as origin, and the rest is the branch. A path or a URL, such as
+ * ./mirror.git or /srv/app.git, is a remote whole, and its default branch is the start.
+ */
+function fromOf(word: string): { remote: string; branch?: string } {
+  const at = word.indexOf("/");
+  const remote = word.slice(0, at);
+  if (at < 1 || at === word.length - 1 || remote === "." || remote === ".." || !/^[A-Za-z0-9._-]+$/.test(remote)) return { remote: word };
+  return { remote, branch: word.slice(at + 1) };
+}
+
 /** What `run` asks the API to start: a workflow with its inputs, or a prompt with its agent. */
 async function startRequest(sous: Client, parsed: Parsed, project: string): Promise<StartRequest> {
   const [first, ...more] = parsed.positionals as [string, ...string[]];
@@ -90,6 +102,7 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
   const place = valueOf(parsed, "place") as "worktree" | "folder" | undefined;
   const overseer = valueOf(parsed, "overseer");
   const envFile = valueOf(parsed, "env-file");
+  const from = valueOf(parsed, "from");
   const sets = parsed.lists.set ?? [];
   const base = {
     project,
@@ -98,6 +111,7 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
     ...(parsed.options["hands-off"] ? { handsOff: true } : {}),
     ...(overseer !== undefined ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
+    ...(from !== undefined ? { from: fromOf(from) } : {}),
   };
   if (workflow) return { ...base, workflow: first, inputs };
   return { ...base, prompt: [first, ...more].join(" "), ...(agent !== undefined ? { agent } : {}) };
@@ -105,7 +119,7 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
 
 /** Starts a run of a workflow or a prompt from this folder and prints its id, or with --wait waits for it. */
 export const run: Command = async (args) => {
-  const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, timeout: true, set: "many", agent: true } as const;
+  const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, from: true, timeout: true, set: "many", agent: true } as const;
   const parsed = parse(args, known, true);
   if (!parsed.positionals.length) throw new Usage(RUN_USAGE);
   const timeout = timeoutOf(parsed);

@@ -34,6 +34,7 @@
 // each question once the program has it. The transcript's line of the turn's message holds the
 // note and the prompt, as the agent got them, though the harness writes the prompt alone.
 
+import { join } from "node:path";
 import { filesToRead } from "./artifacts.js";
 import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type HistoryLine, type Usage } from "./entries.js";
 import { fillServers, runEnv } from "./env.js";
@@ -46,7 +47,7 @@ import { outFolder, scriptName } from "./scripts.js";
 import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, runnerOf, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
 import { placeFor } from "./answers.js";
-import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines, type NoteParts } from "./words.js";
+import { bareTurns, CONTINUE, CONTINUE_TASK, entryNote, overseerNote, overseerPrompt, systemLines, type AttachedFile, type NoteParts } from "./words.js";
 
 /** The wait after a usage limit's reset, so the program counts it as passed. */
 const LIMIT_MARGIN_MS = 5_000;
@@ -101,18 +102,25 @@ function framePart(ctx: Ctx, frame: string, workflow: string): Pick<NoteParts, "
   return frame ? { ends: workflow } : {};
 }
 
+/** The files attached to the run's start, each with its path, for a note. */
+const attachedOf = (ctx: Ctx): AttachedFile[] => (ctx.record.attached ?? []).map((file) => ({ ...file, path: join(ctx.run.attached, file.name) }));
+
 /**
  * The first message of a seat: its note and its prompt. An entry's note names the workflow of its
- * frame, gives that workflow's context, and counts the step's entries and cap in that frame. A step
- * of a child frame ends that frame's workflow by an exit to done, not the run.
+ * frame, gives that workflow's context and the files attached to the run, and counts the step's
+ * entries and cap in that frame. A session gets the context and the files once. A step of a child
+ * frame ends that frame's workflow by an exit to done, not the run.
  */
 function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; prompt: string; context: boolean } {
   const frame = key === OVERSEER ? "" : frameOf(key);
   const plan = planOf(ctx.plan, frame)!;
-  const context = sessionOf(ctx, state, key).context ? undefined : plan.context;
+  const fresh = !sessionOf(ctx, state, key).context;
+  const context = fresh ? plan.context : undefined;
+  const attached = fresh ? attachedOf(ctx) : [];
+  const told = context !== undefined || attached.length > 0;
   if (key === OVERSEER) {
     const asking = state.overseer!.asking!;
-    return { note: overseerNote(ctx.plan.name, context), prompt: overseerPrompt(asking.step, asking.entry, asking.text), context: context !== undefined };
+    return { note: overseerNote(ctx.plan.name, context, attached), prompt: overseerPrompt(asking.step, asking.entry, asking.text), context: told };
   }
   const entry = entryAt(state, key)!;
   const step = agentStep(ctx.plan, key);
@@ -121,6 +129,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
   const helpers = helpersPart(ctx.plan, key);
   const note = entryNote({
     ...(context === undefined ? {} : { context }),
+    ...(attached.length ? { attached } : {}),
     workflow: plan.name,
     ...framePart(ctx, frame, plan.name),
     step: step.id,
@@ -133,7 +142,7 @@ function firstMessage(ctx: Ctx, state: RunState, key: string): { note: string; p
     ...(helpers ? { helpers } : {}),
     ...(step.handoff.length ? { handoff: step.handoff.map(scriptName) } : {}),
   });
-  return { note, prompt: step.prompt, context: context !== undefined };
+  return { note, prompt: step.prompt, context: told };
 }
 
 /** The message of the seat's next turn. */

@@ -5,7 +5,7 @@ inputs:
     type: string
     required: true
     description: The stage's design, as text or as the file that holds it.
-  from:
+  since:
     type: string
     default: ""
     description: The commit the stage's skeleton started from, for the planner's change list.
@@ -32,7 +32,7 @@ steps:
     agent: build-planner
     prompt: |
       Cut the stage into tickets from its design alone. The stage's skeleton started from this
-      commit, when one is named here: {{from}}. Read the change list with `git diff --name-status`
+      commit, when one is named here: {{since}}. Read the change list with `git diff --name-status`
       from it.
     outputs:
       plan.md: |

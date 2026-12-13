@@ -45,6 +45,7 @@ Options:
   --set <setting>      run and resume: [<step>.]<key>=<value> for the rest of the run, with the key model or effort, or harness on run, such as build.effort=high.
   --place <place>      run: worktree for a worktree of the run's own, folder for the project folder.
   --env-file <file>    run: a file of variables for the run's environment.
+  --from <remote>      run: starts the run's worktree from the remote's default branch, or from <remote>/<branch>, such as origin/release.
   --timeout N          wait and run --wait: the most seconds to wait.
   --agent <name>       run: the agent that takes the prompt.
   --tree               status: shows the frames of the workflow steps, the parallel steps and the helpers.

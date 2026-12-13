@@ -155,6 +155,11 @@ test("a copy path outside the project, and an input named after a flag of sous r
   ]);
 });
 
+test("an input named from is a problem, since --from of sous run names the remote a run starts from", async (t) => {
+  const from = await checked(t, w("  - id: a\n    prompt: Translate from {{from}}.\n", "inputs:\n  from: { required: true }\n"));
+  assert.deepEqual(from.problems, ["The input from has the name of a sous run flag, so --from cannot give it. Rename it."]);
+});
+
 test("`args` with `run` is a problem, since a command line takes its arguments in itself", async (t) => {
   const step = await checked(t, w("  - id: a\n    run: echo hi\n    args: [x]\n"));
   assert.deepEqual(step.problems, ["`args` of step a goes with `script`, and the step has `run`. Write the arguments in its command line."]);

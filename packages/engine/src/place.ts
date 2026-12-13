@@ -1,7 +1,7 @@
 // Where a run's steps work (design 6.9). In a git repository, a new worktree on the branch
-// sous/<run>, in <home>/worktrees/<run>, made from HEAD. It stays when the run ends, until sous
-// discard. Outside a repository, or with `place: folder`, the project folder itself. sous never
-// commits, merges or pushes.
+// sous/<run>, in <home>/worktrees/<run>, made from HEAD, or from the commit sous fetched for a run
+// `from` a remote. It stays when the run ends, until sous discard. Outside a repository, or with
+// `place: folder`, the project folder itself. sous never commits, merges or pushes.
 //
 // A new worktree lacks the files git ignores. The run's `copy` list names those to copy from the
 // project into it.
@@ -100,15 +100,16 @@ export function isFolder(dir: string): boolean {
 /**
  * Makes the run's place. A worktree keeps the project's subfolder: a run started in <repo>/app works
  * in <worktree>/app. A folder in no repository works in place. A repository with no commit has no
- * HEAD to branch from, which throws.
+ * HEAD to branch from, which throws. A run `from` a remote gives the commit sous fetched as
+ * `commit`, and its worktree branches from that commit, not from HEAD.
  */
-export function makePlace(id: string, projectDir: string, worktrees: string, wanted: "worktree" | "folder"): Place {
+export function makePlace(id: string, projectDir: string, worktrees: string, wanted: "worktree" | "folder", commit = "HEAD"): Place {
   const top = wanted === "worktree" ? topOf(projectDir) : undefined;
   if (top === undefined) return { folder: projectDir, place: "folder" };
   const branch = `sous/${id}`;
   const dir = join(worktrees, id);
   try {
-    git(top, "worktree", "add", "--quiet", "-b", branch, dir, "HEAD");
+    git(top, "worktree", "add", "--quiet", "-b", branch, dir, commit);
   } catch (error) {
     const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
     throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);

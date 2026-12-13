@@ -22,6 +22,7 @@
 // whose frame is blocked while the other frames go on.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
+import { join } from "node:path";
 import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
 import { readEntry, readMessage, transcriptTail, type EntryFile } from "./entries.js";
 import { Missing } from "./errors.js";
@@ -140,14 +141,19 @@ function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventV
     ...(record.limit ? { limit: record.limit } : {}),
     ...(record.result ? { result: firstLine(record.result) } : {}),
     ...(record.reason ? { reason: firstLine(record.reason) } : {}),
+    ...(record.tags ? { tags: record.tags } : {}),
   };
 }
 
-/** The rows of the home's runs, the newest first, with only those of the query's project and status. */
+/** True when the record has every tag of `tags`, with its value. */
+const hasTags = (record: RunRecord, tags: Record<string, string>): boolean => Object.entries(tags).every(([key, value]) => record.tags !== undefined && Object.hasOwn(record.tags, key) && record.tags[key] === value);
+
+/** The rows of the home's runs, the newest first, with only those of the query's project and status, and with every tag it names. */
 export function runRows(home: HomePaths, query: RunsQuery = {}): RunRow[] {
   const rows: RunRow[] = [];
   for (const record of listRuns(home)) {
     if (query.project !== undefined && record.projectDir !== query.project) continue;
+    if (query.tags !== undefined && !hasTags(record, query.tags)) continue;
     const run = runPaths(home, record.id);
     const state = readState(run);
     const row = rowOf(run, record, state, eventsOf(run, state));
@@ -309,6 +315,8 @@ export function runView(home: HomePaths, id: string): RunView {
     folder: record.folder,
     place: record.place,
     ...(record.branch ? { branch: record.branch } : {}),
+    ...(record.from ? { from: record.from } : {}),
+    ...(record.attached ? { attached: record.attached.map((file) => ({ ...file, path: join(run.attached, file.name) })) } : {}),
     inputs: record.inputs,
     handsOff: record.handsOff === true,
     frame,

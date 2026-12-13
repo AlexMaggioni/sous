@@ -10,7 +10,7 @@
 
 import type { Discarded } from "@sous-run/sdk";
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, openSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Missing, Problem } from "./errors.js";
@@ -48,6 +48,49 @@ export interface Launch {
   setup?: string;
   /** The project's teardown script, as a path from the project folder. */
   teardown?: string;
+  /** The run's id, for a start that needed it before the run existed, such as a fetch. Left out, a new one. */
+  id?: string;
+  /** For a run `from` a remote: the remote, the branch and the commit sous fetched. The worktree and the scripts come from the commit. */
+  from?: { remote: string; branch: string; commit: string };
+  /** Files for the run, each written to <run>/attached/<name>. A name is a plain file name. */
+  files?: { name: string; text: string; about?: string }[];
+  /** The run's tags, by key. */
+  tags?: Record<string, string>;
+}
+
+/** The sentence that refuses `place: folder` for a run `from` a remote. */
+export const FROM_FOLDER = "A run `from` a remote works in a worktree of its own, so it does not take `place: folder`.";
+
+/** True for a name an attached file may have: not empty, not . or .., with no / and no NUL. */
+const isPlainName = (name: string): boolean => name !== "" && name !== "." && name !== ".." && !/[/\0]/.test(name);
+
+/** The most bytes a file system takes in one name. */
+const NAME_BYTES = 255;
+
+/**
+ * The sentence that refuses the names of a run's attached files, or undefined when each one is
+ * fine. A name is a plain file name of at most 255 bytes. Two names that differ only by case or by
+ * Unicode form are refused, since a file system that ignores case, as macOS's does, keeps one file.
+ */
+export function attachedProblem(files: { name: string }[]): string | undefined {
+  const seen = new Map<string, string>();
+  for (const { name } of files) {
+    if (!isPlainName(name)) return `The attached file name ${JSON.stringify(name)} is not a plain file name. A name is not empty, has no /, and is not . or ..`;
+    if (Buffer.byteLength(name) > NAME_BYTES) return `The attached file name ${JSON.stringify(name)} is longer than ${NAME_BYTES} bytes, which a file system does not take.`;
+    const key = name.normalize("NFC").toLowerCase();
+    const before = seen.get(key);
+    if (before === name) return `Two attached files are named ${JSON.stringify(name)}.`;
+    if (before !== undefined) return `The attached files ${JSON.stringify(before)} and ${JSON.stringify(name)} differ only by case or by Unicode form, and a file system that ignores case keeps one of them.`;
+    seen.set(key, name);
+  }
+  return undefined;
+}
+
+/** Writes the attached files into the run's attached folder. A file is never written over another. */
+function writeAttached(folder: string, files: { name: string; text: string }[]): void {
+  if (!files.length) return;
+  mkdirSync(folder, { recursive: true });
+  for (const file of files) writeFileSync(join(folder, file.name), file.text, { flag: "wx" });
 }
 
 /**
@@ -61,11 +104,16 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
   const envFile = launch.envFile === undefined ? undefined : resolve(launch.envFile);
   if (envFile !== undefined && !existsSync(envFile)) throw new Problem(`The --env-file ${envFile} does not exist.`);
   if (hasParallel(plan) && !hasCommit(projectDir)) throw new Problem(PARALLEL_NO_COMMIT);
+  const from = launch.from;
+  if (from && launch.place === "folder") throw new Problem(FROM_FOLDER);
+  const files = launch.files ?? [];
+  const badFiles = attachedProblem(files);
+  if (badFiles !== undefined) throw new Problem(badFiles);
   const own = [launch.setup, launch.teardown].filter((path): path is string => path !== undefined);
-  const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])]);
-  const id = newRunId();
-  const wanted = launch.place ?? (hasCommit(projectDir) ? "worktree" : "folder");
-  const place = makePlace(id, projectDir, home.worktrees, wanted);
+  const copies = readCopies(projectDir, [...new Set([...own, ...planScripts(plan)])], from?.commit);
+  const id = launch.id ?? newRunId();
+  const wanted = from ? "worktree" : (launch.place ?? (hasCommit(projectDir) ? "worktree" : "folder"));
+  const place = makePlace(id, projectDir, home.worktrees, wanted, from?.commit);
   const copy = [...new Set(launch.copy ?? [])];
   const missing = place.place === "worktree" ? copyInto(projectDir, place.folder, copy) : [];
   createNotes(place.folder);
@@ -86,6 +134,9 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
     ...(launch.overseer ? { overseer: launch.overseer } : {}),
     ...(envFile ? { envFile } : {}),
     ...(copies.commit ? { startCommit: copies.commit } : {}),
+    ...(from ? { from: { remote: from.remote, branch: from.branch } } : {}),
+    ...(files.length ? { attached: files.map((file) => ({ name: file.name, ...(file.about !== undefined ? { about: file.about } : {}) })) } : {}),
+    ...(launch.tags && Object.keys(launch.tags).length ? { tags: launch.tags } : {}),
     ...(copy.length ? { copy } : {}),
     ...(launch.setup ? { setup: launch.setup } : {}),
     ...(launch.teardown ? { teardown: launch.teardown } : {}),
@@ -94,6 +145,7 @@ export function startRun(home: HomePaths, plan: Plan, launch: Launch): RunRecord
   const run = runPaths(home, id);
   createRun(run, record);
   writeCopies(run.scripts, copies);
+  writeAttached(run.attached, files);
   const notes = [...copies.notes, ...missing.map((path) => `The project has no ${path}, so sous did not copy it into the worktree.`)];
   if (notes.length) appendEvents(run, notes.map((text) => ({ kind: "note" as const, frame: "", text })));
   return startWorker(home, id);

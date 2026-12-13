@@ -349,7 +349,7 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
   const path = `${seat}/~${name}`;
   const plan = { ...shaped.plan, name: shaped.plan.name === shaped.name ? name : shaped.plan.name };
   try {
-    addCopies(ctx.record.projectDir, ctx.run.scripts, planScripts(plan));
+    addCopies(ctx.record.projectDir, ctx.run.scripts, planScripts(plan), ctx.record.from ? ctx.record.startCommit : undefined);
   } catch (error) {
     return helperReplies.startFailed(name, error instanceof Error ? error.message : String(error));
   }

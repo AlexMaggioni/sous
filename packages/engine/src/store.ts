@@ -30,6 +30,8 @@ export interface RunPaths {
   hold: string;
   /** The folder of the copies of the run's scripts, at their paths from the project folder. */
   scripts: string;
+  /** The folder of the files attached to the run's start. */
+  attached: string;
 }
 
 /** True for a run id of letters, digits and dashes only, which cannot reach outside runs/ (decision 78). */
@@ -49,6 +51,7 @@ export function runPaths(home: HomePaths, id: string): RunPaths {
     lock: join(dir, "lock"),
     hold: join(dir, "hold.json"),
     scripts: join(dir, "scripts"),
+    attached: join(dir, "attached"),
   };
 }
 

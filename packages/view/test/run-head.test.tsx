@@ -126,3 +126,31 @@ test("a run in a folder shows Works in with the folder, its home part as ~", asy
   expect(head).not.toHaveTextContent("Branch");
   expect(within(head).queryByRole("button", { name: "Copy the branch name" })).toBeNull();
 });
+
+test("a run with tags and attached files lists them in the meta line, with each file's about as its title", async () => {
+  const tagged: RunView = {
+    ...runViews["r-7k2m"]!,
+    id: "r-t4g5",
+    title: "Answer the Safari issue",
+    tags: { team: "web", kind: "bug" },
+    attached: [
+      { name: "issue.md", about: "The issue from the tracker.", path: "/home/me/.sous/runs/r-t4g5/attached/issue.md" },
+      { name: "log.txt", path: "/home/me/.sous/runs/r-t4g5/attached/log.txt" },
+    ],
+  };
+  const head = await headOf("r-t4g5", { ...runViews, "r-t4g5": tagged });
+  const meta = head.querySelector<HTMLElement>(".meta")!;
+  const tags = within(meta).getByText("Tags", { exact: false }).closest("span")!;
+  expect([...tags.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["team: web", "kind: bug"]);
+  const files = within(meta).getByText("Attached", { exact: false }).closest("span")!;
+  expect([...files.querySelectorAll("b")].map((b) => [b.textContent, b.getAttribute("title")])).toEqual([
+    ["issue.md", "The issue from the tracker."],
+    ["log.txt", null],
+  ]);
+});
+
+test("a run with no tags and no attached files shows neither", async () => {
+  const plain = await headOf("r-8c1d");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Tags");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Attached");
+});
