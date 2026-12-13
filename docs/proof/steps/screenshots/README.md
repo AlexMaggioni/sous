@@ -13,8 +13,13 @@ The folder you give must be new or empty, and outside the repository. The script
 sous home, a copy of the textkit example and a `sous` that runs the built CLI there. It starts
 `sous serve` on a free port above 4400 and runs the shipped ticket workflow on one small ticket,
 with every agent step on Claude Code haiku at low effort and decide on sonnet at low effort. It
-needs Claude Code logged in. The run of 2026-12-12 took 72 seconds from start to end. Set
+needs jq and Claude Code logged in. The run of 2026-12-12 took 72 seconds from start to end. Set
 `CLAUDE_PATH` when the `claude` on your PATH is not the one to run.
+
+The script keeps your HOME and `CLAUDE_CONFIG_DIR`, since Claude Code's login lives there. So
+Claude Code writes each agent's session files into your Claude config folder (`~/.claude`, or
+`CLAUDE_CONFIG_DIR`), under `projects/`, in folders named after the run's worktrees in the folder
+you gave.
 
 `shoot.mjs` takes each image with the Chromium of the page's browser stories, at 1440 by 860 with
 a device scale factor of 2, so each file is 2880 by 1720, once in light and once in dark:
@@ -26,7 +31,9 @@ a device scale factor of 2, so each file is 2880 by 1720, once in light and once
 | `step-light.png`, `step-dark.png` | The run's page after the run ended, with the implement step's panel open. |
 
 The run's page at its end also goes into `<folder>/at-end`, to compare. When the script is done it
-stops the server and prints the run's status. The folder keeps the run: delete it when you are done.
+stops the server and prints the run's status. A run that ends other than done, or a shot that
+fails, makes the script exit 1. Do not commit the images of such a pass. The folder keeps the run,
+so delete it when you are done.
 
 Look at each image before you commit it. None may show a name, an email address, a path under the
 home folder or a token. The project's git author is `textkit` with no address, and every path the

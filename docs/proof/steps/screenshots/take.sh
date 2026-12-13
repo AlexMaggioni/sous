@@ -11,22 +11,24 @@
 # `sous init` in the project, starts `sous serve` on a free port above 4400 (never 4318 or 4319),
 # and starts the shipped ticket workflow on one small ticket. Every agent step runs on Claude Code
 # haiku at low effort, except decide, on sonnet at low effort. HOME and CLAUDE_CONFIG_DIR stay as
-# they are, since Claude Code's login lives there. CLAUDE_PATH names the claude program, else the
-# PATH's.
+# they are, since Claude Code's login lives there, so Claude Code writes each agent's session files
+# into that config folder, under projects/. CLAUDE_PATH names the claude program, else the PATH's.
+# The script needs jq.
 #
 # The moments: home-* while the plan's approval waits, then `sous approve` with a note; run-* once
 # both review branches have started; step-* once the run has ended, with the implement step's
 # panel open. The run's page at its end goes into <world>/at-end too, to compare. A question of a
-# step gets a reply that tells it to decide by itself. At the end the script stops the server it
-# started and prints the run's status. The world stays, with the run in it: delete the folder when
-# you are done with it.
+# step gets a reply that tells it to decide by itself. A run that ends other than done fails the
+# script, before the step shots. At the end the script stops the server it started and prints the
+# run's status. The world stays, with the run in it: delete the folder when you are done with it.
 set -euo pipefail
 
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../../../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd -P)
+REPO=$(cd "$HERE/../../../.." && pwd -P)
 WORLD=${1:?usage: take.sh <world folder, new or empty>}
 OUT=${OUT:-$REPO/docs/assets}
 CLAUDE_PATH=${CLAUDE_PATH:-$(command -v claude)}
+command -v jq >/dev/null || { echo "take.sh needs jq." >&2 && exit 1; }
 
 # The markers of a Claude Code session, which would change the agents' sessions when this script
 # runs from one. A SOUS_HOME of the caller must not leak into the run's.
@@ -41,13 +43,25 @@ done
   echo "sous is not built. Run pnpm build first." >&2
   exit 1
 }
+
+# The real path of a folder that need not exist yet: its nearest folder that exists, with its links
+# resolved, then the rest of the path. REPO is a real path too, so a link cannot hide the repository.
+real_path() {
+  local path=$1 rest=
+  case "$path" in /*) ;; *) path=$PWD/$path ;; esac
+  while [ ! -d "$path" ]; do
+    rest=/$(basename "$path")$rest
+    path=$(dirname "$path")
+  done
+  echo "$(cd "$path" && pwd -P)$rest"
+}
+WORLD=$(real_path "$WORLD")
+case "$WORLD/" in "$REPO"/*) echo "The world folder must be outside the repository." >&2 && exit 1 ;; esac
 if [ -e "$WORLD" ] && [ -n "$(ls -A "$WORLD")" ]; then
   echo "$WORLD is not empty." >&2
   exit 1
 fi
 mkdir -p "$WORLD"
-WORLD=$(cd "$WORLD" && pwd -P)
-case "$WORLD/" in "$REPO"/*) echo "The world folder must be outside the repository." >&2 && exit 1 ;; esac
 
 export SOUS_HOME=$WORLD/home
 PROJECT=$WORLD/textkit
@@ -89,7 +103,11 @@ on_exit() {
   if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
     kill "$SERVER_PID"
     for _ in $(seq 1 50); do kill -0 "$SERVER_PID" 2>/dev/null || break; sleep 0.1; done
-    echo "stopped the server $SERVER_PID"
+    if kill -0 "$SERVER_PID" 2>/dev/null; then
+      echo "The server $SERVER_PID still runs 5 seconds after it was told to stop. Stop it with kill $SERVER_PID." >&2
+    else
+      echo "stopped the server $SERVER_PID"
+    fi
   fi
   exit "$code"
 }
@@ -181,7 +199,13 @@ sleep 3
 shoot run "$OUT" "$RUN"
 
 WAITED=$(wait_for)
-echo "the run ended: $(jq -r .status <<<"$WAITED")"
+STATUS=$(jq -r .status <<<"$WAITED")
+if [ "$STATUS" != done ]; then
+  echo "The run is $STATUS, not done, so its shots in $OUT must not be committed. Its status:" >&2
+  sous status "$RUN" >&2 || true
+  exit 1
+fi
+echo "the run ended: $STATUS"
 shoot step "$OUT" "$RUN"
 shoot run "$WORLD/at-end" "$RUN"
 sous status "$RUN"
