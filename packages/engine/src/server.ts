@@ -9,12 +9,20 @@
 // call must carry the token, and a call with a body must say it sends JSON, which a form on another
 // site cannot send without asking first. These are the checks of sous 0.2.0's packages/cli/src/serve.ts, which
 // this file carries, with the token added.
+//
+// Parts (triggers design 2.1): serve takes factories of parts, and calls each once it listens, before
+// it writes server.json. A part answers the calls under /api/v1/<prefix>/ after the checks above. A
+// request under /hooks/ skips every check: it goes to each part's hook in turn, with its raw body of
+// at most 1 MB, until one answers other than 404. The parts' timer calls each part's tick every
+// second, apart from the 30-second look, and skips a part whose last tick has not returned. The
+// server knows no part's package: `sous serve` hands it the factories.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join } from "node:path";
-import { answer, type Body } from "./api.js";
+import type { DoctorCheck, Part, PartContext, PartFactory } from "@sous-run/sdk";
+import { answer, BASE_CALLS, type Body } from "./api.js";
 import { resumeRun } from "./control.js";
 import { olderServe } from "./doctor.js";
 import { Problem } from "./errors.js";
@@ -37,6 +45,12 @@ export interface ServeOptions {
   signal?: AbortSignal;
   /** The ms between two looks of recovery and notifications. Left out, 30000. */
   every?: number;
+  /**
+   * The factories of the server's parts, called in order once it listens. A factory that throws, a
+   * prefix that names a call of the server and two parts with one prefix stop the start, and the
+   * parts made so far stop.
+   */
+  parts?: PartFactory[];
 }
 
 /** A server that listens. */
@@ -45,7 +59,10 @@ export interface Served {
   url: string;
   port: number;
   token: string;
-  /** Stops the server: it closes its connections, waits for a look under way and removes server.json. Stopping the server stops no run. */
+  /**
+   * Stops the server: it closes its connections, waits for a look under way, stops the parts' timer,
+   * awaits each part's stop and removes server.json. Stopping the server stops no run.
+   */
   stop(): Promise<void>;
   /** Settles once the server stopped, by stop(), a signal or the abort of `signal`. */
   closed: Promise<void>;
@@ -62,6 +79,10 @@ export interface ServerFile {
 
 const EVERY = 30_000;
 const BODY_LIMIT = 1024 * 1024;
+/** The ms between two ticks of the parts' timer. */
+const TICK = 1000;
+/** A part's prefix: one word of letters, digits, - and _. */
+const PREFIX = /^[A-Za-z0-9][\w-]*$/;
 
 const HEADERS = {
   "content-security-policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -138,6 +159,31 @@ async function bodyOf(request: IncomingMessage): Promise<Body | undefined> {
   }
 }
 
+/** The raw body of a hook, or undefined when it is longer than BODY_LIMIT. The rest of a longer body is read and dropped, so its sender gets the answer. */
+function rawBodyOf(request: IncomingMessage): Promise<Buffer | undefined> {
+  return new Promise((done, failed) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on("data", (chunk: Buffer) => {
+      if (size > BODY_LIMIT) return;
+      size += chunk.length;
+      if (size > BODY_LIMIT) done(undefined);
+      else chunks.push(chunk);
+    });
+    request.on("end", () => done(size > BODY_LIMIT ? undefined : Buffer.concat(chunks)));
+    request.on("error", failed);
+  });
+}
+
+/** The headers of a request, by their lower-case names. A header sent more than once has its values joined with ", ". */
+const headersOf = (request: IncomingMessage): Record<string, string> =>
+  Object.fromEntries(Object.entries(request.headers).flatMap(([name, value]) => (value === undefined ? [] : [[name.toLowerCase(), Array.isArray(value) ? value.join(", ") : value]])));
+
+/** Prints a line on stderr for something of the server that failed and that no request answers. */
+function say(what: string, error: unknown): void {
+  process.stderr.write(`sous: ${what} failed: ${error instanceof Error ? error.message : String(error)}\n`);
+}
+
 /** Whether the request carries a body: a POST always, any other method when it says it has one. */
 const hasBody = (request: IncomingMessage) => request.method === "POST" || Number(request.headers["content-length"] ?? 0) > 0 || request.headers["transfer-encoding"] !== undefined;
 
@@ -177,10 +223,50 @@ function removeServerFile(home: HomePaths): void {
   }
 }
 
-/** The handler of each request. */
-function handler(home: HomePaths, options: ServeOptions, token: string, port: () => number) {
+/** The checks of the parts that have checks, in their order. A part whose checks throw gives one failed check with its prefix. */
+async function partChecks(parts: Part[]): Promise<DoctorCheck[]> {
+  const each = await Promise.all(
+    parts.map(async (part): Promise<DoctorCheck[]> => {
+      if (!part.checks) return [];
+      try {
+        return await part.checks();
+      } catch (error) {
+        return [{ name: part.prefix, state: "failed", text: `The checks of the part ${part.prefix} failed: ${error instanceof Error ? error.message : String(error)}` }];
+      }
+    }),
+  );
+  return each.flat();
+}
+
+/**
+ * A request under /hooks/: the path after /hooks/ goes to each part that has a hook, in order,
+ * until one answers other than 404. It needs no Host, no Origin and no token, and takes any method.
+ * A part that throws answers 500, and its error goes to stderr only, since anyone may send a hook.
+ */
+async function hookRequest(request: IncomingMessage, response: ServerResponse, url: URL, parts: Part[]): Promise<void> {
+  const path = partsOf(url.pathname.slice("/hooks/".length));
+  if (!path) return fail(response, 400, "The path has a % that starts no escape.");
+  const body = await rawBodyOf(request);
+  if (!body) return fail(response, 413, "The body is longer than 1 MB.");
+  for (const part of parts) {
+    if (!part.hook) continue;
+    let got: { status: number; json: unknown };
+    try {
+      got = await part.hook({ method: request.method ?? "GET", path, query: url.searchParams, headers: headersOf(request), body });
+    } catch (error) {
+      say(`The hook of the part ${part.prefix}`, error);
+      return fail(response, 500, "The server could not take this hook.");
+    }
+    if (got.status !== 404) return send(response, got.status, JSON_TYPE, JSON.stringify(got.json));
+  }
+  return fail(response, 404, "No part takes this hook.");
+}
+
+/** The handler of each request. `parts` are the server's parts, which it makes once it listens. */
+function handler(home: HomePaths, options: ServeOptions, token: string, port: () => number, parts: Part[]) {
   const hosts = () => [`127.0.0.1:${port()}`, `localhost:${port()}`];
   const command = options.command ?? [process.execPath, ...process.execArgv, process.argv[1]!];
+  const context = { home, command, checks: () => partChecks(parts) };
 
   /** A GET of the page: a file of its folder, or index.html with the token for any other path. */
   function page(response: ServerResponse, parts: string[], path: string): void {
@@ -198,20 +284,21 @@ function handler(home: HomePaths, options: ServeOptions, token: string, port: ()
   }
 
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
-    if (!hosts().includes(request.headers.host ?? "")) return fail(response, 403, "This server answers only at 127.0.0.1 or localhost.");
-    const origin = request.headers.origin;
-    if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return fail(response, 403, "Only the page itself may call this server.");
     // A target that starts with / is a path. Read against a base, one that starts with // would name a host instead.
     const target = request.url ?? "/";
     const url = new URL(target.startsWith("/") ? `http://127.0.0.1${target}` : target, "http://127.0.0.1");
-    const parts = partsOf(url.pathname);
-    if (!parts) return fail(response, 400, "The path has a % that starts no escape.");
-    if (parts[0] !== "api") {
+    if (url.pathname.startsWith("/hooks/")) return hookRequest(request, response, url, parts);
+    if (!hosts().includes(request.headers.host ?? "")) return fail(response, 403, "This server answers only at 127.0.0.1 or localhost.");
+    const origin = request.headers.origin;
+    if (origin !== undefined && !hosts().some((host) => origin === `http://${host}`)) return fail(response, 403, "Only the page itself may call this server.");
+    const path = partsOf(url.pathname);
+    if (!path) return fail(response, 400, "The path has a % that starts no escape.");
+    if (path[0] !== "api") {
       if (request.method !== "GET" && request.method !== "HEAD") return fail(response, 404, "There is no such call.");
-      return page(response, parts, url.pathname);
+      return page(response, path, url.pathname);
     }
     if (!authorized(request, token)) return fail(response, 401, "This call needs the token of server.json, as authorization: Bearer <token>.");
-    if (parts[1] !== "v1") return fail(response, 404, "There is no such call.");
+    if (path[1] !== "v1") return fail(response, 404, "There is no such call.");
     let body: Body = {};
     if (hasBody(request)) {
       // application/json, with parameters such as charset or none, and no other type such as application/json-patch+json.
@@ -220,7 +307,13 @@ function handler(home: HomePaths, options: ServeOptions, token: string, port: ()
       if (!read) return fail(response, 400, "The body is not a JSON object of at most 1 MB.");
       body = read;
     }
-    const answered = await answer({ home, command }, { method: request.method ?? "GET", parts: parts.slice(2), query: url.searchParams, body });
+    const method = request.method ?? "GET";
+    const part = parts.find((one) => one.prefix === path[2]);
+    if (part) {
+      const got = await part.answer({ method, parts: path.slice(3), query: url.searchParams, body });
+      return send(response, got.status, JSON_TYPE, JSON.stringify(got.json));
+    }
+    const answered = await answer(context, { method, parts: path.slice(2), query: url.searchParams, body });
     if ("data" in answered) return send(response, answered.status, answered.type, answered.data);
     return send(response, answered.status, JSON_TYPE, JSON.stringify(answered.json));
   };
@@ -234,7 +327,6 @@ function handler(home: HomePaths, options: ServeOptions, token: string, port: ()
  */
 function looks(home: HomePaths, every: number): () => Promise<void> {
   const watch = watchRuns(home);
-  const say = (what: string, error: unknown) => process.stderr.write(`sous: ${what} failed: ${error instanceof Error ? error.message : String(error)}\n`);
   let stopped = false;
   let next: NodeJS.Timeout | undefined;
   let under: Promise<void> = Promise.resolve();
@@ -266,6 +358,60 @@ function looks(home: HomePaths, every: number): () => Promise<void> {
 }
 
 /**
+ * The parts' timer: every TICK ms, a tick of each part that has one and whose last tick returned. A
+ * tick that throws prints its line, and the next one runs. The stop it gives clears the timer and
+ * waits for the ticks under way.
+ */
+function ticks(parts: Part[]): () => Promise<void> {
+  const under = new Map<Part, Promise<void>>();
+  const timer = setInterval(() => {
+    for (const part of parts) {
+      if (!part.tick || under.has(part)) continue;
+      // The tick starts on the next turn, so a tick that throws at once still leaves `under` after its entry is set.
+      const running = Promise.resolve()
+        .then(() => part.tick!())
+        .catch((error: unknown) => say(`The tick of the part ${part.prefix}`, error))
+        .finally(() => under.delete(part));
+      under.set(part, running);
+    }
+  }, TICK);
+  return async () => {
+    clearInterval(timer);
+    await Promise.all(under.values());
+  };
+}
+
+/** Stops each part and waits for all of them. A stop that throws prints its line. */
+async function stopParts(parts: Part[]): Promise<void> {
+  const stopped = await Promise.allSettled(parts.map((part) => part.stop()));
+  stopped.forEach((result, i) => {
+    if (result.status === "rejected") say(`The stop of the part ${parts[i]!.prefix}`, result.reason);
+  });
+}
+
+/**
+ * Makes the parts, in order. A factory that throws, a prefix that is not one word or that names a
+ * call of the server, and a prefix a part before already has, stop each part made so far and throw.
+ */
+async function makeParts(factories: PartFactory[], context: PartContext): Promise<Part[]> {
+  const made: Part[] = [];
+  try {
+    for (const factory of factories) {
+      const part = await factory(context);
+      made.push(part);
+      const { prefix } = part;
+      if (!PREFIX.test(prefix)) throw new Problem(`A part's prefix must be one word of letters, digits, - and _, not "${prefix}".`);
+      if (BASE_CALLS.has(prefix)) throw new Problem(`A part's prefix may not be ${prefix}, which names a call of the server.`);
+      if (made.some((other) => other !== part && other.prefix === prefix)) throw new Problem(`Two parts have the prefix ${prefix}.`);
+    }
+  } catch (error) {
+    await stopParts(made);
+    throw error;
+  }
+  return made;
+}
+
+/**
  * Starts the server and gives it once it listens. It stops on stop(), on SIGINT or SIGTERM, and when
  * `signal` aborts. A port that something else holds throws a Problem that says so.
  */
@@ -275,7 +421,8 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   if (older !== undefined) throw new Problem(older);
   const token = randomBytes(32).toString("base64url");
   let port = options.port ?? readConfig(home).port;
-  const handle = handler(home, options, token, () => port);
+  const parts: Part[] = [];
+  const handle = handler(home, options, token, () => port, parts);
   const server = createServer((request, response) => {
     handle(request, response).catch((error: unknown) => {
       // A run file read while a worker wrote it, or a run deleted meanwhile. The next read gets it.
@@ -290,8 +437,16 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   }
   port = got;
   const url = `http://127.0.0.1:${port}`;
+  try {
+    parts.push(...(await makeParts(options.parts ?? [], { url, token, home: home.home })));
+  } catch (error) {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+    throw error;
+  }
   writeServerFile(home, { pid: process.pid, url, token, version: VERSION, startedAt: new Date().toISOString() });
   const halt = looks(home, options.every ?? EVERY);
+  const haltTicks = ticks(parts);
   let ended: () => void = () => {};
   const closed = new Promise<void>((done) => (ended = done));
   let stopping: Promise<void> | undefined;
@@ -302,7 +457,11 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
       options.signal?.removeEventListener("abort", onSignal);
       removeServerFile(home);
       server.closeAllConnections();
-      await Promise.all([new Promise<void>((done) => server.close(() => done())), halt()]);
+      const partsStop = async () => {
+        await haltTicks();
+        await stopParts(parts);
+      };
+      await Promise.all([new Promise<void>((done) => server.close(() => done())), halt(), partsStop()]);
       ended();
     })();
     return stopping;

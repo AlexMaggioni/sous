@@ -4,6 +4,7 @@
 // and 409 for a call the run's state refuses.
 
 import type { ApproveRequest, Empty, Project, ShownStatus, Started, TellRequest } from "@sous-run/sdk";
+import type { DoctorCheck, NotificationSent } from "@sous-run/sdk";
 import { basename, extname, resolve } from "node:path";
 import { readArtifact, runArtifacts } from "./artifacts.js";
 import { agentView, catalog, mcpView, skillView, workflowView } from "./catalog.js";
@@ -19,6 +20,7 @@ import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
 import { discardRun, startRun } from "./runs.js";
+import { notificationsOn, sendNotice } from "./notify.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
@@ -48,6 +50,8 @@ export interface ApiContext {
   home: HomePaths;
   /** The words that start sous, before `join <id> <entry>`, for the line that open types. */
   command: string[];
+  /** The checks the server's parts add to GET /doctor. Left out, none. */
+  checks?: () => Promise<DoctorCheck[]>;
 }
 
 const STATUSES: ShownStatus[] = ["running", "waiting", "blocked", "done", "failed", "stopped", "interrupted"];
@@ -300,6 +304,14 @@ async function checkCall(home: HomePaths, body: Body) {
   return check(name !== undefined ? { project, name } : { project, path: path! }, { home, offers: offersOf(home) });
 }
 
+/** POST /notifications: a desktop notification, sent only while the `notifications` setting is on (triggers design 8.7). */
+function notifyCall(home: HomePaths, body: Body): NotificationSent {
+  const notice = { title: need(body, "title"), text: need(body, "text") };
+  if (!notificationsOn(home)) return { sent: false };
+  sendNotice(notice);
+  return { sent: true };
+}
+
 /** The calls that are one part long, by their method and that part. */
 const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = {
   "GET health": ({ home }) => ({ name: "sous", version: VERSION, home: home.home, pid: process.pid, userHome: userHome() }),
@@ -312,11 +324,15 @@ const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = 
   "GET catalog": ({ home }, call) => catalog(home, projectParam(call)),
   "POST check": ({ home }, { body }) => checkCall(home, body),
   // The server answers this call, so its check is ok.
-  "GET doctor": ({ home }) => doctor(home, { name: "Server", state: "ok", text: "ok" }),
+  "GET doctor": ({ home, checks }) => doctor(home, { name: "Server", state: "ok", text: "ok" }, checks?.()),
   "POST init": (_, { body }) => initProject(projectOf(body)),
   "GET projects": ({ home }) => projects(home),
   "GET join-apps": () => ({ apps: joinApps() }),
+  "POST notifications": ({ home }, { body }) => notifyCall(home, body),
 };
+
+/** The first part of each call's path, which no part of the server may take as its prefix (triggers design 2.1). */
+export const BASE_CALLS: ReadonlySet<string> = new Set(["runs", ...Object.keys(TOP_CALLS).map((key) => key.split(" ")[1]!), ...Object.keys(DETAILS)]);
 
 /** The answer of a call, or undefined when there is no such call. */
 async function route(context: ApiContext, call: Call): Promise<unknown> {
