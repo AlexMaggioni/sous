@@ -289,8 +289,13 @@ async function judgeReceive(kase: ReceiveCase, answer: Record<string, unknown>, 
   replay.load([]);
   const result = await context.run("receive", request, kase.secrets);
   for (const problem of replay.problems()) add([6], `With one byte of its proof changed: ${problem}`);
-  if ("failure" in result) add([6], `With one byte of its proof changed: ${result.failure}`);
-  else if ((result.answer as { accept?: unknown }).accept !== false) add([6], "The connector accepted the case with one byte of its proof changed.");
+  if ("failure" in result) {
+    add([6], `With one byte of its proof changed: ${result.failure}`);
+    return;
+  }
+  const problems = checkAnswer("receive", result.answer);
+  for (const problem of problems) add([6], `With one byte of its proof changed: ${problem}`);
+  if (!problems.length && (result.answer as { accept: boolean }).accept) add([6], "The connector accepted the case with one byte of its proof changed.");
 }
 
 /** The rules that a connector's recordings hold a case for each verb it lists that needs one. */
