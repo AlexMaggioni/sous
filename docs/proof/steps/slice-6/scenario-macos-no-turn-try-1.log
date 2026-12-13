@@ -1,0 +1,94 @@
+scenario-macos-no-turn, 2026-12-12 21:49:24 EST
+machine: Darwin 24.6.0 arm64
+node v24.2.0, git version 2.50.1 (Apple Git-155), Python 3.15.3
+claude: /Users/alexmaggioni/.local/bin/claude, 2.1.346 (Claude Code)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos-no-turn.6b02Hb
+SOUS_HOME: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos-no-turn.6b02Hb/home
+port: 58385
+HOME: /Users/alexmaggioni, CLAUDE_CONFIG_DIR: /Users/alexmaggioni/.local/share/ccam/profiles/personal
+repo: /Users/alexmaggioni/.paradev/worktrees/sous/steps-qa6 at 5113a1d3
+
+== gate 1: the install, the project, and run A on the shipped ticket workflow
+--   sous on the PATH before the install: /Users/alexmaggioni/.local/bin/sous
+ok   four tarballs: 4
+     npm notice To update run: npm install -g npm@11.21.3
+     npm notice
+ok   npm install --global of the packed sous into an empty prefix, with an empty cache, exits 0: 0
+ok   after the install, a new shell's command -v sous is the prefix's own: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos-no-turn.6b02Hb/global/bin/sous
+FAIL sous is the installed one: got 'sous', want '/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa6-scenario-macos-no-turn.6b02Hb/global/bin/sous'
+ok   the install holds no link into the checkout: 0
+the skill paths before the install:
+     /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous: link /Users/alexmaggioni/.claude/skills/sous
+     /Users/alexmaggioni/.claude/skills/sous: link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous
+     /Users/alexmaggioni/.agents/skills/sous: link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous
+--   moved aside /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous (link /Users/alexmaggioni/.claude/skills/sous)
+--   moved aside /Users/alexmaggioni/.agents/skills/sous (link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous)
+ok   git clone of python-json-pointer exits 0: 0
+ok   the project is at its fixed commit: 72e81d892dcd9dda9596e4b3703cb6286fa53e7f
+ok   the project's own tests pass before the scenario (python3 -m unittest): 0
+     Ran 103 tests in 1.518s
+     
+     OK
+
+sous skill install, sous doctor and sous init, in the project:
+ok   sous skill install exits 0: 0
+     The sous skill of sous 0.2.0 is installed:
+       Claude Code: /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous
+       Codex: /Users/alexmaggioni/.agents/skills/sous
+     A session that starts from now on loads it.
+--   the install wrote /Users/alexmaggioni/.agents/skills/sous, a recorded path
+--   the install wrote /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous, a recorded path
+ok   sous doctor exits 0: 0
+     git: ok
+     Node.js: ok
+     Claude Code: ok
+     Codex: ok
+     Home: ok
+     Server: ok
+     Skill: ok
+ok   the server listens on the home's port: http://127.0.0.1:58385
+ok   sous init exits 0: 0
+     sous init wrote these files:
+       .sous/workflows/ticket.yaml
+       .sous/workflows/wrap-up.yaml
+       .sous/agents/planner.md
+       .sous/agents/implementer.md
+       .sous/agents/reviewer.md
+       .sous/scripts/tests.sh
+     Type these next:
+       sous check ticket
+       sous run ticket --ticket "<text>"
+ok   init wrote .sous/workflows/ticket.yaml as the installed template: same
+ok   init wrote .sous/workflows/wrap-up.yaml as the installed template: same
+ok   init wrote .sous/agents/planner.md as the installed template: same
+ok   init wrote .sous/agents/implementer.md as the installed template: same
+ok   init wrote .sous/agents/reviewer.md as the installed template: same
+ok   init's tests.sh ends with git diff --check: exec git diff --check
+--   the mode of init's tests.sh: -rwxr-xr-x@
+ok   sh .sous/scripts/tests.sh runs the project's tests and passes: 0
+     Ran 103 tests in 1.403s
+     
+     OK
+--   the project's commit the runs start from: 98cd62dd8fa549da2d48de00cd2a730b79b9647b
+ok   sous check ticket exits 0: 0
+ok   sous check quick exits 0: 0
+     No problems.
+     No problems.
+ok   ticket.yaml at the runs' commit is init's, byte for byte: same
+--   NO_TURN=1: the script stops before the first Claude Code turn
+
+gate 1 FAILED: 1 of 22 checks failed
+gate 2: not run, it needs a Claude Code turn
+gate 3: not run, it needs a Claude Code turn
+gate 4: not run, it needs a Claude Code turn
+gate 5: not run, it needs a Claude Code turn
+gate 6: not run, it needs a Claude Code turn
+gate 7: not run, it needs a Claude Code turn
+
+scenario-macos-no-turn FAILED: 1 of 22 checks failed
+     The sous skill is removed from /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous and /Users/alexmaggioni/.agents/skills/sous.
+
+the skill paths, put back:
+ok   skill path /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous: before 'link /Users/alexmaggioni/.claude/skills/sous', after 'link /Users/alexmaggioni/.claude/skills/sous'
+ok   skill path /Users/alexmaggioni/.claude/skills/sous: before 'link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous', after 'link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous'
+ok   skill path /Users/alexmaggioni/.agents/skills/sous: before 'link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous', after 'link /Users/alexmaggioni/Documents/Code/orchestrator/packages/cli/skill/sous'

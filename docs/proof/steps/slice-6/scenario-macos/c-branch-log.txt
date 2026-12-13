@@ -1,0 +1,3 @@
+e9f9b8e test: is_valid accepts a longer pointer with several escapes
+d071269 test: is_valid rejects an invalid ~ after a valid escape
+5ede48d Add is_valid() to check JSON pointer syntax

@@ -1,0 +1,5 @@
+{"name":"mcp__sous__start_run","input":{"project":"/tmp/sous-qa6-scenario-linux.9WaKrN/project","workflow":"quick","inputs":{"ticket":"Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py."}}}
+{"name":"mcp__sous__wait_run","input":{"run":"20261213-025540-2d6a","timeout_seconds":600}}
+{"name":"mcp__sous__approve_run","input":{"run":"20261213-025540-2d6a","entry":"approve-plan.1","exit":"approve"}}
+{"name":"mcp__sous__wait_run","input":{"run":"20261213-025540-2d6a","timeout_seconds":600}}
+{"name":"mcp__sous__read_artifact","input":{"run":"20261213-025540-2d6a","entry":"plan.1","file":"plan.md"}}

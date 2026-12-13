@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "sous": {
+      "command": "/tmp/sous-qa6-scenario-linux.9WaKrN/global/bin/sous",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "SOUS_HOME": "/tmp/sous-qa6-scenario-linux.9WaKrN/home",
+        "PATH": "/tmp/sous-qa6-scenario-linux.9WaKrN/global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      }
+    }
+  }
+}

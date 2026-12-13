@@ -1,0 +1,1 @@
+Plan saved at .sous/out/20261212-215048-c357/plan.1/plan.md. Three steps: (1) add module-level is_valid(pointer) to jsonpointer.py after resolve_pointer, with doctests; it reuses JsonPointer._RE_INVALID_ESCAPE and never raises; (2) add IsValidTests to tests.py and import is_valid; (3) run the full suite and check that only those two files changed. No helpers were used.

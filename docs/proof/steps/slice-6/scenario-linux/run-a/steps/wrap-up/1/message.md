@@ -1,0 +1,1 @@
+Wrote summary.md to .sous/out/20261213-025538-65c6/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) in jsonpointer.py (regex-based, never raises), its stub in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The test suite passes: 109 tests OK. The summary also flags that .sous/scripts/tests.sh still has a placeholder last line.

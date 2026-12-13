@@ -1,0 +1,24 @@
+20261213-025538-65c6  done  ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+folder: /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6 (branch sous/20261213-025538-65c6)
+
+  plan  done  (plan.1 done)
+  approve-plan  done  (approve-plan.1 done)
+  implement  done  (implement.1 done, implement.2 done)
+  review  done  (review.1 done, review.2 done)
+    correctness  done  (review.1/correctness/correctness.1 done)
+    tests  done  (review.1/tests/tests.1 done)
+    correctness  done  (review.2/correctness/correctness.1 done)
+    tests  done  (review.2/tests/tests.1 done)
+  decide  done  (decide.1 done, decide.2 done)
+  wrap-up  done  (wrap-up.1 done)
+    last-tests  done  (wrap-up.1/last-tests.1 done)
+    summary  done  (wrap-up.1/summary.1 done)
+
+result: Wrote summary.md to .sous/out/20261213-025538-65c6/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) in jsonpointer.py (regex-based, never raises), its stub in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The test suite passes: 109 tests OK. The summary also flags that .sous/scripts/tests.sh still has a placeholder last line.
+
+last events:
+  #31  script step .sous/scripts/tests.sh of wrap-up.1/last-tests.1, exit 0 in 767 ms
+  #32  entered wrap-up.1/summary.1 from wrap-up.1/last-tests.1, exit summary
+  #33  handoff from wrap-up.1/summary.1 to done, exit done
+  #34  handoff from wrap-up.1 to done, exit done
+  #35  status done

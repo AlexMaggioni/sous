@@ -1,0 +1,1 @@
+Tests review of f15affa is done; findings are saved in .sous/out/20261213-025538-65c6/review.1_tests_tests.1/findings.md. Every plan behavior has a test in IsValidTests, except one gap. test_decide_asked_for_this is absent from tests.py, which is a blocker if decide asks for it. Its check, is_valid('/a~') is False, is already in test_invalid. No project file was changed.

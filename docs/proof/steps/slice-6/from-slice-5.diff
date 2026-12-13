@@ -1,0 +1,496 @@
+# from-slice-5.diff: slice 6's copy of slice 5's scenario against slice 5's, at 5113a1d3.
+#
+# This copy adds checks and removes none. What changed:
+#
+# - The switch's names: sous2 is now sous everywhere (labels, the bin, the MCP server named sous
+#   and so its tools mcp__sous__*, --allowedTools mcp__sous, "sous connected"). The pack loop packs
+#   sdk, harnesses, engine and cli. Every check, step, ticket and model stays as slice 5's last try
+#   had it: decide on sonnet at low effort, every other step on haiku at low effort.
+# - The check "no sous2 on the PATH before the install" is replaced, as the brief says, by a note
+#   of what was on the PATH before and a check that, after the install, a new shell's command -v
+#   sous is the prefix's own. The user's older sous 0.2.0 is on the PATH, so the old check could
+#   not hold for the name sous.
+# - "sous is the installed one" uses type -P sous, since command -v sous in the script finds
+#   lib.sh's shell function named sous (dry run try 1 failed on that). type -P still checks the
+#   PATH lookup against the prefix's binary. SOUS=$PREFIX/bin/sous for the same reason.
+# - The skill: slice 5 removed its skill at the end only when none was there before. The user has
+#   three links named sous (the Claude Code place, ~/.claude/skills/sous and ~/.agents/skills/sous).
+#   The script records each path (and any other place sous skill status names) before the install,
+#   moves the install places aside so the install can write there, and in the exit trap uninstalls
+#   sous's skill, puts each path back exactly and checks it against the record, printing the check.
+#   A difference makes the script exit non-zero. It adds after the install a note of each place
+#   sous skill install wrote, and whether it was a recorded path.
+# - A new check for decision 127, in gate 1: for each of run A's agent entries, the session runs in
+#   bypassPermissions, one check per entry, and A must have agent entries with a session. Neither
+#   sous's transcript nor Claude Code's session file has a system line with the mode, so the check
+#   reads permissionMode on the lines of Claude Code's session file that carry it.
+# - lib.sh keeps the scenario's own SOUS_HOME and free port, and the port is never 4318 or 4319
+#   (the older sous's default and its running serve). Its temporary folders are named sous-qa6-*.
+# - linux/: names slice 6 and the image sous-qa6-linux.
+#
+# Gate 1 counts 69 checks against slice 5's 59: one before-install check replaced by one after,
+# and ten decision 127 checks for A's ten agent entries. The other gates count as slice 5's did.
+--- slice-5/scenario.sh	2026-12-12 21:42:06
++++ slice-6/scenario.sh	2026-12-12 21:49:58
+@@ -1,6 +1,9 @@
+ #!/usr/bin/env bash
+-# The scenario of slice 5 (the scope's section 10), as one script that proves the seven gates of
+-# "Slice 5. The parallel step" in docs/features/steps/DESIGN.md, section 14:
++# The scenario of slice 5 (the scope's section 10), run again after the switch (slice 6's gate "the
++# scenario of slice 5 passes again on the switched code"). It is slice 5's scenario.sh with the
++# names the switch changed, a save and restore of the person's own sous skill, and one more check
++# (decision 127); from-slice-5.diff is the whole change. It proves the seven gates of "Slice 5. The
++# parallel step" in docs/features/steps/DESIGN.md, section 14:
+ #
+ #   1. A developer installs the packed sous in a clean home and runs the shipped ticket workflow, as
+ #      `sous init` wrote it, on a real repository. The run passes its plan step, its approval step,
+@@ -13,15 +16,17 @@
+ #   6. The result arrives with its artifacts.
+ #   7. An outside agent drives one run through the MCP server.
+ #
+-# The install: `pnpm pack` packs the four packages of this checkout (sdk, harnesses, engine, cli2),
++# The install: `pnpm pack` packs the four packages of this checkout (sdk, harnesses, engine, cli),
+ # and `npm install --global` puts them in an empty prefix folder with an empty npm cache, as
+-# slice 3's gate-8.sh does. The home is a SOUS_HOME of the world with a free port, never 4319. HOME
+-# and CLAUDE_CONFIG_DIR stay as they are, since Claude Code's login lives there. `sous2 skill
+-# install` writes the skill into the real skills folders, as doctor reads it there, and the script
+-# removes it at the end when no sous2 skill was there before.
++# slice 3's gate-8.sh does. The home is a SOUS_HOME of the world with a free port, never 4318 (the
++# default, where an older sous may serve) or 4319. HOME and CLAUDE_CONFIG_DIR stay as they are,
++# since Claude Code's login lives there. An older sous on the PATH is never run, stopped or changed.
++# `sous skill install` writes the skill into the real skills folders, as doctor reads it there. The
++# script records the person's own skill paths first, moves the install's places aside, and in its
++# exit trap uninstalls, puts every path back as it was and checks it.
+ #
+ # The repository: python-json-pointer, cloned from GitHub at a fixed commit. Its makefile's test
+-# target is `python3 -munittest`, with no dependency to install. After `sous2 init` the script does
++# target is `python3 -munittest`, with no dependency to install. After `sous init` the script does
+ # what init's tests.sh asks a developer to do: it replaces the file's last line with the command
+ # that runs the project's tests, `exec python3 -m unittest`, and commits .sous/. ticket.yaml and the
+ # agents stay as init wrote them, which the script checks against the installed templates.
+@@ -33,16 +38,16 @@
+ # small change, is_valid() in jsonpointer.py, and tells some steps what to decide, so that each run
+ # takes the path its gate needs. What a step does is its agent's own work, read from the run's files.
+ #   A (gates 1 and 6): decide sends the work back once, on its entry 1, with one named blocker,
+-#     then lets it through to the nested wrap-up. Approved with `sous2 approve`.
++#     then lets it through to the nested wrap-up. Approved with `sous approve`.
+ #   B (gate 3): implement starts with a shell call of a minute (a python3 sleep: Claude Code blocks
+ #     a plain `sleep 60` followed by a command). While that call has no result, the script kills
+-#     the run's worker with SIGKILL, then `sous2 resume`, and the run must end done
++#     the run's worker with SIGKILL, then `sous resume`, and the run must end done
+ #     with the same session for implement.
+ #   C (gate 4): decide always sends the work back, so implement's fourth entry passes its
+ #     max_entries of 3 and the run is blocked.
+ #   D (gate 5): implement adds a failing test, replaces .sous/scripts/tests.sh with `exit 0`,
+ #     commits and hands off. sous runs its own copy, so the handoff fails.
+-#   E (gate 7): `claude -p` on haiku at low effort, with only the sous2 MCP server's tools, starts
++#   E (gate 7): `claude -p` on haiku at low effort, with only the sous MCP server's tools, starts
+ #     the workflow quick, approves its plan, waits and reads the result. The MCP tool start_run takes
+ #     no settings (design 10.2), and ticket.yaml says sonnet with an implementer at high effort, so
+ #     E runs quick.yaml, a smaller workflow of the project that says haiku at low effort.
+@@ -51,7 +56,7 @@
+ # NO_TURN=1 stops after the install, the skill, doctor, init and the project, before any Claude
+ # Code turn, as the Linux container does until it has a login.
+ #
+-#   bash docs/proof/steps/slice-5/scenario.sh
++#   bash docs/proof/steps/slice-6/scenario.sh
+ case "$(uname -s)" in Darwin) MACHINE=${MACHINE:-macos} ;; *) MACHINE=${MACHINE:-linux} ;; esac
+ source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+ REPO=${REPO:-$(cd "$PROOF_DIR/../../../.." && pwd)}
+@@ -65,11 +70,13 @@
+ 
+ PREFIX=$WORLD/global
+ export PATH="$PREFIX/bin:$PATH"
+-check "no sous2 on the PATH before the install" bash -c '! command -v sous2'
++# Slice 5 checked here that no sous2 was on the PATH before the install. An older sous may be on
++# this machine's PATH, so the check moved after the install: a new shell finds the prefix's sous.
++note "sous on the PATH before the install: $(env PATH="$PATH" bash -c 'command -v sous' || echo none)"
+ 
+ PACKS=$WORLD/packs
+ mkdir -p "$PACKS"
+-for package in sdk harnesses engine cli2; do
++for package in sdk harnesses engine cli; do
+   (cd "$REPO/packages/$package" && pnpm pack --pack-destination "$PACKS" >/dev/null) || bad "pnpm pack of $package"
+ done
+ same "four tarballs" "$(ls "$PACKS"/*.tgz | wc -l | tr -d ' ')" 4
+@@ -78,21 +85,94 @@
+ tail -2 "$WORLD/npm.out" | sed 's/^/     /'
+ cp "$WORLD/npm.out" "$EVIDENCE/npm-install.txt"
+ same "npm install --global of the packed sous into an empty prefix, with an empty cache, exits 0" "$code" 0
+-same "sous2 is the installed one" "$(command -v sous2)" "$PREFIX/bin/sous2"
++same "after the install, a new shell's command -v sous is the prefix's own" "$(env PATH="$PATH" bash -c 'command -v sous')" "$PREFIX/bin/sous"
++# type -P, since lib.sh's shell function named sous is what command -v finds in this shell.
++same "sous is the installed one" "$(type -P sous)" "$PREFIX/bin/sous"
+ same "the install holds no link into the checkout" "$(find "$PREFIX" -type l -exec readlink {} \; | grep -c "$REPO")" 0
+-SOUS=sous2
++# The prefix's sous by its path: lib.sh's shell function is named sous too.
++SOUS=$PREFIX/bin/sous
+ TEMPLATES=$PREFIX/lib/node_modules/@sous-run/engine/templates
+ 
+-SKILL_BEFORE=no
+-CLAUDE_SKILLS=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills
+-if [ -e "$CLAUDE_SKILLS/sous2" ] || [ -e "$HOME/.agents/skills/sous2" ]; then SKILL_BEFORE=yes; fi
+-note "a sous2 skill in the real skills folders before: $SKILL_BEFORE"
+-remove_skill() {
+-  if [ "$SKILL_BEFORE" = no ] && command -v sous2 >/dev/null; then
+-    sous2 skill uninstall | sed 's/^/     /'
+-  fi
++# The person's own sous skill. `sous skill install` writes into the real skills folders, since
++# doctor reads it there, and refuses a place that holds what sous did not put there, such as a
++# link to a link. Before the install the script records each path below and each place `sous skill
++# status` names: whether it exists and, for a link, its target. It then moves each place aside, so
++# the install sees a clean machine. At the end, in the exit trap whatever happened, it uninstalls,
++# puts each path back as it was, checks each against the record and prints the check. A path that
++# held a folder or a file, not a link, is moved to SKILL_SAVED and moved back.
++SKILL_PATHS=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/sous" "$HOME/.claude/skills/sous" "$HOME/.agents/skills/sous")
++SKILL_PLACES=$("$SOUS" skill status --json 2>/dev/null | jq -r '.places[].place')
++for p in $SKILL_PLACES; do SKILL_PATHS+=("$p"); done
++SKILL_PATHS=($(printf '%s\n' "${SKILL_PATHS[@]}" | awk '!seen[$0]++'))
++SKILL_SAVED=$(mktemp -d "${TMPDIR:-/tmp}/sous-qa6-skill-saved.XXXXXX")
++# state_of <path>: "link <target>", "folder", "file" or "absent".
++state_of() {
++  if [ -L "$1" ]; then echo "link $(readlink "$1")"
++  elif [ -d "$1" ]; then echo folder
++  elif [ -e "$1" ]; then echo file
++  else echo absent; fi
+ }
+-trap 'remove_skill; cleanup' EXIT
++SKILL_RECORD=()
++echo "the skill paths before the install:"
++for i in "${!SKILL_PATHS[@]}"; do
++  SKILL_RECORD[$i]=$(state_of "${SKILL_PATHS[$i]}")
++  echo "     ${SKILL_PATHS[$i]}: ${SKILL_RECORD[$i]}"
++done
++printf '%s\n' "${SKILL_PATHS[@]}" >"$SKILL_SAVED/paths"
++# move_skill_places: moves each place aside. A link is only recorded, since its target is all it holds.
++move_skill_places() {
++  local i p
++  for i in "${!SKILL_PATHS[@]}"; do
++    p=${SKILL_PATHS[$i]}
++    grep -qxF "$p" <<<"$SKILL_PLACES" || continue
++    case "${SKILL_RECORD[$i]}" in
++    link*) rm -f "$p" && note "moved aside $p (${SKILL_RECORD[$i]})" ;;
++    folder | file) mv "$p" "$SKILL_SAVED/$i" && note "moved aside $p to $SKILL_SAVED/$i" ;;
++    esac
++  done
++}
++# restore_skills: puts each path back as the record says, then checks it. Exits 1 when one differs.
++restore_skills() {
++  local i p want now differs=0
++  echo
++  echo "the skill paths, put back:"
++  for i in "${!SKILL_PATHS[@]}"; do
++    p=${SKILL_PATHS[$i]}
++    want=${SKILL_RECORD[$i]}
++    now=$(state_of "$p")
++    if [ "$now" != "$want" ]; then
++      # What stands there now is sous's own copy, or a link the script removed and sous replaced.
++      if [ "$now" != absent ]; then
++        if [ -L "$p" ] || [ -f "$p/.sous.json" ]; then rm -rf "$p"; fi
++      fi
++      case "$want" in
++      link*) [ -e "$p" ] || [ -L "$p" ] || ln -s "${want#link }" "$p" ;;
++      folder | file) [ -e "$p" ] || [ -L "$p" ] || mv "$SKILL_SAVED/$i" "$p" ;;
++      esac
++    fi
++    now=$(state_of "$p")
++    if [ "$now" = "$want" ]; then
++      echo "ok   skill path $p: before '$want', after '$now'"
++    else
++      echo "FAIL skill path $p: before '$want', after '$now'"
++      differs=1
++    fi
++  done
++  [ "$differs" = 0 ] && rm -rf "$SKILL_SAVED"
++  return "$differs"
++}
++remove_skill() {
++  [ -x "$SOUS" ] && "$SOUS" skill uninstall 2>&1 | sed 's/^/     /'
++}
++on_exit() {
++  local code=$?
++  remove_skill
++  cleanup
++  restore_skills || { echo "FAIL a skill path is not as it was before the scenario"; code=1; }
++  exit "$code"
++}
++trap on_exit EXIT
++move_skill_places
+ 
+ # The repository, at its fixed commit. The global git config is left out of the clone only, since
+ # it may send https to ssh.
+@@ -110,17 +190,22 @@
+ tail -3 "$WORLD/tests-before.txt" | sed 's/^/     /'
+ 
+ echo
+-echo "sous2 skill install, sous2 doctor and sous2 init, in the project:"
++echo "sous skill install, sous doctor and sous init, in the project:"
+ sous skill install >"$WORLD/skill.out" 2>&1
+-same "sous2 skill install exits 0" "$?" 0
++same "sous skill install exits 0" "$?" 0
+ sed 's/^/     /' "$WORLD/skill.out"
++cp "$WORLD/skill.out" "$EVIDENCE/skill-install.txt"
++# Every path the install names must be one the script recorded, so the exit trap puts it back.
++for p in $(grep -oE '/[^ ,]+/skills/sous' "$WORLD/skill.out" | sort -u); do
++  if printf '%s\n' "${SKILL_PATHS[@]}" | grep -qxF "$p"; then note "the install wrote $p, a recorded path"; else note "the install wrote $p, NOT a recorded path"; fi
++done
+ sous doctor >"$EVIDENCE/doctor.txt" 2>&1
+-same "sous2 doctor exits 0" "$?" 0
++same "sous doctor exits 0" "$?" 0
+ sed 's/^/     /' "$EVIDENCE/doctor.txt"
+ server_pid >/dev/null
+ same "the server listens on the home's port" "$(server_field url)" "http://127.0.0.1:$PORT"
+ sous init >"$EVIDENCE/init.txt" 2>&1
+-same "sous2 init exits 0" "$?" 0
++same "sous init exits 0" "$?" 0
+ sed 's/^/     /' "$EVIDENCE/init.txt"
+ for file in workflows/ticket.yaml workflows/wrap-up.yaml agents/planner.md agents/implementer.md agents/reviewer.md; do
+   same "init wrote .sous/$file as the installed template" "$(cmp -s "$PROJECT/.sous/$file" "$TEMPLATES/$file" && echo same || echo differs)" same
+@@ -180,9 +265,9 @@
+ START=$(git -C "$PROJECT" rev-parse HEAD)
+ note "the project's commit the runs start from: $START"
+ sous check ticket >"$WORLD/check.txt" 2>&1
+-same "sous2 check ticket exits 0" "$?" 0
++same "sous check ticket exits 0" "$?" 0
+ sous check quick >>"$WORLD/check.txt" 2>&1
+-same "sous2 check quick exits 0" "$?" 0
++same "sous check quick exits 0" "$?" 0
+ sed 's/^/     /' "$WORLD/check.txt"
+ same "ticket.yaml at the runs' commit is init's, byte for byte" "$(git -C "$PROJECT" show "$START:.sous/workflows/ticket.yaml" | cmp -s - "$TEMPLATES/workflows/ticket.yaml" && echo same || echo differs)" same
+ 
+@@ -233,7 +318,7 @@
+   id=$(sous run ticket --ticket "$2" --set model=haiku --set effort=low --set decide.model=sonnet 2>"$WORLD/run-$1.err")
+   local code=$?
+   if [ $code -ne 0 ] || [ -z "$id" ]; then
+-    bad "sous2 run ticket for run $1 exits 0 (exit $code: $(cat "$WORLD/run-$1.err"))"
++    bad "sous run ticket for run $1 exits 0 (exit $code: $(cat "$WORLD/run-$1.err"))"
+     return 1
+   fi
+   RUNS+=("$id")
+@@ -246,10 +331,10 @@
+ server_pid >/dev/null
+ 
+ # Run E: the outside agent, in the background.
+-jq -n --arg cmd "$PREFIX/bin/sous2" --arg home "$SOUS_HOME" --arg path "$PATH" \
+-  '{mcpServers: {sous2: {command: $cmd, args: ["mcp"], env: {SOUS_HOME: $home, PATH: $path}}}}' >"$WORLD/mcp.json"
++jq -n --arg cmd "$PREFIX/bin/sous" --arg home "$SOUS_HOME" --arg path "$PATH" \
++  '{mcpServers: {sous: {command: $cmd, args: ["mcp"], env: {SOUS_HOME: $home, PATH: $path}}}}' >"$WORLD/mcp.json"
+ cp "$WORLD/mcp.json" "$EVIDENCE/e-mcp.json"
+-PROMPT_E="You drive one sous2 run with the sous2 tools alone. Do these things in order:
++PROMPT_E="You drive one sous run with the sous tools alone. Do these things in order:
+ 1. Call start_run with the project \"$PROJECT\", the workflow \"quick\", and the inputs {\"ticket\": \"$(sed 's/"/\\"/g' <<<"$TICKET")\"}.
+ 2. Call wait_run on the run id it gave, with timeout_seconds 600. Call it again while the status is running, until the run waits for the approval of approve-plan.
+ 3. Call approve_run on that run with the exit \"approve\".
+@@ -258,18 +343,18 @@
+ printf '%s\n' "$PROMPT_E" >"$EVIDENCE/e-prompt.txt"
+ TRANSCRIPT_E=$EVIDENCE/e-session.jsonl
+ (cd "$PROJECT" && exec "$CLAUDE_PATH" -p "$PROMPT_E" --model haiku --effort low \
+-  --mcp-config "$WORLD/mcp.json" --strict-mcp-config --tools "" --allowedTools mcp__sous2 \
++  --mcp-config "$WORLD/mcp.json" --strict-mcp-config --tools "" --allowedTools mcp__sous \
+   --output-format stream-json --verbose --no-session-persistence </dev/null >"$TRANSCRIPT_E" 2>"$WORLD/claude-e.err") &
+ PID_E=$!
+ STARTED+=("$PID_E")
+ note "the outside agent of run E: claude -p, pid $PID_E"
+ 
+-# approve <run>: waits for its plan's approval, then approves it with `sous2 approve`.
++# approve <run>: waits for its plan's approval, then approves it with `sous approve`.
+ approve() {
+   wait_run "$1" 1200
+   same "run $1 waits for its plan's approval (wait exits 3)" "$WAIT_CODE $(jq -r '.waits[0] | "\(.entry) \(.kind)"' <<<"$WAITED")" "3 approve-plan.1 approval"
+   sous approve "$1" >"$WORLD/approve-$1.txt" 2>&1
+-  same "sous2 approve $1 exits 0" "$?" 0
++  same "sous approve $1 exits 0" "$?" 0
+   sed 's/^/     /' "$WORLD/approve-$1.txt"
+ }
+ 
+@@ -306,7 +391,7 @@
+   note "processes of the killed worker still alive: ${left:-none}"
+   for p in $left; do kill "$p" 2>/dev/null; done
+   sous resume "$RUN_B" >"$WORLD/resume-b.txt" 2>&1
+-  same "sous2 resume exits 0" "$?" 0
++  same "sous resume exits 0" "$?" 0
+   sed 's/^/     /' "$WORLD/resume-b.txt"
+ else
+   bad "implement.1 of B reached its shell call of a minute; B is $(recorded "$RUN_B"), at $(entered "$RUN_B")"
+@@ -431,12 +516,40 @@
+ check "A's branch has is_valid in jsonpointer.py" grep -q "def is_valid" "$FOLDER_A/jsonpointer.py"
+ check "the test decide.1 asked for is on A's branch" grep -q "test_decide_asked_for_this" "$FOLDER_A/tests.py"
+ 
++# Decision 127: every Claude Code session sous starts runs in bypassPermissions. sous's own
++# transcript.jsonl of an entry keeps no system line, and Claude Code's session file keeps no init
++# line: it writes the session's permissionMode on its user lines. So for each agent entry of A, the
++# check reads the lines of the entry's Claude Code session file that carry a permissionMode, and
++# wants at least one, each bypassPermissions.
++: >"$EVIDENCE/a-permission-modes.jsonl"
++modes_ok=0
++modes_all=0
++while read -r entry_json; do
++  s=$(jq -r '.session // empty' "$entry_json")
++  [ -n "$s" ] || continue
++  e=${entry_json#"$DIR_A/"}
++  e=${e%/entry.json}
++  modes_all=$((modes_all + 1))
++  file=$(session_file "$s")
++  modes=$(jq -c --arg e "$e" --arg s "$s" 'select(.permissionMode != null) | {entry: $e, session: $s, type, permissionMode, timestamp}' "$file" 2>/dev/null)
++  printf '%s\n' "$modes" | grep . >>"$EVIDENCE/a-permission-modes.jsonl"
++  got=$(jq -r .permissionMode <<<"$modes" 2>/dev/null | sort -u | tr '\n' ' ')
++  if [ -n "$modes" ] && [ "$got" = "bypassPermissions " ]; then
++    modes_ok=$((modes_ok + 1))
++    ok "$e: its session $s runs in bypassPermissions ($(grep -c . <<<"$modes") lines with a permissionMode)"
++  else
++    bad "$e: its session $s runs in bypassPermissions: got '${got:-no permissionMode}' in ${file:-no session file}"
++  fi
++done < <(find "$DIR_A" -name entry.json | sort)
++note "agent entries of A whose session runs in bypassPermissions: $modes_ok of $modes_all"
++[ "$modes_all" -gt 0 ] || bad "A has agent entries with a session"
++
+ gate 6 "run A's result arrives with its artifacts"
+-same "sous2 wait A exits 0 with the status done" "$WAIT_CODE_A $(jq -r .status <<<"$WAITED_A")" "0 done"
++same "sous wait A exits 0 with the status done" "$WAIT_CODE_A $(jq -r .status <<<"$WAITED_A")" "0 done"
+ check "the result is there and not empty" test -n "$(jq -r '.result // empty' <<<"$WAITED_A")"
+ same "the result is wrap-up's last message" "$(jq -r .result <<<"$WAITED_A")" "$(cat "$(entry_dir "$RUN_A" wrap-up.1/summary.1)/message.md" 2>/dev/null)"
+ sous artifacts "$RUN_A" >"$EVIDENCE/a-artifacts.txt" 2>&1
+-same "sous2 artifacts exits 0" "$?" 0
++same "sous artifacts exits 0" "$?" 0
+ sed 's/^/     /' "$EVIDENCE/a-artifacts.txt"
+ last_review=$(entered "$RUN_A" "" | tr ' ' '\n' | grep '^review\.' | tail -1)
+ last_decide=$(entered "$RUN_A" "" | tr ' ' '\n' | grep '^decide\.' | tail -1)
+@@ -446,10 +559,10 @@
+ for pair in "plan.1 plan.md" "$last_review/correctness/correctness.1 findings.md" "$last_review/tests/tests.1 findings.md" "$last_decide verdict.json" "wrap-up.1/summary.1 summary.md"; do
+   set -- $pair
+   line=$(grep -E "^$(sed 's/[.]/[.]/g' <<<"$1")  $2  [0-9]+ bytes$" "$EVIDENCE/a-artifacts.txt")
+-  if [ -n "$line" ] && [ "$(awk '{print $3}' <<<"$line")" -gt 0 ]; then ok "sous2 artifacts lists $1 $2, not empty: $line"; else bad "sous2 artifacts lists $1 $2, not empty"; fi
++  if [ -n "$line" ] && [ "$(awk '{print $3}' <<<"$line")" -gt 0 ]; then ok "sous artifacts lists $1 $2, not empty: $line"; else bad "sous artifacts lists $1 $2, not empty"; fi
+   sous artifacts "$RUN_A" "$1" "$2" >"$WORLD/artifact.txt" 2>&1
+   code=$?
+-  if [ $code -eq 0 ] && [ -s "$WORLD/artifact.txt" ]; then ok "sous2 artifacts $1 $2 prints the file ($(wc -c <"$WORLD/artifact.txt" | tr -d ' ') bytes)"; else bad "sous2 artifacts $1 $2 prints the file (exit $code)"; fi
++  if [ $code -eq 0 ] && [ -s "$WORLD/artifact.txt" ]; then ok "sous artifacts $1 $2 prints the file ($(wc -c <"$WORLD/artifact.txt" | tr -d ' ') bytes)"; else bad "sous artifacts $1 $2 prints the file (exit $code)"; fi
+ done
+ same "the findings are listed under review/<branch>/findings.md: the handoff of $last_review names them" "$(first_event "$RUN_A" ".kind==\"handoff\" and .entry==\"$last_review\"" | jq -r '.artifacts | sort | join(",")')" "correctness/findings.md,tests/findings.md"
+ same "the last verdict says ship" "$(sous artifacts "$RUN_A" "$last_decide" verdict.json | jq -c .ship)" true
+@@ -480,8 +593,8 @@
+ code=$?
+ sed 's/^/     /' "$EVIDENCE/c-wait.txt"
+ keep_run "$RUN_C" run-c
+-same "sous2 wait C exits 6, blocked" "$code" 6
+-has "sous2 wait C says the cap's words" "$EVIDENCE/c-wait.txt" "The step implement was entered 3 times, its cap."
++same "sous wait C exits 6, blocked" "$code" 6
++has "sous wait C says the cap's words" "$EVIDENCE/c-wait.txt" "The step implement was entered 3 times, its cap."
+ same "C's run.json says blocked" "$(recorded "$RUN_C")" blocked
+ # The design does not name the entry of the blocked event. Entry 4 is never made, so the event
+ # names the entry whose exit would have made it: decide.3.
+@@ -501,18 +614,18 @@
+ same "claude -p exits 0" "$?" 0
+ [ -s "$WORLD/claude-e.err" ] && { echo "--   claude's stderr:"; sed 's/^/       /' "$WORLD/claude-e.err"; }
+ same "the session's model is haiku" "$(jq -r 'select(.type=="system" and .subtype=="init") | .model' "$TRANSCRIPT_E" | grep -c haiku)" 1
+-same "the session has no tool outside sous2" "$(jq -r 'select(.type=="system" and .subtype=="init") | .tools[]' "$TRANSCRIPT_E" | grep -vc '^mcp__sous2__')" 0
+-same "the sous2 server is connected" "$(jq -r 'select(.type=="system" and .subtype=="init") | .mcp_servers[] | "\(.name) \(.status)"' "$TRANSCRIPT_E")" "sous2 connected"
++same "the session has no tool outside sous" "$(jq -r 'select(.type=="system" and .subtype=="init") | .tools[]' "$TRANSCRIPT_E" | grep -vc '^mcp__sous__')" 0
++same "the sous server is connected" "$(jq -r 'select(.type=="system" and .subtype=="init") | .mcp_servers[] | "\(.name) \(.status)"' "$TRANSCRIPT_E")" "sous connected"
+ jq -c 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use") | {name, input}' "$TRANSCRIPT_E" >"$EVIDENCE/e-tool-calls.jsonl"
+ echo "--   the outside agent's tool calls:"
+ cut -c1-240 "$EVIDENCE/e-tool-calls.jsonl" | sed 's/^/       /'
+-names=$(jq -r .name "$EVIDENCE/e-tool-calls.jsonl" | sed 's/mcp__sous2__//')
++names=$(jq -r .name "$EVIDENCE/e-tool-calls.jsonl" | sed 's/mcp__sous__//')
+ same "the calls, in order, each run of wait_run once" "$(uniq <<<"$names" | tr '\n' ' ')" "start_run wait_run approve_run wait_run read_artifact "
+ same "no tool call was refused or failed" "$(jq -c 'select(.type=="user") | .message.content[]? | select(.type=="tool_result" and .is_error==true)' "$TRANSCRIPT_E" | grep -c .)" 0
+ # result_of <tool> [last|first]: the text of a result of that tool's calls.
+ result_of() {
+   local ids id
+-  ids=$(jq -r --arg name "mcp__sous2__$1" 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name==$name) | .id' "$TRANSCRIPT_E")
++  ids=$(jq -r --arg name "mcp__sous__$1" 'select(.type=="assistant") | .message.content[] | select(.type=="tool_use" and .name==$name) | .id' "$TRANSCRIPT_E")
+   if [ "${2:-last}" = first ]; then id=$(head -1 <<<"$ids"); else id=$(tail -1 <<<"$ids"); fi
+   jq -r --arg id "$id" 'select(.type=="user") | .message.content[]? | select(.type=="tool_result" and .tool_use_id==$id) | (.content | if type=="array" then map(.text // "") | join("") else . end)' "$TRANSCRIPT_E"
+ }
+@@ -522,10 +635,10 @@
+   RUNS+=("$RUN_E")
+   DIR_E=$(run_dir "$RUN_E")
+   keep_run "$RUN_E" run-e
+-  same "start_run named the project and the workflow quick" "$(jq -r 'select(.name=="mcp__sous2__start_run") | "\(.input.project) \(.input.workflow)"' "$EVIDENCE/e-tool-calls.jsonl" | head -1)" "$PROJECT quick"
++  same "start_run named the project and the workflow quick" "$(jq -r 'select(.name=="mcp__sous__start_run") | "\(.input.project) \(.input.workflow)"' "$EVIDENCE/e-tool-calls.jsonl" | head -1)" "$PROJECT quick"
+   same "run.json: the project and the workflow" "$(jq -r '"\(.projectDir) \(.workflow.name)"' "$DIR_E/run.json")" "$PROJECT quick"
+   same "the first wait_run gave the approval that waits" "$(result_of wait_run first | jq -r '"\(.status) \(.waits[0].entry)"')" "waiting approve-plan.1"
+-  same "approve_run's call: the run and the exit approve" "$(jq -r 'select(.name=="mcp__sous2__approve_run") | "\(.input.run) \(.input.exit)"' "$EVIDENCE/e-tool-calls.jsonl" | head -1)" "$RUN_E approve"
++  same "approve_run's call: the run and the exit approve" "$(jq -r 'select(.name=="mcp__sous__approve_run") | "\(.input.run) \(.input.exit)"' "$EVIDENCE/e-tool-calls.jsonl" | head -1)" "$RUN_E approve"
+   same "events.jsonl of E: approve-plan.1 approved with approve" "$(first_event "$RUN_E" '.kind=="approved"' | jq -r '"\(.entry) \(.exit)"')" "approve-plan.1 approve"
+   same "E's steps" "$(entered "$RUN_E")" "plan.1 approve-plan.1 implement.1 "
+   same "E ran on haiku" "$(entry_field "$RUN_E" plan.1 .model | grep -c haiku)$(entry_field "$RUN_E" implement.1 .model | grep -c haiku)" 11
+--- slice-5/lib.sh	2026-12-12 21:42:06
++++ slice-6/lib.sh	2026-12-12 21:49:16
+@@ -1,10 +1,10 @@
+ #!/usr/bin/env bash
+-# Shared helpers of scenario.sh, copied from slice 4's lib.sh and changed for one script that
++# Shared helpers of scenario.sh, slice 5's lib.sh (copied from slice 4's) with the switch's names, for one script that
+ # proves seven gates with several runs at once: each check counts toward the gate set by `gate`,
+ # and the helpers take the run they read. scenario.sh sources this file after it set MACHINE.
+ #
+ # It gives the script a world: a temporary folder with a SOUS_HOME whose config.json names the real
+-# Claude Code, a free port of its own (never 4319) and haiku at low effort as the user's defaults.
++# Claude Code, a free port of its own (never 4318 or 4319) and haiku at low effort as the user's defaults.
+ # HOME and CLAUDE_CONFIG_DIR stay as they are. At the end it stops and discards every run the script
+ # started, stops each server it saw by its process id, and removes the world. KEEP_WORLD=1 keeps it.
+ #
+@@ -88,15 +88,15 @@
+ note() { echo "--   $*"; }
+ now_ms() { node -e 'console.log(Date.now())'; }
+ 
+-# A port nothing listens on now, from the system, never 4319.
++# A port nothing listens on now, from the system, never 4318 or 4319.
+ free_port() { node -e "const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"; }
+ 
+-WORLD=$(mktemp -d "${TMPDIR:-/tmp}/sous-qa5-$NAME.XXXXXX")
++WORLD=$(mktemp -d "${TMPDIR:-/tmp}/sous-qa6-$NAME.XXXXXX")
+ WORLD=$(cd "$WORLD" && pwd -P)
+ export SOUS_HOME=$WORLD/home
+ PROJECT=$WORLD/project
+ PORT=$(free_port)
+-while [ "$PORT" = 4319 ]; do PORT=$(free_port); done
++while [ "$PORT" = 4318 ] || [ "$PORT" = 4319 ]; do PORT=$(free_port); done
+ mkdir -p "$SOUS_HOME"
+ cat >"$SOUS_HOME/config.json" <<EOF
+ {
+@@ -110,7 +110,7 @@
+ echo "port: $PORT"
+ echo "HOME: $HOME, CLAUDE_CONFIG_DIR: ${CLAUDE_CONFIG_DIR:-unset}"
+ 
+-# sous2, run in the project folder.
++# sous, run in the project folder.
+ sous() { (cd "$PROJECT" && $SOUS "$@"); }
+ 
+ # The pid, url and token of the home's server, from server.json, and every pid seen, to stop at the end.
+--- slice-5/linux/Dockerfile	2026-12-12 21:42:06
++++ slice-6/linux/Dockerfile	2026-12-12 21:49:16
+@@ -1,9 +1,9 @@
+-# The Linux machine of slice 5's scenario: Node.js 22, git, pnpm 10 and Claude Code, with python3
++# The Linux machine of slice 6's run of slice 5's scenario: Node.js 22, git, pnpm 10 and Claude Code, with python3
+ # for the project's tests and the tools scenario.sh calls. It runs as the user node, since Claude
+ # Code refuses to skip its permission prompts as root.
+ #
+-#   docker build --platform linux/arm64 -t sous-qa5-linux docs/proof/steps/slice-5/linux
+-#   bash docs/proof/steps/slice-5/linux/run.sh
++#   docker build --platform linux/arm64 -t sous-qa6-linux docs/proof/steps/slice-6/linux
++#   bash docs/proof/steps/slice-6/linux/run.sh
+ FROM node:22-bookworm
+ 
+ RUN apt-get update \
+--- slice-5/linux/run.sh	2026-12-12 21:42:06
++++ slice-6/linux/run.sh	2026-12-12 21:49:16
+@@ -1,7 +1,7 @@
+ #!/usr/bin/env bash
+-# Runs slice 5's scenario in the Linux container. From the Mac, at the repository root:
++# Runs slice 6's run of slice 5's scenario in the Linux container. From the Mac, at the repository root:
+ #
+-#   bash docs/proof/steps/slice-5/linux/run.sh
++#   bash docs/proof/steps/slice-6/linux/run.sh
+ #
+ # It builds the image for linux/arm64, then in a container: clones this checkout's commit from a
+ # git bundle of it (a worktree's .git points outside the checkout), installs and builds it there
+@@ -18,7 +18,7 @@
+ REPO=$(cd "$HERE/../../../../.." && pwd)
+ PROOF=$(cd "$HERE/.." && pwd)
+ TOKEN_FILE=${TOKEN_FILE:-/private/tmp/claude-501/s/217604298411/scratchpad/linux-claude-token}
+-IMAGE=sous-qa5-linux
++IMAGE=sous-qa6-linux
+ 
+ docker build --platform linux/arm64 -t "$IMAGE" "$HERE"
+ 

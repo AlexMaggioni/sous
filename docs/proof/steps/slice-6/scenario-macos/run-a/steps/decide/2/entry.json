@@ -1,0 +1,19 @@
+{
+  "kind": "agent",
+  "startedAt": "2026-12-13T02:52:52.279Z",
+  "from": "review.2",
+  "turns": 1,
+  "usage": {
+    "input": 4,
+    "output": 776,
+    "cacheRead": 47321,
+    "cacheWrite": 15502,
+    "total": 63603,
+    "costUsd": 0.07480999999999999
+  },
+  "session": "24c4ca00-2af2-4b26-8b12-f328e42ede27",
+  "model": "claude-sonnet-5-5",
+  "endedAt": "2026-12-13T02:53:02.148Z",
+  "exit": "wrap-up",
+  "to": "wrap-up"
+}

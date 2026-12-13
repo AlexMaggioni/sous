@@ -1,0 +1,157 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "b67f1c62-69f6-418f-8755-dc10bdd4865d",
+          "context": true,
+          "cost": 0.011732530000000001
+        },
+        "implement": {
+          "id": "1bd4bd12-49b2-4571-a53d-290cad22b0ac",
+          "context": true,
+          "cost": 0.01008678
+        },
+        "decide": {
+          "id": "c9389cf1-a9ac-4ef4-be47-651ff915e7b1",
+          "context": true,
+          "cost": 0.037015000000000006
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261213-025538-65c6/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) in jsonpointer.py (regex-based, never raises), its stub in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The test suite passes: 109 tests OK. The summary also flags that .sous/scripts/tests.sh still has a placeholder last line.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "b953a80f-acaf-4553-9baa-6a10abccf36d",
+          "context": true,
+          "cost": 0.00515795
+        }
+      },
+      "ended": {
+        "message": "Correctness review of f15affa (is_valid): No blockers. The implementation matches plan.md. The regex |/(?:[^~]|~[01])* accepts the same language as the plan's pattern and is linear on invalid input. Probed edge cases and the full suite (108 tests) pass. No files changed. Findings saved to .sous/out/20261213-025538-65c6/review.1_correctness_correctness.1/findings.md.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "b5d2a830-8192-4e9c-971b-0d4d57549550",
+          "context": true,
+          "cost": 0.00532743
+        }
+      },
+      "ended": {
+        "message": "Tests review of f15affa is done; findings are saved in .sous/out/20261213-025538-65c6/review.1_tests_tests.1/findings.md. Every plan behavior has a test in IsValidTests, except one gap. test_decide_asked_for_this is absent from tests.py, which is a blocker if decide asks for it. Its check, is_valid('/a~') is False, is already in test_invalid. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "e53cc643-b1bb-4364-93aa-5b615506723b",
+          "context": true,
+          "cost": 0.00630156
+        }
+      },
+      "ended": {
+        "message": "Correctness review of f15affa and 7946505: No blockers. is_valid matches the ticket: '' and '/'-prefixed strings with every '~' followed by 0 or 1 are True; '/a~', '/a~~0', '~0', 'a/b' and non-strings are False; nothing raises; long inputs are fast. Tests pass (109 OK, 33 doctests). The decide-requested test is present and correct. Findings saved in .sous/out/20261213-025538-65c6/review.2_correctness_correctness.1/findings.md. No project files changed.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "1615cd6c-4598-411b-a301-9f31820f458a",
+          "context": true,
+          "cost": 0.005673170000000001
+        }
+      },
+      "ended": {
+        "message": "Tests review of commits f15affa and 7946505 is done. No blockers. Every behavior in the plan has a test in IsValidTests: empty string, valid ~0/~1 escapes, invalid lone or bad ~, strings not starting with \"/\", non-strings returning False, and no exception on long input. Doctests run via load_tests. Nits only: no test for non-ASCII input, and the stub file is untested (the plan asked only for a syntax check). Findings are in .sous/out/20261213-025538-65c6/review.2_tests_tests.1/findings.md. No project files were changed.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "db4f6803-5b88-4ca4-bd39-57f96a16ee0d",
+          "cost": 0.005747900000000001
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md to .sous/out/20261213-025538-65c6/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) in jsonpointer.py (regex-based, never raises), its stub in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The test suite passes: 109 tests OK. The summary also flags that .sous/scripts/tests.sh still has a placeholder last line.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-1-correctness",
+        "branch": "sous/20261213-025538-65c6-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-1-tests",
+        "branch": "sous/20261213-025538-65c6-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-2-correctness",
+        "branch": "sous/20261213-025538-65c6-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-65c6-review-2-tests",
+        "branch": "sous/20261213-025538-65c6-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 35,
+      "at": "2026-12-13T02:57:28.967Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

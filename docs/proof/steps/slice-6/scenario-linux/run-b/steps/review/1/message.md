@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-025538-7f43-review-1-correctness in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-7f43-review-1-correctness. It said:
+
+Correctness review of commit 2e6d2e4 (is_valid): no blockers. The regex (?:/(?:[^~]|~[01])*)? with fullmatch matches the spec exactly, non-string input returns False before the regex so it never raises, and re is imported. Spot checks of edge cases agree with the spec. Stub and tests match the implementation. No project files changed. Findings saved to .sous/out/20261213-025538-7f43/review.1_correctness_correctness.1/findings.md. I did not run the test suite myself; the implementer reports 108 tests OK.
+
+The branch tests worked on the git branch sous/20261213-025538-7f43-review-1-tests in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-7f43-review-1-tests. It said:
+
+Test review of commit 2e6d2e4 (is_valid): no blockers. Every behavior in the plan has a test in tests.py (IsValidTests and the doctests). Only gap: the .pyi stub is not exercised by the suite, but that is not a behavior. Findings saved to .sous/out/20261213-025538-7f43/review.1_tests_tests.1/findings.md. No project files changed.

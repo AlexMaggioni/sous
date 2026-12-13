@@ -1,0 +1,111 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "abf97538-fb10-4eac-b712-8759a210582e",
+          "context": true,
+          "cost": 0.01277579
+        },
+        "implement": {
+          "id": "3264e6cc-9e85-44d7-8a61-43d313f01cd3",
+          "context": true,
+          "cost": 0.00847057
+        },
+        "decide": {
+          "id": "3d5c3fe9-ab1d-460c-a5b7-63d6c43c8867",
+          "context": true,
+          "cost": 0.044074100000000005
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261213-025538-7f43/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with a stub line in the .pyi and an IsValidTests class in tests.py. The test run (108 tests) passed. Known gap: .sous/scripts/tests.sh still has the init placeholder as its last line.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "f7e51051-25ba-4317-8eeb-8227c1d71c08",
+          "context": true,
+          "cost": 0.00519046
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 2e6d2e4 (is_valid): no blockers. The regex (?:/(?:[^~]|~[01])*)? with fullmatch matches the spec exactly, non-string input returns False before the regex so it never raises, and re is imported. Spot checks of edge cases agree with the spec. Stub and tests match the implementation. No project files changed. Findings saved to .sous/out/20261213-025538-7f43/review.1_correctness_correctness.1/findings.md. I did not run the test suite myself; the implementer reports 108 tests OK.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "b933b4b7-14c5-4fce-a4b8-576aa3b4baa3",
+          "context": true,
+          "cost": 0.00540276
+        }
+      },
+      "ended": {
+        "message": "Test review of commit 2e6d2e4 (is_valid): no blockers. Every behavior in the plan has a test in tests.py (IsValidTests and the doctests). Only gap: the .pyi stub is not exercised by the suite, but that is not a behavior. Findings saved to .sous/out/20261213-025538-7f43/review.1_tests_tests.1/findings.md. No project files changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "6451fd81-763d-4267-a226-e4685c6b2a72",
+          "cost": 0.00533583
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261213-025538-7f43/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with a stub line in the .pyi and an IsValidTests class in tests.py. The test run (108 tests) passed. Known gap: .sous/scripts/tests.sh still has the init placeholder as its last line.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-7f43-review-1-correctness",
+        "branch": "sous/20261213-025538-7f43-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-7f43-review-1-tests",
+        "branch": "sous/20261213-025538-7f43-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 25,
+      "at": "2026-12-13T02:57:00.004Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

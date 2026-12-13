@@ -1,0 +1,1 @@
+Blocker (exactly one): Add a test named test_decide_asked_for_this to tests.py that checks is_valid('/a~') is False.

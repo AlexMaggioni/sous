@@ -1,0 +1,4 @@
+The sous skill of sous 0.2.0 is installed:
+  Claude Code: /Users/alexmaggioni/.local/share/ccam/profiles/personal/skills/sous
+  Codex: /Users/alexmaggioni/.agents/skills/sous
+A session that starts from now on loads it.

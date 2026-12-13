@@ -1,0 +1,4 @@
+The sous skill of sous 0.2.0 is installed:
+  Claude Code: /home/node/.claude/skills/sous
+  Codex: /home/node/.agents/skills/sous
+A session that starts from now on loads it.

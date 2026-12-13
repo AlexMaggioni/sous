@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-025538-0993-review-3-correctness in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-0993-review-3-correctness. It said:
+
+Correctness review (entry 1) done. findings.md saved with "No blockers." per the run's instruction for review branches; I did not read the code, as instructed.
+
+The branch tests worked on the git branch sous/20261213-025538-0993-review-3-tests in /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-0993-review-3-tests. It said:
+
+Tests review of the last commits (bdb2fb6 and before): No blockers. Every behavior in plan/plan.md that is testable is covered by IsValidTests in tests.py: valid cases, invalid cases, invalid escape in a later token, tilde before slash and missing leading slash, non-string input returning False without raising (None, 1, bytes, list), and consistency with JsonPointer (valid pointers construct, invalid ones with a leading slash raise JsonPointerException). The doctests in is_valid's docstring pass (python3 -m doctest jsonpointer.py). The stub line in jsonpointer-stubs/__init__.pyi is a type declaration, not a behavior, so it needs no test. No file was changed. findings.md is saved in review.3_tests_tests.1.

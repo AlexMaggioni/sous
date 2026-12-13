@@ -1,0 +1,3 @@
+bdb2fb6 test: more is_valid cases for tilde before slash and missing leading slash
+f869af3 test: cover is_valid with an invalid escape in a later token
+041d5da Add is_valid() to check JSON pointer syntax

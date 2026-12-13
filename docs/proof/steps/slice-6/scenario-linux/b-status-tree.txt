@@ -1,0 +1,22 @@
+20261213-025538-7f43  done  ticket: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+folder: /tmp/sous-qa6-scenario-linux.9WaKrN/home/worktrees/20261213-025538-7f43 (branch sous/20261213-025538-7f43)
+
+  plan  done  (plan.1 done)
+  approve-plan  done  (approve-plan.1 done)
+  implement  done  (implement.1 done)
+  review  done  (review.1 done)
+    correctness  done  (review.1/correctness/correctness.1 done)
+    tests  done  (review.1/tests/tests.1 done)
+  decide  done  (decide.1 done)
+  wrap-up  done  (wrap-up.1 done)
+    last-tests  done  (wrap-up.1/last-tests.1 done)
+    summary  done  (wrap-up.1/summary.1 done)
+
+result: Summary saved to .sous/out/20261213-025538-7f43/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with a stub line in the .pyi and an IsValidTests class in tests.py. The test run (108 tests) passed. Known gap: .sous/scripts/tests.sh still has the init placeholder as its last line.
+
+last events:
+  #21  script step .sous/scripts/tests.sh of wrap-up.1/last-tests.1, exit 0 in 731 ms
+  #22  entered wrap-up.1/summary.1 from wrap-up.1/last-tests.1, exit summary
+  #23  handoff from wrap-up.1/summary.1 to done, exit done
+  #24  handoff from wrap-up.1 to done, exit done
+  #25  status done
