@@ -29,6 +29,9 @@ importers:
       '@sous-run/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@sous-run/triggers':
+        specifier: workspace:*
+        version: link:../triggers
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.0
@@ -103,6 +106,12 @@ importers:
       '@sous-run/connector':
         specifier: workspace:*
         version: link:../connector
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
   packages/view:
     dependencies:

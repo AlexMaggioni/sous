@@ -82,6 +82,9 @@ const KEYS: Record<Case["verb"], string[]> = {
 /** The keys a delivery has, design 4.1, which an expected delivery may give. */
 const DELIVERY_KEYS = ["id", "source", "kind", "item", "actor", "title", "body", "link", "at", "labels", "fields", "raw"];
 
+/** The methods whose request carries a body, design 6.4 check 7. A request of any other method sends none. */
+export const BODY_METHODS = ["POST", "PUT", "PATCH"];
+
 const REPORT_KEYS = ["item", "delivery", "status", "text", "run", "link", "results"];
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -186,6 +189,11 @@ function readReceive(value: Record<string, unknown>, common: CommonPart, problem
 function readReport(value: Record<string, unknown>, common: CommonPart, problems: Problems): ReportCase {
   const request = value.request;
   const exchanges = readExchanges(value.exchanges, problems);
+  exchanges.forEach(({ request: sent }, at) => {
+    if (BODY_METHODS.includes(sent.method) && sent.body === undefined && sent.bodyText === undefined) {
+      problems.add(`The key "exchanges[${at}].request.body" is missing. A report case gives the body of each POST, PUT or PATCH.`);
+    }
+  });
   if (!isObject(request)) {
     problems.add('The key "request" must be an object: the report request, without settings.');
     return { ...common, verb: "report", request: {}, exchanges };

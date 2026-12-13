@@ -1,6 +1,6 @@
 // The settings of an agent step (design 4.4): its layers, highest first, and the --set of a run
 // above them all. layered takes the first value of model, effort, harness and helpers, and adds up
-// skills, MCP servers and tools. readSets reads each --set against the run's agent steps, and
+// skills, MCP servers, tools and secrets. readSets reads each --set against the run's agent steps, and
 // checkSets checks the accepted ones against what the programs offer, in the words of the old
 // --set with steps in place of members. offerReader asks the programs what they offer. It decides
 // from what it is given and reads no file. Carried in part from sous 0.2.0's packages/cli/src/settings.ts.
@@ -50,12 +50,21 @@ export interface Layered {
   mcpServers?: McpServer[];
   tools?: { allow?: string[]; deny?: string[] };
   helpers: { mode: HelpersMode; max: number; depth: number };
+  /** The named secrets, each with the highest layer that lists it. */
+  secrets?: Sourced[];
 }
 
 const HELPERS = { mode: "on" as HelpersMode, max: 8, depth: 2 };
 
 /** The names of the lists, each name once, in the order of the layers. */
 const addUp = (lists: (string[] | undefined)[]): string[] => [...new Set(lists.flatMap((list) => list ?? []))];
+
+/** The secrets the layers list, highest first, each name once with the highest layer that lists it (triggers design 8.4). */
+export function secretsOf(layers: Layer[]): Sourced[] {
+  const secrets = new Map<string, string>();
+  for (const layer of layers) for (const name of layer.values.secrets ?? []) if (!secrets.has(name)) secrets.set(name, layer.from);
+  return [...secrets].map(([value, from]) => ({ value, from }));
+}
 
 /**
  * What the layers give, highest first. The agent file's harness, when it names one, beats every
@@ -92,6 +101,8 @@ export function layered(layers: Layer[], fileHarness?: Program): Layered {
   const allow = addUp(layers.map((layer) => layer.values.tools?.allow));
   const deny = addUp(layers.map((layer) => layer.values.tools?.deny));
   if (allow.length || deny.length) result.tools = { ...(allow.length ? { allow } : {}), ...(deny.length ? { deny } : {}) };
+  const secrets = secretsOf(layers);
+  if (secrets.length) result.secrets = secrets;
   return result;
 }
 

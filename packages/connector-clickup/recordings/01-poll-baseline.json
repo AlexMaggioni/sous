@@ -1,0 +1,49 @@
+{
+  "verb": "poll",
+  "settings": { "team": "9012345678", "user": 90000001 },
+  "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/v2/team/9012345678/task?order_by=updated&subtasks=true&include_closed=true&page=0" },
+      "response": {
+        "status": 200,
+        "body": {
+          "tasks": [
+            {
+              "id": "86c1aaa01",
+              "custom_id": null,
+              "name": "Fix the login page",
+              "text_content": "The login page loops after a wrong password.",
+              "status": { "status": "to do", "color": "#d3d3d3", "type": "open", "orderindex": 0 },
+              "date_created": "1765500000000",
+              "date_updated": "1765620000000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [],
+              "url": "https://app.clickup.com/t/86c1aaa01",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            },
+            {
+              "id": "86c1aaa03",
+              "custom_id": null,
+              "name": "Old bug",
+              "text_content": "",
+              "status": { "status": "to do", "color": "#d3d3d3", "type": "open", "orderindex": 0 },
+              "date_created": "1765400000000",
+              "date_updated": "1765610000000",
+              "date_closed": null,
+              "date_done": null,
+              "creator": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com" },
+              "tags": [],
+              "url": "https://app.clickup.com/t/86c1aaa03",
+              "list": { "id": "901200001", "name": "Backlog", "access": true }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "expect": { "deliveries": [], "cursor": "1765620000000" }
+}

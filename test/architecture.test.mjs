@@ -214,6 +214,7 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
   "packages/cli/src/skill.ts",
+  "packages/cli/src/triggers.ts",
   "packages/connector/src/kit/folder.ts",
   "packages/connector/src/kit/program.ts",
   "packages/connector/src/kit/replay.ts",
@@ -238,7 +239,10 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
   "packages/triggers/src/connector-entry.ts",
+  "packages/triggers/src/home.ts",
+  "packages/triggers/src/projects.ts",
   "packages/triggers/src/runner.ts",
+  "packages/triggers/src/store.ts",
 ];
 
 /**
