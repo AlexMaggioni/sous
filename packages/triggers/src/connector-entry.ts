@@ -19,6 +19,7 @@ export type ConnectorEntry = { entry: string } | { problem: string };
  *   entry.
  * - `name@1.2.3`, or `@scope/name@1.2.3`, is an npm package at an exact version. npm connectors
  *   come later, so it is a problem that says so.
+ * - `name@` with nothing after the @ is a problem that asks for an exact version.
  * - `name@` with a range, such as `^1.2.0`, `~1.2`, `1.x` or `latest`, is refused with the reason
  *   of 6.2: a committed trigger must run the same code on every machine.
  * - Anything else is a problem that shows both forms.
@@ -29,6 +30,7 @@ export function connectorEntry(setting: string, projectFolder: string): Connecto
   const name = at > 0 ? setting.slice(0, at) : "";
   if (name && NPM_NAME.test(name)) {
     const version = setting.slice(at + 1);
+    if (!version) return { problem: `The connector "${setting}" names no version after the @. Give an exact version, such as ${name}@1.2.3.` };
     if (EXACT_VERSION.test(version)) {
       return { problem: `The connector "${setting}" is an npm package, and npm connectors come later. Give a local folder for now, such as ./connectors/${name.split("/").at(-1)}.` };
     }

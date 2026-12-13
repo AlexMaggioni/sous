@@ -3,6 +3,7 @@
 // key. Ticket 11b keys them by trigger and wires the calls into the triggers part.
 
 import { spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { checkAnswer, type Answers, type Requests, type Verb } from "@sous-run/connector";
 
 /** How long a call may take before sous kills it, in milliseconds. */
@@ -44,8 +45,13 @@ export interface ConnectorCall<V extends Verb> {
  *   `env` as its environment. The request goes on stdin as JSON. A program that exits before it
  *   reads stdin, as describe may, makes the write fail with EPIPE. The call then answers from what
  *   the program wrote, and nothing throws past it.
- * - At the limit the call kills the program's whole process group, so every process it started
- *   ends too, and fails with a sentence that names the connector, the verb and the limit.
+ * - At the limit the call kills the program's whole process group, so every process it started in
+ *   that group ends too, and fails with a sentence that names the connector, the verb and the
+ *   limit. It does not wait for the pipes to close, since a detached descendant may hold them.
+ * - Once the program exits, the call waits at most EXIT_GRACE_MS for its pipes to close, then
+ *   answers from what it read. A detached descendant that holds stdout does not keep it waiting.
+ * - Stdout past STDOUT_CAP bytes kills the group and fails with a sentence, so a huge stdout never
+ *   reaches memory.
  * - Exit code 0: stdout must be one JSON value that passes checkAnswer for the verb. Stdout that is
  *   not one JSON value fails with a sentence, and a wrong answer fails with checkAnswer's problems.
  * - Another exit code: an `{ error }` answer fails with the connector's sentence. Without one, the
@@ -61,6 +67,7 @@ export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Pro
   const ran = await runProgram(call.entry, verb, JSON.stringify(call.request), call.env, limit);
   if (ran.failed) throw new Error(`${who} could not start for its ${verb}: ${ran.failed}`);
   if (ran.timedOut) throw new Error(`${who} did not answer its ${verb} within ${duration(limit)}, so sous stopped it.`);
+  if (ran.overflowed) throw new Error(`${who} wrote more than ${STDOUT_CAP / MB} MB on stdout for its ${verb}, so sous stopped it.`);
   const value = parseAnswer(ran.stdout);
   if (ran.code === 0) {
     if (!value.ok) throw new Error(`${who} answered its ${verb} with stdout that is not one JSON value.`);
@@ -77,6 +84,14 @@ export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Pro
 /** How much of the end of stderr a failure keeps. */
 const STDERR_TAIL = 2048;
 
+const MB = 1024 * 1024;
+
+/** How much stdout a call reads before it kills the program. */
+const STDOUT_CAP = 8 * MB;
+
+/** How long a call waits for the program's pipes to close once it has exited, in milliseconds. */
+const EXIT_GRACE_MS = 250;
+
 interface Ran {
   code: number | null;
   signal: NodeJS.Signals | null;
@@ -84,22 +99,32 @@ interface Ran {
   /** The last STDERR_TAIL characters of stderr. */
   stderr: string;
   timedOut: boolean;
+  /** Whether stdout passed STDOUT_CAP. */
+  overflowed: boolean;
   /** Why the program could not start, when it could not. */
   failed?: string;
 }
 
 /**
- * Runs `node <entry> <verb>` in its own process group, writes the input on stdin, and waits until
- * its pipes close. At the limit, or once the program exits, the whole group is killed, so no
- * process it started outlives the call.
+ * Runs `node <entry> <verb>` in its own process group and writes the input on stdin. It settles
+ * once the pipes close, EXIT_GRACE_MS after the program exits, at the limit, or when stdout passes
+ * STDOUT_CAP, whichever comes first. The last two kill the whole group. Once the program exits,
+ * the group is killed too, so no process it started in its group outlives the call.
  */
 function runProgram(entry: string, verb: string, input: string, env: Record<string, string>, limit: number): Promise<Ran> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [entry, verb], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     const stdout: Buffer[] = [];
+    let stdoutBytes = 0;
+    const decoder = new StringDecoder("utf8");
     let stderr = "";
     let timedOut = false;
+    let overflowed = false;
     let failed: string | undefined;
+    let ended: { code: number | null; signal: NodeJS.Signals | null } = { code: null, signal: null };
+    let grace: NodeJS.Timeout | undefined;
+    let exited = false;
+    let settled = false;
     const killGroup = () => {
       try {
         if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
@@ -107,24 +132,51 @@ function runProgram(entry: string, verb: string, input: string, env: Record<stri
         // The group is gone already.
       }
     };
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      const text = overflowed ? "" : Buffer.concat(stdout).toString("utf8");
+      resolve({ ...ended, stdout: text, stderr: stderr + decoder.end(), timedOut, overflowed, ...(failed ? { failed } : {}) });
+    };
     const timer = setTimeout(() => {
-      timedOut = true;
+      // A program that exited during its grace has answered, and is not late.
+      timedOut = !exited;
       killGroup();
+      settle();
     }, limit);
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutBytes += chunk.length;
+      if (stdoutBytes > STDOUT_CAP) {
+        overflowed = true;
+        killGroup();
+        settle();
+        return;
+      }
+      stdout.push(chunk);
+    });
     child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL);
+      stderr = (stderr + decoder.write(chunk)).slice(-STDERR_TAIL);
     });
     // A program that exits before it reads its stdin makes the write fail with EPIPE. The answer
     // then comes from what it wrote.
     child.stdin.on("error", () => {});
     child.on("error", (error) => {
       failed = error.message;
+      settle();
     });
-    child.on("exit", killGroup);
+    child.on("exit", (code, signal) => {
+      ended = { code, signal };
+      exited = true;
+      killGroup();
+      grace = setTimeout(settle, EXIT_GRACE_MS);
+    });
     child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      resolve({ code, signal, stdout: Buffer.concat(stdout).toString("utf8"), stderr, timedOut, ...(failed ? { failed } : {}) });
+      ended = { code, signal };
+      settle();
     });
     child.stdin.end(input);
   });

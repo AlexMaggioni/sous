@@ -38,7 +38,7 @@
 // header `x-standin-event: <kind>` and `x-standin-signature: sha256=<hex>`, the HMAC-SHA256 of the
 // raw body keyed by --webhook-secret. A webhook that fails is written on stderr.
 
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { parseArgs } from "node:util";
@@ -213,6 +213,13 @@ async function readBody(request) {
   throw new Refusal(400, "The body must be a JSON object.");
 }
 
+/** Whether two texts are equal, compared in a time that does not depend on where they differ. */
+function sameText(given, expected) {
+  const a = Buffer.from(given, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /** Calls are answered one at a time, so two changes never interleave in the state. */
 let queue = Promise.resolve();
 
@@ -221,7 +228,7 @@ const server = createServer((request, response) => {
     let status = 200;
     let json;
     try {
-      if (options.token && request.headers.authorization !== `Bearer ${options.token}`) {
+      if (options.token && !sameText(request.headers.authorization ?? "", `Bearer ${options.token}`)) {
         throw new Refusal(401, "Give the service's token as Authorization: Bearer <token>.");
       }
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
