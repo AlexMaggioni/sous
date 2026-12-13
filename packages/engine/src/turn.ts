@@ -13,6 +13,10 @@
 // A helper's step works in the helper's worktree when it has one, and a starter whose helpers
 // still work is not counted as bare: it waits for their messages.
 //
+// Every session runs with no permission prompt and no classifier (decision 127): a step's, a
+// helper's and the overseer's, since each turn of each comes here. sous's own hook still checks
+// each call against the step's tool lists and the sous tools its message grants.
+//
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
 //
@@ -38,6 +42,7 @@ import { personEnv } from "./home.js";
 import { helpersPart, helperName, openHelpers, starterName } from "./helpers.js";
 import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
 import { gitPlace } from "./place.js";
+import type { SessionSettings } from "./plan.js";
 import { outFolder, scriptName } from "./scripts.js";
 import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, runnerOf, type RunState, type Seat, type SessionState } from "./state.js";
 import { updateRecord } from "./store.js";
@@ -52,6 +57,8 @@ const LIMIT_PASSED_MS = 60_000;
 const LIMIT_UNKNOWN_MS = 30 * 60_000;
 /** The turns in a row with no accepted handoff and no question after which an entry asks the person (decision 107). */
 const BARE_TURNS = 3;
+/** The mode of each program's sessions: no permission prompt, classifier, reviewer or sandbox (decision 127). */
+const MODES: Record<SessionSettings["harness"], string> = { claude: "bypassPermissions", codex: "agent-full-access" };
 
 /** When a turn that hit a usage limit tries again. */
 function limitEnd(resetAt: string | undefined, now = Date.now()): number {
@@ -210,6 +217,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
         prompt: shaped.prompt,
         ...(shaped.note === undefined ? {} : { note: shaped.note }),
         cwd: folder,
+        mode: MODES[settings.harness],
         ...(settings.model ? { model: settings.model } : {}),
         ...(settings.effort ? { effort: settings.effort } : {}),
         ...(settings.instructions ? { instructions: settings.instructions } : {}),
