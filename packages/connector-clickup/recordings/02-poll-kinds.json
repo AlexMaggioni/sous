@@ -1,6 +1,6 @@
 {
   "verb": "poll",
-  "settings": { "team": "9012345678" },
+  "settings": { "team": "9012345678", "user": 90000001 },
   "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
   "cursor": { "from": "01-poll-baseline.json" },
   "exchanges": [
@@ -72,13 +72,6 @@
             }
           ]
         }
-      }
-    },
-    {
-      "request": { "method": "GET", "path": "/v2/user" },
-      "response": {
-        "status": 200,
-        "body": { "user": { "id": 90000001, "username": "Sous Agent", "email": "agent@example.com", "color": "#7b68ee", "profilePicture": null } }
       }
     }
   ],

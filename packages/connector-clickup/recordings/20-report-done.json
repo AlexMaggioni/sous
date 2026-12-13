@@ -23,7 +23,7 @@
       "request": {
         "method": "POST",
         "path": "/v2/task/86c1aaa01/comment",
-        "body": { "comment_text": "sous finished the run implement-ticket.\nhttps://github.com/acme/app/pull/7", "notify_all": false }
+        "body": { "comment_text": "sous finished the run implement-ticket.\nhttps://github.com/acme/app/pull/7\nReported by sous.", "notify_all": false }
       },
       "response": { "status": 200, "body": { "id": "90120000458", "hist_id": "26508", "date": 1765620900000 } }
     }

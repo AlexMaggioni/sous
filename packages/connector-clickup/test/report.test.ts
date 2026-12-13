@@ -41,7 +41,7 @@ test("a report with no link posts its text alone", async () => {
     [{ request: { method: "POST", path }, response: { status: 200, body: { id: "1", hist_id: "2", date: 1765620900000 } } }],
     { link: undefined, text: "sous could not finish the run." },
   );
-  assert.deepEqual(JSON.parse(server.seen[0]!.body), { comment_text: "sous could not finish the run.", notify_all: false });
+  assert.deepEqual(JSON.parse(server.seen[0]!.body), { comment_text: "sous could not finish the run.\nReported by sous.", notify_all: false });
 });
 
 test("a report on an item of another service fails with a sentence, and calls nothing", async () => {

@@ -47,7 +47,7 @@ const pagePath = (cursor: string, page: number, team = TEAM) =>
 
 test("a poll with no cursor is the baseline: no deliveries, and the time of the latest update", async () => {
   const baseline = recording("01-poll-baseline.json");
-  const { answer, server } = await poll(baseline.exchanges!, null);
+  const { answer, server } = await poll(baseline.exchanges!, null, baseline.settings);
   assert.deepEqual(answer, { deliveries: [], cursor: "1765620000000" });
   assert.deepEqual(server.seen.map((seen) => seen.path), [baseline.exchanges![0]!.request.path]);
   assert.equal(server.seen[0]!.headers.authorization, "pk_test_token");
@@ -79,7 +79,7 @@ test("a baseline whose first page is full reads the other order too, and keeps t
 
 test("a poll from a cursor maps each task to updated, opened or closed, with its fields, oldest first", async () => {
   const kinds = recording("02-poll-kinds.json");
-  const { answer, server } = await poll(kinds.exchanges!, "1765620000000");
+  const { answer, server } = await poll(kinds.exchanges!, "1765620000000", kinds.settings);
   const tasks = (kinds.exchanges![0]!.response.body as { tasks: Record<string, unknown>[] }).tasks;
   assert.deepEqual(answer.deliveries, [
     {
@@ -145,7 +145,7 @@ test("the recorded cases give the deliveries their expect names, and a repeated 
   for (const [file, cursor] of [["02-poll-kinds.json", "1765620000000"], ["03-poll-restart.json", "1765620180000"]] as const) {
     const recorded = recording(file);
     for (let round = 0; round < 2; round++) {
-      const { answer } = await poll(recorded.exchanges!, cursor);
+      const { answer } = await poll(recorded.exchanges!, cursor, recorded.settings);
       const got = answer.deliveries.map(({ id, kind, item }) => ({ id, kind, item }));
       assert.deepEqual(got, recorded.expect!.deliveries, `${file}, round ${round + 1}`);
       assert.equal(answer.cursor, recorded.expect!.cursor);
@@ -155,9 +155,9 @@ test("the recorded cases give the deliveries their expect names, and a repeated 
 
 test("a poll after a restart gives the later update once, and none of the events before its cursor", async () => {
   const kinds = recording("02-poll-kinds.json");
-  const first = await poll(kinds.exchanges!, "1765620000000");
+  const first = await poll(kinds.exchanges!, "1765620000000", kinds.settings);
   const restart = recording("03-poll-restart.json");
-  const { answer } = await poll(restart.exchanges!, first.answer.cursor);
+  const { answer } = await poll(restart.exchanges!, first.answer.cursor, restart.settings);
   assert.deepEqual(answer.deliveries.map((delivery) => delivery.id), ["86c1aaa01@1765620240000"]);
   const before = new Set(first.answer.deliveries.map((delivery) => delivery.id));
   assert.ok(answer.deliveries.every((delivery) => !before.has(delivery.id)));
@@ -185,10 +185,10 @@ test("a task ClickBot made is from a bot", async () => {
   const made = task("t1", 1765620060000, { date_created: "1765620060000", creator: { id: -1, username: "ClickBot", email: "" } });
   const exchanges: Exchange[] = [
     { request: { method: "GET", path: pagePath("1765620000000", 0) }, response: { status: 200, body: { tasks: [made] } } },
-    { request: { method: "GET", path: "/v2/user" }, response: { status: 200, body: { user: { id: 90000001, username: "Sous Agent" } } } },
   ];
-  const { answer } = await poll(exchanges, "1765620000000");
+  const { answer, server } = await poll(exchanges, "1765620000000");
   assert.deepEqual(answer.deliveries[0]!.actor, { name: "ClickBot", bot: true });
+  assert.deepEqual(server.unmatched, []);
 });
 
 test("a poll reads the next page while a page is full, and answers the oldest first", async () => {

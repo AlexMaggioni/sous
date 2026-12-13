@@ -1,6 +1,6 @@
 {
   "verb": "poll",
-  "settings": { "team": "9012345678" },
+  "settings": { "team": "9012345678", "user": 90000001 },
   "secrets": { "CLICKUP_TOKEN": "pk_test_token" },
   "cursor": null,
   "exchanges": [
