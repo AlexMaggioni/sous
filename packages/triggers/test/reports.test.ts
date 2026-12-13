@@ -96,6 +96,21 @@ test("a queued run reports queued only with report.queued: true, then started wh
   }
 });
 
+test("a start answer that says the run waits gives the queued report before any event says so", async () => {
+  const told = recorderFiles();
+  const s = await open(triggersPart, [recorderTrigger("told", told, "report: { to: source, queued: true }")]);
+  try {
+    s.engine.answer = (_start, index) => queuedAnswer(`run-${index + 1}`);
+    const run = await fire(s, "told", "d-1");
+    runIs(s, run, "queued");
+    await tickAt(s, 0);
+    await until("the queued report", () => sent(told).length === 1);
+    assert.deepEqual(sent(told).map((one) => one.status), ["queued"]);
+  } finally {
+    await s.close();
+  }
+});
+
 test("waiting reports carry the approval's text, and the reason of a blocked run", async () => {
   const files = recorderFiles();
   const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
