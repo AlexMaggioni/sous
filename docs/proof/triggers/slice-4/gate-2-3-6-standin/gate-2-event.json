@@ -8,8 +8,8 @@
     "bot": false
   },
   "title": "Fix the login page",
-  "link": "http://127.0.0.1:52856/tickets/1",
-  "at": "2026-12-13T21:23:07.448Z",
+  "link": "http://127.0.0.1:57598/tickets/1",
+  "at": "2026-12-13T21:38:39.686Z",
   "labels": [
     "go"
   ],
@@ -34,7 +34,7 @@
       "name": "alex",
       "bot": false
     },
-    "at": "2026-12-13T21:23:07.448Z",
+    "at": "2026-12-13T21:38:39.686Z",
     "label": "go"
   }
 }

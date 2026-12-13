@@ -2,7 +2,7 @@ triggers:
   quick:
     connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa4/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:52856
+      api: http://127.0.0.1:57598
     secrets: [STAND_IN_TOKEN]
     poll: 10s
     when:
@@ -16,7 +16,7 @@ triggers:
   gated:
     connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa4/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:52856
+      api: http://127.0.0.1:57598
     secrets: [STAND_IN_TOKEN]
     poll: 10s
     when:

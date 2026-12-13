@@ -28,8 +28,14 @@
 #
 # Gate 6 stops the server with `sous serve --stop` while a run of quick holds, releases it while
 # the server is down, and labels tickets then. Design 7 says a run that began at once writes no
-# running event, so its started report goes out just before its next report. The held run's ticket
-# then has no report until the server is back, and gets started, then done, each once.
+# running event, so its start answer gives the started report, while the run works. The held run's
+# ticket has started before the stop, and after the restart gets only done, once.
+#
+# Every run of the proof gets its started report a few seconds after it starts and before it ends
+# (design 7). The runs of quick that the proof starts with a person's label hold until released, so
+# the script sees started on the ticket while the run still works. For every run it also measures
+# the time from the run's createdAt to the started comment's time, and checks it against
+# START_BAR_MS (5000 by default), and checks the comment came before the run's endedAt.
 #
 # Each service event is a delivery to both triggers, so gate 7 expects one log line per trigger
 # and event, with the outcome that event must get: bot for a [bot] account (the stand-in reports as
@@ -350,6 +356,34 @@ wait_for() {
 has_line() { [ -n "$(line_of "$1" "$2")" ]; }
 has_comments() { [ "$(comment_count "$1")" -ge "$2" ]; }
 is_status() { [ "$(status_of "$1")" = "$2" ]; }
+# started_in_time <tag> <ticket> <run> <n>: the nth "The run started." comment on the ticket came
+# within START_BAR_MS of the run's createdAt, and before the run's endedAt when it has ended.
+START_BAR_MS=${START_BAR_MS:-5000}
+started_in_time() {
+  local tag=$1 t=$2 r=$3 n=$4 at view created ended delay
+  at=$(svc GET "/tickets/$t" | jq -r --argjson n "$n" '[.comments[] | select(.text == "The run started.")][$n - 1].at // empty')
+  view=$(api "runs/$r")
+  created=$(jq -r '.createdAt // empty' <<<"$view")
+  ended=$(jq -r '.endedAt // empty' <<<"$view")
+  if [ -z "$at" ] || [ -z "$created" ]; then
+    fail "$tag" "run $r: started comment $n on ticket $t (at '${at}') and the run's createdAt ('${created}') are both there"
+    return
+  fi
+  delay=$(node -e 'console.log(Date.parse(process.argv[2]) - Date.parse(process.argv[1]))' "$created" "$at")
+  note "run $r: createdAt $created, started comment at $at, endedAt ${ended:-none}: started came ${delay} ms after the run started"
+  if [ "$delay" -ge 0 ] && [ "$delay" -le "$START_BAR_MS" ]; then
+    pass "$tag" "run $r's started report came ${delay} ms after it started, within ${START_BAR_MS} ms"
+  else
+    fail "$tag" "run $r's started report came ${delay} ms after it started, within ${START_BAR_MS} ms"
+  fi
+  if [ -n "$ended" ]; then
+    if node -e 'process.exit(Date.parse(process.argv[1]) < Date.parse(process.argv[2]) ? 0 : 1)' "$at" "$ended"; then
+      pass "$tag" "run $r's started report ($at) came before the run ended ($ended)"
+    else
+      fail "$tag" "run $r's started report ($at) came before the run ended ($ended)"
+    fi
+  fi
+}
 
 if ! start_server "$WORLD/serve-1.out"; then
   fail setup "sous serve answered within 30 seconds"
@@ -382,9 +416,10 @@ same setup "the service has no event before the proof's" "$BASE_EVENT" 0
 echo
 echo "== gate 2: a labeled ticket starts one run, which receives event.json and reports"
 T1=$(open_ticket "Fix the login page")
+touch "$HOLD/$T1"
 label "$T1" go alex
 E_T1=$(latest_event)
-note "ticket $T1 labeled go by alex: event $E_T1"
+note "ticket $T1 labeled go by alex: event $E_T1, its run holds until released"
 if wait_for 40 has_line quick "$E_T1"; then pass 2 "quick took event $E_T1 within 40 seconds"; else fail 2 "quick took event $E_T1 within 40 seconds"; fi
 L=$(line_of quick "$E_T1")
 note "log line: $L"
@@ -392,6 +427,12 @@ R1=$(jq -r '.run // empty' <<<"$L")
 same 2 "event $E_T1: outcome" "$(jq -r .outcome <<<"$L")" started
 same 2 "runs of ticket $T1's delivery" "$(runs_of_delivery quick "$E_T1")" "$R1"
 same 2 "runs tagged with the item stand-in:$T1" "$(runs_tagged "sous.item=stand-in:$T1")" "$R1"
+# Design 7: the start answer gives the started report while the run works.
+if wait_for 10 has_comments "$T1" 1; then pass 2 "ticket $T1 got a report within 10 seconds of the log line, while its run holds"; else fail 2 "ticket $T1 got a report within 10 seconds of the log line, while its run holds"; fi
+same 2 "ticket $T1's reports while run $R1 works: started only" "$(comments_of "$T1")" '["The run started."]'
+same 2 "run $R1 still works when ticket $T1 has its started report" "$(status_of "$R1")" running
+touch "$RELEASE/$T1"
+note "released run $R1"
 WAITED=$(sous wait "$R1" --timeout 60 --json)
 code=$?
 jq -c '{id, status, reason}' <<<"$WAITED"
@@ -421,6 +462,9 @@ C1=$(comments_of "$T1")
 note "ticket $T1's comments: $C1"
 same 2 "ticket $T1's reports: started, then done with the result link, and no other" "$C1" "[\"The run started.\",\"The run is done.\\n\\nhttps://example.test/results/$T1\"]"
 same 2 "the reports were posted by sous[bot]" "$(svc GET "/tickets/$T1" | jq -r '[.comments[].actor.name] | unique | join(" ")')" "sous[bot]"
+started_in_time 2 "$T1" "$R1" 1
+# Ticket 1 is labeled again in gate 6: clear its hold so the later run holds only when asked.
+rm -f "$HOLD/$T1" "$RELEASE/$T1"
 
 ########################################################################################
 echo
@@ -460,6 +504,7 @@ sleep 4
 C2=$(comments_of "$T2")
 note "ticket $T2's comments: $C2"
 same 3 "ticket $T2's reports: started, waiting, then done" "$C2" "[\"The run started.\",\"$APPROVAL_TEXT\",\"The run is done.\"]"
+started_in_time 3 "$T2" "$R2" 1
 
 ########################################################################################
 echo
@@ -487,11 +532,11 @@ note "ticket $T4 labeled go by alex: event $E_T4, its run holds until released"
 if wait_for 40 has_line quick "$E_T4"; then pass 6 "quick took event $E_T4 within 40 seconds"; else fail 6 "quick took event $E_T4 within 40 seconds"; fi
 R4=$(line_of quick "$E_T4" | jq -r '.run // empty')
 note "run $R4"
-# Design 7: a run that began at once writes no running event, so its started report goes out
-# before its next report, here the done that comes after the restart. Until then the ticket has
-# none.
-sleep 8
-same 7.0 "ticket $T4 has no report while its run, begun at once, works (no running event yet)" "$(comments_of "$T4")" "[]"
+# Design 7: a run that began at once writes no running event, so its start answer gives the
+# started report, while the run works.
+if wait_for 10 has_comments "$T4" 1; then pass 7.0 "ticket $T4 got a report within 10 seconds of the log line, while its run holds"; else fail 7.0 "ticket $T4 got a report within 10 seconds of the log line, while its run holds"; fi
+sleep 4
+same 7.0 "ticket $T4's reports while run $R4 works: started only" "$(comments_of "$T4")" '["The run started."]'
 same 7.0 "run $R4's status events while it works: none, of $(api "runs/$R4/events" | jq 'length' 2>/dev/null) events" "$(api "runs/$R4/events" | jq -r 'if type == "array" and length > 0 then [.[] | select(.kind == "status")] | length | tostring else "unread" end' 2>/dev/null)" 0
 same 6 "run $R4 works when the server stops" "$(status_of "$R4")" running
 # Every labeled event before the stop has a log line for both triggers: let the polls take the
@@ -526,11 +571,13 @@ note "released run $R4"
 file_status() { jq -r '.status // "none"' "$SOUS_HOME/runs/$1/run.json" 2>/dev/null; }
 ended_while_down() { [ "$(file_status "$R4")" = done ]; }
 if wait_for 30 ended_while_down; then pass 6 "run $R4 ended done while the server was down (run.json)"; else fail 6 "run $R4 ended done while the server was down: $(file_status "$R4")"; fi
-same 7.0 "ticket $T4 has no report while the server is down" "$(comments_of "$T4")" "[]"
+same 7.0 "ticket $T4 has only its started report while the server is down" "$(comments_of "$T4")" '["The run started."]'
 T5=$(open_ticket "Rename the settings page")
+touch "$HOLD/$T5"
 label "$T5" go alex
 E_T5=$(latest_event)
 T6=$(open_ticket "Cache the search results")
+touch "$HOLD/$T6"
 label "$T6" go alex
 E_T6=$(latest_event)
 note "tickets $T5 and $T6 labeled go: events $E_T5 and $E_T6"
@@ -539,9 +586,11 @@ label "$T1" go alex
 same 6 "a label ticket $T1 has already makes no new event on the service" "$(latest_event)" "$BEFORE_AGAIN"
 unlabel "$T1" go alex
 E_T1_OFF=$(latest_event)
+touch "$HOLD/$T1"
 label "$T1" go alex
 E_T1_AGAIN=$(latest_event)
 note "ticket $T1 lost go (event $E_T1_OFF) and got it again (event $E_T1_AGAIN)"
+note "the runs of tickets $T5, $T6 and $T1 will hold until released"
 DOWN_LABELS="$E_T5:$T5 $E_T6:$T6 $E_T1_AGAIN:$T1"
 LATEST_DOWN=$(latest_event)
 svc GET "/events?after=$LATEST_BEFORE" | jq -c '.events[] | {id, kind, label, ticket: .ticket.id, actor: .actor.name}' | sed 's/^/     /'
@@ -561,6 +610,24 @@ for pair in $DOWN_LABELS; do
   same 6 "event $e: the log line's outcome and run" "$(line_of quick "$e" | jq -r '"\(.outcome) \(.run // "-")"')" "started $runs"
   DOWN_RUNS="$DOWN_RUNS $t:$runs"
 done
+# Design 7: each run started after the restart reports started while it works.
+for pair in $DOWN_RUNS; do
+  t=${pair%%:*}
+  r=${pair##*:}
+  started_count() { svc GET "/tickets/$1" | jq '[.comments[] | select(.text == "The run started.")] | length'; }
+  want=1
+  [ "$t" = "$T1" ] && want=2
+  has_started() { [ "$(started_count "$t")" -ge "$want" ]; }
+  if wait_for 10 has_started; then pass 7.0 "ticket $t got the started report of run $r within 10 seconds, while it holds"; else fail 7.0 "ticket $t got the started report of run $r within 10 seconds, while it holds"; fi
+  note "ticket $t while run $r works: $(comments_of "$t")"
+  same 7.0 "run $r still works when ticket $t has its started report" "$(status_of "$r")" running
+done
+sleep 4
+same 7.0 "ticket $T5 while its run works: started only" "$(comments_of "$T5")" '["The run started."]'
+same 7.0 "ticket $T6 while its run works: started only" "$(comments_of "$T6")" '["The run started."]'
+same 7.0 "ticket $T1 while its second run works: the first run's two reports, then started" "$(comments_of "$T1")" "[\"The run started.\",\"The run is done.\\n\\nhttps://example.test/results/$T1\",\"The run started.\"]"
+for t in $T5 $T6 $T1; do touch "$RELEASE/$t"; done
+note "released the runs of tickets $T5, $T6 and $T1"
 for pair in $DOWN_RUNS; do
   r=${pair##*:}
   WAITED=$(sous wait "$r" --timeout 60 --json)
@@ -604,6 +671,15 @@ same 7.0 "run $R4's status events at the end: it began at once, with no running 
 same 7.0 "ticket $T4, whose run ended while the server was down: started once, then done once" "$(comments_of "$T4")" "[\"The run started.\",$(D "$T4")]"
 same 6 "ticket $T5: started, then done" "$(comments_of "$T5")" "[\"The run started.\",$(D "$T5")]"
 same 6 "ticket $T6: started, then done" "$(comments_of "$T6")" "[\"The run started.\",$(D "$T6")]"
+# Design 7: each run's started report came a few seconds after it started, before it ended.
+started_in_time 7.0 "$T4" "$R4" 1
+for pair in $DOWN_RUNS; do
+  t=${pair%%:*}
+  r=${pair##*:}
+  n=1
+  [ "$t" = "$T1" ] && n=2
+  started_in_time 7.0 "$t" "$r" "$n"
+done
 DUPES=$(for t in $T1 $T2 $T3 $T4 $T5 $T6; do svc GET "/tickets/$t" | jq -c --arg t "$t" '.comments | group_by(.text) | map(select(length > 1)) | .[] | {ticket: $t, text: .[0].text, n: length}'; done)
 note "texts that repeat on a ticket: ${DUPES:-none} (ticket $T1 has two runs, so its two pairs are expected)"
 same 6 "no report repeats on a ticket of one run" "$(grep -v "\"ticket\":\"$T1\"" <<<"$DUPES" | grep -c .)" 0

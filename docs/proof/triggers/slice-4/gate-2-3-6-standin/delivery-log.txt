@@ -1,106 +1,106 @@
-2026-12-13T21:23:06.659Z  quick  baseline
+2026-12-13T21:38:38.922Z  quick  baseline
   The first poll set the cursor and skipped 0 deliveries.
-2026-12-13T21:23:06.659Z  gated  baseline
+2026-12-13T21:38:38.923Z  gated  baseline
   The first poll set the cursor and skipped 0 deliveries.
-2026-12-13T21:23:17.676Z  gated  1  filtered
+2026-12-13T21:38:49.931Z  quick  1  filtered
   when kind does not hold.
-2026-12-13T21:23:17.676Z  gated  2  filtered
+2026-12-13T21:38:49.935Z  gated  1  filtered
+  when kind does not hold.
+2026-12-13T21:38:49.935Z  gated  2  filtered
   when fields.label does not hold.
-2026-12-13T21:23:17.677Z  quick  1  filtered
-  when kind does not hold.
-2026-12-13T21:23:17.800Z  quick  2  started  run 20261213-162317-9fea  done
-2026-12-13T21:23:28.702Z  quick  3  bot
+2026-12-13T21:38:50.080Z  quick  2  started  run 20261213-163849-f9d1  done
+2026-12-13T21:39:00.951Z  quick  3  bot
   sous[bot] is a bot.
-2026-12-13T21:23:28.702Z  quick  4  bot
+2026-12-13T21:39:00.952Z  quick  4  bot
   sous[bot] is a bot.
-2026-12-13T21:23:28.702Z  quick  5  filtered
+2026-12-13T21:39:00.952Z  quick  5  filtered
   when kind does not hold.
-2026-12-13T21:23:28.703Z  quick  6  filtered
+2026-12-13T21:39:00.952Z  quick  6  filtered
   when fields.label does not hold.
-2026-12-13T21:23:28.703Z  gated  3  bot
+2026-12-13T21:39:00.953Z  gated  3  bot
   sous[bot] is a bot.
-2026-12-13T21:23:28.703Z  gated  4  bot
+2026-12-13T21:39:00.953Z  gated  4  bot
   sous[bot] is a bot.
-2026-12-13T21:23:28.704Z  gated  5  filtered
+2026-12-13T21:39:00.953Z  gated  5  filtered
   when kind does not hold.
-2026-12-13T21:23:28.820Z  gated  6  started  run 20261213-162328-d55e  done
-2026-12-13T21:23:39.718Z  gated  7  bot
+2026-12-13T21:39:01.070Z  gated  6  started  run 20261213-163900-39d0  done
+2026-12-13T21:39:11.967Z  quick  7  bot
   sous[bot] is a bot.
-2026-12-13T21:23:39.718Z  gated  8  bot
+2026-12-13T21:39:11.967Z  quick  8  bot
   sous[bot] is a bot.
-2026-12-13T21:23:39.719Z  quick  7  bot
+2026-12-13T21:39:11.968Z  gated  7  bot
   sous[bot] is a bot.
-2026-12-13T21:23:39.719Z  quick  8  bot
+2026-12-13T21:39:11.968Z  gated  8  bot
   sous[bot] is a bot.
-2026-12-13T21:23:50.711Z  quick  9  bot
+2026-12-13T21:39:22.989Z  gated  9  bot
   sous[bot] is a bot.
-2026-12-13T21:23:50.711Z  quick  10  filtered
+2026-12-13T21:39:22.990Z  gated  10  filtered
   when kind does not hold.
-2026-12-13T21:23:50.711Z  quick  11  bot
+2026-12-13T21:39:22.990Z  gated  11  bot
   helper[bot] is a bot.
-2026-12-13T21:23:50.712Z  gated  9  bot
+2026-12-13T21:39:22.991Z  quick  9  bot
   sous[bot] is a bot.
-2026-12-13T21:23:50.712Z  gated  10  filtered
+2026-12-13T21:39:22.991Z  quick  10  filtered
   when kind does not hold.
-2026-12-13T21:23:50.712Z  gated  11  bot
+2026-12-13T21:39:22.991Z  quick  11  bot
   helper[bot] is a bot.
-2026-12-13T21:24:01.735Z  gated  12  filtered
+2026-12-13T21:39:34.007Z  gated  12  filtered
   when kind does not hold.
-2026-12-13T21:24:01.736Z  gated  13  filtered
+2026-12-13T21:39:34.008Z  gated  13  filtered
   when fields.label does not hold.
-2026-12-13T21:24:01.736Z  quick  12  filtered
+2026-12-13T21:39:34.009Z  quick  12  filtered
   when kind does not hold.
-2026-12-13T21:24:01.865Z  quick  13  started  run 20261213-162401-b4f0  done
-2026-12-13T21:24:13.720Z  quick  14  filtered
+2026-12-13T21:39:34.133Z  quick  13  started  run 20261213-163934-0338  done
+2026-12-13T21:39:45.020Z  gated  14  bot
+  sous[bot] is a bot.
+2026-12-13T21:39:45.021Z  quick  14  bot
+  sous[bot] is a bot.
+2026-12-13T21:39:48.492Z  quick  15  filtered
   when kind does not hold.
-2026-12-13T21:24:13.723Z  gated  14  filtered
+2026-12-13T21:39:48.495Z  gated  15  filtered
   when kind does not hold.
-2026-12-13T21:24:13.724Z  gated  15  filtered
+2026-12-13T21:39:48.495Z  gated  16  filtered
   when fields.label does not hold.
-2026-12-13T21:24:13.724Z  gated  16  filtered
+2026-12-13T21:39:48.496Z  gated  17  filtered
   when kind does not hold.
-2026-12-13T21:24:13.725Z  gated  17  filtered
+2026-12-13T21:39:48.496Z  gated  18  filtered
   when fields.label does not hold.
-2026-12-13T21:24:13.725Z  gated  18  filtered
+2026-12-13T21:39:48.496Z  gated  19  filtered
   when kind does not hold.
-2026-12-13T21:24:13.726Z  gated  19  filtered
+2026-12-13T21:39:48.497Z  gated  20  filtered
   when fields.label does not hold.
-2026-12-13T21:24:13.859Z  quick  15  started  run 20261213-162413-cb88  done
-2026-12-13T21:24:13.860Z  quick  16  filtered
+2026-12-13T21:39:48.631Z  quick  16  started  run 20261213-163948-8ab1  done
+2026-12-13T21:39:48.633Z  quick  17  filtered
   when kind does not hold.
-2026-12-13T21:24:13.991Z  quick  17  started  run 20261213-162413-537a  done
-2026-12-13T21:24:13.992Z  quick  18  filtered
+2026-12-13T21:39:48.764Z  quick  18  started  run 20261213-163948-9136  done
+2026-12-13T21:39:48.765Z  quick  19  filtered
   when kind does not hold.
-2026-12-13T21:24:14.120Z  quick  19  started  run 20261213-162414-09c0  done
-2026-12-13T21:24:24.735Z  quick  20  bot
+2026-12-13T21:39:48.896Z  quick  20  started  run 20261213-163948-ccd6  done
+2026-12-13T21:39:59.493Z  gated  21  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.736Z  quick  21  bot
+2026-12-13T21:39:59.493Z  gated  22  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.736Z  quick  22  bot
+2026-12-13T21:39:59.493Z  gated  23  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.736Z  quick  23  bot
+2026-12-13T21:39:59.494Z  gated  24  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.737Z  quick  24  bot
+2026-12-13T21:39:59.494Z  gated  25  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.737Z  quick  25  bot
+2026-12-13T21:39:59.495Z  gated  26  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.738Z  quick  26  bot
+2026-12-13T21:39:59.495Z  gated  27  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.738Z  quick  27  bot
+2026-12-13T21:39:59.495Z  quick  21  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.739Z  gated  20  bot
+2026-12-13T21:39:59.496Z  quick  22  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.739Z  gated  21  bot
+2026-12-13T21:39:59.496Z  quick  23  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.740Z  gated  22  bot
+2026-12-13T21:39:59.496Z  quick  24  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.740Z  gated  23  bot
+2026-12-13T21:39:59.497Z  quick  25  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.740Z  gated  24  bot
+2026-12-13T21:39:59.497Z  quick  26  bot
   sous[bot] is a bot.
-2026-12-13T21:24:24.741Z  gated  25  bot
-  sous[bot] is a bot.
-2026-12-13T21:24:24.741Z  gated  26  bot
-  sous[bot] is a bot.
-2026-12-13T21:24:24.741Z  gated  27  bot
+2026-12-13T21:39:59.497Z  quick  27  bot
   sous[bot] is a bot.
