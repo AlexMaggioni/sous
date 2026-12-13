@@ -44,8 +44,8 @@ interface Remote {
  * release is one commit past trunk and adds release.txt. The project folder stays at its commit.
  */
 function remoteAhead(w: World): Remote {
-  // The project's own scripts fail, so a run that ran them would not be done.
-  write(w.projectDir, { "tools/stamp.sh": "echo local > stamped.txt\n", "tools/check.sh": "exit 1\n" });
+  // The project's own scripts fail, or write other words, so a run that ran them would show it.
+  write(w.projectDir, { "tools/stamp.sh": "echo local > stamped.txt\n", "tools/check.sh": "exit 1\n", "tools/lint.sh": "echo local > linted.txt\n" });
   git(w.projectDir, "add", "tools");
   git(w.projectDir, "commit", "--quiet", "-m", "The project's scripts");
   const bare = join(w.dir, "remote.git");
@@ -128,11 +128,9 @@ test("a run from a named branch of a remote starts at that branch's commit", asy
   assert.equal(sousRefs(w), "");
 });
 
-test("a helper's scripts in a run from a remote come from the fetched commit, which the project folder lacks", async (t) => {
+test("a helper's scripts in a run from a remote come from the fetched commit, not from the project's", async (t) => {
   const w = world(t, [
     { match: "Start the lint\\.$", calls: [{ tool: "start", args: { name: "lint" } }] },
-    { match: "is done\\.", calls: [] },
-    { match: "^Continue, or call handoff", calls: [handoff("Linted.")] },
     { match: "No helper of yours still works", calls: [handoff("Linted.")] },
   ]);
   remoteAhead(w);
@@ -140,7 +138,8 @@ test("a helper's scripts in a run from a remote come from the fetched commit, wh
     ".sous/workflows/outer.yaml": "steps:\n  - id: work\n    prompt: Start the lint.\n",
     ".sous/workflows/lint.yaml": "name: lint\nsteps:\n  - id: lint\n    script: tools/lint.sh\n",
   });
-  assert.equal(existsSync(join(w.projectDir, "tools/lint.sh")), false);
+  // sous checks that a helper's script is in the project folder before it starts the helper, so the project has its own lint.sh.
+  assert.notEqual(readFileSync(join(w.projectDir, "tools/lint.sh"), "utf8"), REMOTE_LINT);
   const { client } = await server(t, w);
 
   const { id } = await client.runs.start({ project: w.projectDir, workflow: "outer", from: { remote: "origin" } });

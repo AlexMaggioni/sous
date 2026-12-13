@@ -18,7 +18,10 @@ import { joinableEntry, joinApps, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
-import { discardRun, startRun } from "./runs.js";
+import { newRunId } from "./lock.js";
+import type { Plan } from "./plan.js";
+import { dropStart, fetchStart } from "./remote.js";
+import { discardRun, FROM_FOLDER, isPlainName, startRun, type Launch } from "./runs.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
@@ -87,6 +90,19 @@ const projectParam = (call: Call): string | undefined => {
   const project = param(call, "project");
   return project === undefined ? undefined : resolve(project);
 };
+
+/** The tags of the query, each given as tag=<key>=<value>, or undefined when it names none. */
+function tagsParam(call: Call): Record<string, string> | undefined {
+  const given = call.query.getAll("tag");
+  if (!given.length) return undefined;
+  const tags: Record<string, string> = {};
+  for (const tag of given) {
+    const at = tag.indexOf("=");
+    if (at < 1) throw new Usage("`tag` must be a key and a value, as tag=<key>=<value>.");
+    tags[tag.slice(0, at)] = tag.slice(at + 1);
+  }
+  return tags;
+}
 
 /** A whole number of the query, 0 when it is missing. */
 function countParam(call: Call, name: string): number {
@@ -166,6 +182,62 @@ function titleOf(workflow: string | undefined, inputs: Record<string, string>, p
   return first ? `${workflow}: ${first}` : workflow;
 }
 
+/** True for an object that is no list. */
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The `from` of a start: the remote, and the branch when it names one. */
+function fromOf(body: Body): { remote: string; branch?: string } | undefined {
+  const from = body.from;
+  if (from === undefined) return undefined;
+  const shape = "`from` must be an object with the text `remote`, and the text `branch` when it names one.";
+  if (!isObject(from)) throw new Usage(shape);
+  const { remote, branch } = from;
+  if (typeof remote !== "string" || !remote.trim()) throw new Usage(shape);
+  if (branch !== undefined && (typeof branch !== "string" || !branch.trim())) throw new Usage(shape);
+  return { remote, ...(branch !== undefined ? { branch } : {}) };
+}
+
+/** The `files` of a start: each one's plain name, its text and its about. Two files of one name are refused. */
+function filesOf(body: Body): Launch["files"] {
+  const files = body.files;
+  if (files === undefined) return undefined;
+  const shape = "`files` must be a list of objects, each with the texts `name` and `text`, and the text `about` when it has one.";
+  if (!Array.isArray(files)) throw new Usage(shape);
+  const names = new Set<string>();
+  return files.map((file: unknown) => {
+    if (!isObject(file)) throw new Usage(shape);
+    const { name, text, about } = file;
+    if (typeof name !== "string" || typeof text !== "string" || (about !== undefined && typeof about !== "string")) throw new Usage(shape);
+    if (!isPlainName(name)) throw new Usage(`The attached file name ${JSON.stringify(name)} is not a plain file name. A name is not empty, has no /, and is not . or ..`);
+    if (names.has(name)) throw new Usage(`Two attached files are named ${JSON.stringify(name)}.`);
+    names.add(name);
+    return { name, text, ...(about !== undefined ? { about } : {}) };
+  });
+}
+
+/** The `title` of a start, which may not be blank. */
+function titleParam(body: Body): string | undefined {
+  const title = maybe(body, "title");
+  if (title !== undefined && !title.trim()) throw new Usage("`title` must not be empty.");
+  return title?.trim();
+}
+
+/**
+ * Starts the run, and for a run `from` a remote first fetches the remote's branch into a ref of the
+ * run's id, awaiting git. startRun makes the worktree from the fetched commit. The ref goes once
+ * the run is made or the start failed, so a failed fetch leaves no run and no ref.
+ */
+async function launched(home: HomePaths, plan: Plan, launch: Launch, from: { remote: string; branch?: string } | undefined): Promise<Started> {
+  if (from === undefined) return { id: startRun(home, plan, launch).id };
+  const id = newRunId();
+  try {
+    const fetched = await fetchStart(launch.project, from.remote, from.branch, id);
+    return { id: startRun(home, plan, { ...launch, id, from: { remote: from.remote, ...fetched } }).id };
+  } finally {
+    await dropStart(launch.project, id);
+  }
+}
+
 /** POST /runs: resolves the workflow or the prompt, and starts the run. */
 async function start(home: HomePaths, body: Body): Promise<Started> {
   const project = projectOf(body);
@@ -181,12 +253,19 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
   const overseer = maybe(body, "overseer");
   const envFile = maybe(body, "envFile");
   const handsOff = flag(body, "handsOff");
+  const from = fromOf(body);
+  if (from !== undefined && place === "folder") throw new Usage(FROM_FOLDER);
+  const files = filesOf(body);
+  const tags = textMap(body, "tags");
+  if (tags !== undefined && Object.keys(tags).some((key) => !key || key.includes("="))) throw new Usage("A key of `tags` must not be empty or hold =.");
+  const title = titleParam(body);
   const what = workflow !== undefined ? { workflow } : { prompt: prompt!, ...only({ agent }) };
   const resolved = await resolvePlan({ ...what, inputs: inputs ?? {}, sets: texts(body, "set") ?? [], project, home, offers: offersOf(home), ...only({ overseer }) });
   if (resolved.plan === undefined) throw new Usage(resolved.problems.join("\n"));
-  const record = startRun(home, resolved.plan, {
+  if (from !== undefined && place === undefined && resolved.place === "folder") throw new Usage(FROM_FOLDER);
+  const launch: Launch = {
     project,
-    title: titleOf(resolved.workflow?.name, resolved.inputs, prompt),
+    title: title ?? titleOf(resolved.workflow?.name, resolved.inputs, prompt),
     inputs: resolved.inputs,
     copy: resolved.copy,
     // A workflow's `place: worktree` is the default, so it leaves startRun to choose: a worktree when the project has a commit.
@@ -194,8 +273,9 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
     ...only({ workflow: resolved.workflow, setup: resolved.setup, teardown: resolved.teardown, overseer: resolved.overseer }),
     ...(handsOff ? { handsOff } : {}),
     ...(envFile !== undefined ? { envFile: resolve(project, envFile) } : {}),
-  });
-  return { id: record.id };
+    ...only({ files, tags }),
+  };
+  return launched(home, resolved.plan, launch, from);
 }
 
 /** GET /runs/<id>/transcript: the lines of an entry's transcript after line `after`. */
@@ -306,7 +386,7 @@ const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = 
   "GET runs": ({ home }, call) => {
     const status = param(call, "status");
     if (status !== undefined && !STATUSES.includes(status as ShownStatus)) throw new Usage(`\`status\` must be one of ${joined(STATUSES)}.`);
-    return runRows(home, only({ project: projectParam(call), status: status as ShownStatus | undefined }));
+    return runRows(home, only({ project: projectParam(call), status: status as ShownStatus | undefined, tags: tagsParam(call) }));
   },
   "POST runs": ({ home }, { body }) => start(home, body),
   "GET catalog": ({ home }, call) => catalog(home, projectParam(call)),

@@ -27,8 +27,14 @@ export interface RunRecord {
   place: "worktree" | "folder";
   /** The run's git branch, for a run in a worktree. */
   branch?: string;
-  /** The commit the run started from, in a git repository. */
+  /** The commit the run started from, in a git repository. For a run `from` a remote, the commit sous fetched. */
   startCommit?: string;
+  /** For a run started `from` a remote: the remote, and the branch sous fetched. Its scripts come from startCommit. */
+  from?: { remote: string; branch: string };
+  /** The files attached to the run's start, in order. Each is in <run>/attached/<name>. */
+  attached?: { name: string; about?: string }[];
+  /** The run's tags, by key. */
+  tags?: Record<string, string>;
   /** The workflow's name and file, for a run of a workflow. */
   workflow?: { name: string; file: string };
   /** The run's inputs, by name. */
