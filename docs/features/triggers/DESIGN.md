@@ -504,7 +504,7 @@ The kit checks that:
 6. A `receive` case with a good proof is accepted, and the same case is refused with one byte of
    the proof changed, and again with the proof left out.
 7. A `report` case makes each request its exchanges list, with the body they give. Each exchange
-   other than a GET gives its body.
+   that is a POST, PUT or PATCH gives its body, and any other must send none.
 
 Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`, and check 7 when
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
