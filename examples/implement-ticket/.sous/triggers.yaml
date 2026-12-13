@@ -3,7 +3,7 @@
 # in the project folder. The connector's README says the rest.
 triggers:
   ticket-labeled:
-    connector: "@sous-run/connector-linear@0.2.0"
+    connector: "@sous-run/connector-linear@0.4.0"
     settings:
       team: ENG
     secrets: [LINEAR_API_KEY]

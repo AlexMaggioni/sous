@@ -10,7 +10,7 @@ separate program, `node dist/main.js <verb>`, through the protocol of
 ```yaml
 triggers:
   issues-labeled:
-    connector: "@sous-run/connector-github@0.2.0"
+    connector: "@sous-run/connector-github@0.4.0"
     settings:
       repo: acme/app
     secrets: [GITHUB_TOKEN]
@@ -18,7 +18,7 @@ triggers:
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-issue
     inputs:
       ticket: "{{ item }}"
       title: "{{ title }}"
@@ -26,6 +26,11 @@ triggers:
       to: source
       link: pr_url
 ```
+
+`fix-issue` stands for a workflow of your own. It needs the inputs `ticket`, the issue as
+`github:acme/app#12`, and `title`, since the server refuses a run that gives an input its workflow
+lacks. The done report links the run's named result `pr_url`, so the workflow's `results` names
+the file a step saves with the pull request's address.
 
 `~/.sous/secrets.env` holds the token, one line:
 

@@ -182,19 +182,19 @@ the link on a line of its own when the report has one, the line `Reported by sou
 
 ## A trigger
 
-A trigger that starts `implement-ticket` when a task gets the tag `sous`, by webhook:
+A trigger that starts `fix-task` when a task gets the tag `sous`, by webhook:
 
 ```yaml
 triggers:
   clickup-sous:
-    connector: "@sous-run/connector-clickup@0.2.0"
+    connector: "@sous-run/connector-clickup@0.4.0"
     settings:
       team: "9012345678"
     secrets: [CLICKUP_TOKEN, CLICKUP_WEBHOOK_SECRET]
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-task
     inputs:
       ticket: "{{ item }}"
       link: "{{ link }}"
@@ -202,6 +202,11 @@ triggers:
       to: source
       link: pr_url
 ```
+
+`fix-task` stands for a workflow of your own. It needs the inputs `ticket`, the task as
+`clickup:<task id>`, and `link`, the task's page, since the server refuses a run that gives an
+input its workflow lacks. The done report links the run's named result `pr_url`, so the
+workflow's `results` names the file a step saves with the pull request's address.
 
 The same trigger by polling adds `poll: 1m`, and matches new tasks that have the tag, since poll
 gives no `labeled`:

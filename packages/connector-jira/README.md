@@ -3,7 +3,7 @@
 The sous connector for Jira Cloud. It polls a project's issues or receives Jira's webhooks, gives
 sous one delivery per change, and reports a run's progress as a comment on the issue.
 
-A trigger names it in `.sous/triggers.yaml` as `connector: "@sous-run/connector-jira@0.2.0"`. The
+A trigger names it in `.sous/triggers.yaml` as `connector: "@sous-run/connector-jira@0.4.0"`. The
 connector speaks the protocol of `@sous-run/connector`: `describe`, `poll`, `receive` and `report`.
 
 ## Settings
@@ -151,7 +151,7 @@ A report on an item that does not start with `jira:` fails with a sentence and s
 ```yaml
 triggers:
   jira-sous-label:
-    connector: "@sous-run/connector-jira@0.2.0"
+    connector: "@sous-run/connector-jira@0.4.0"
     settings:
       site: https://acme.atlassian.net
       project: ENG
@@ -160,7 +160,7 @@ triggers:
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-issue
     inputs:
       ticket: "{{ item }}"
       title: "{{ title }}"
@@ -168,6 +168,11 @@ triggers:
       to: source
       link: pr_url
 ```
+
+`fix-issue` stands for a workflow of your own. It needs the inputs `ticket`, the issue as
+`jira:ENG-3`, and `title`, since the server refuses a run that gives an input its workflow lacks.
+The done report links the run's named result `pr_url`, so the workflow's `results` names the file
+a step saves with the pull request's address.
 
 For webhooks, leave out `poll` and list
 `[JIRA_WEBHOOK_SECRET, JIRA_EMAIL, JIRA_API_TOKEN]` as secrets.
