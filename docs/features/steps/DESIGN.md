@@ -1991,6 +1991,13 @@ Risks:
 - A session runs with no permission prompt and no classifier (decision 127), so an agent can do
   on the machine whatever its user can. It works in the run's worktree, but nothing keeps a
   command inside it. Sandboxes are out of the base's scope.
+- Claude Code refuses `bypassPermissions` to a process that runs as root, so on a Linux machine
+  where sous runs as root every Claude Code session fails, and nothing in sous says why. The
+  slice 5 image runs as the user `node`.
+- The Codex adapter's notes on a step's tool lists still say the adapter declines the approval
+  requests they match, which is false once Codex asks for none (decision 127). The engine keeps no
+  adapter notes today, so nobody reads them. The fix passes the mode to `toolNotes` in
+  `packages/harnesses/src/codex/config.ts`, after the switch, when the harnesses may change.
 
 Left out, on purpose:
 
