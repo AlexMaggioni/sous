@@ -106,10 +106,19 @@ export interface RunView extends RunRow {
   reason?: string;
   /** Every artifact of the run, in the order the entries saved them. */
   artifacts: ArtifactView[];
+  /** The workflow's named results, in the order of its `results` map. Left out when the workflow has none. */
+  results?: ResultView[];
   /** Every script that ran, in order, with its outcome. */
   scripts: ScriptView[];
   /** The calls the run's state allows now. */
   can: { tell: boolean; approve: boolean; stop: boolean; resume: boolean; discard: boolean };
+}
+
+/** A named result of a run (triggers design 8.5): a name of the workflow's `results`, and the text of the file it names. */
+export interface ResultView {
+  name: string;
+  /** The latest saved file's text, trimmed, at most 1000 characters. Left out while no entry has saved the file. */
+  value?: string;
 }
 
 /** A file attached to a run's start. */

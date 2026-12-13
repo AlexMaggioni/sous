@@ -1,0 +1,11 @@
+{
+  "name": "stand-in-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The stand-in connector of the triggers proofs, and the ticket service it speaks (design 6.6).",
+  "type": "module",
+  "sousConnector": "connector.mjs",
+  "dependencies": {
+    "@sous-run/connector": "workspace:*"
+  }
+}

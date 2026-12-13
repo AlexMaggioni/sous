@@ -145,8 +145,8 @@ export interface Step {
   sandbox?: { denyWrite: string[]; allowWrite: string[] };
   /**
    * Variables put in the program's environment over the person's own and the account's, such as
-   * the session's SOUS_SESSION_TOKEN. A program kept open for later turns keeps the env of the
-   * turn that started it.
+   * the session's SOUS_SESSION_TOKEN. A program kept open runs a later turn only when that turn's
+   * env is the same, and a turn with another env starts a new program.
    */
   env?: Record<string, string>;
   signal?: AbortSignal;

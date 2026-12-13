@@ -38,6 +38,7 @@ test("the home holds the config, the runs, the worktrees, the saved workflows an
     agents: "/h/agents",
     server: "/h/server.json",
     serverLog: "/h/server.log",
+    secrets: "/h/secrets.env",
   });
 });
 
