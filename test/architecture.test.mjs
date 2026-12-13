@@ -212,6 +212,7 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
   "packages/cli/src/skill.ts",
+  "packages/cli/src/triggers.ts",
   "packages/engine/src/endpoint.ts",
   "packages/engine/src/entries.ts",
   "packages/engine/src/env.ts",
