@@ -28,15 +28,15 @@ function project() {
 
 /** The problem of a setting, which must be one. */
 function problemOf(setting: string, root: string): string {
-  const found = connectorEntry(setting, root);
+  const found = connectorEntry(setting, root, tempFolder());
   assert.ok("problem" in found, `expected a problem for ${setting}, got ${JSON.stringify(found)}`);
   return found.problem;
 }
 
 test("a good folder gives the entry's absolute path", () => {
   const root = project();
-  assert.deepEqual(connectorEntry("./connectors/good", root), { entry: join(root, "connectors/good/dist/main.js") });
-  assert.deepEqual(connectorEntry(join(root, "connectors/good"), "/elsewhere"), { entry: join(root, "connectors/good/dist/main.js") });
+  assert.deepEqual(connectorEntry("./connectors/good", root, tempFolder()), { entry: join(root, "connectors/good/dist/main.js") });
+  assert.deepEqual(connectorEntry(join(root, "connectors/good"), "/elsewhere", tempFolder()), { entry: join(root, "connectors/good/dist/main.js") });
 });
 
 test("a folder that does not exist names the setting", () => {
@@ -76,11 +76,11 @@ test("a sousConnector field with no file at the entry names the entry", () => {
   assert.match(problem, /no file/);
 });
 
-test("an npm package at an exact version is refused until npm connectors come", () => {
+test("an npm package at an exact version that the home lacks is not installed", () => {
   for (const setting of ["sous-connector-x@1.2.3", "@acme/connector@1.2.3-rc.1"]) {
     const problem = problemOf(setting, project());
     assert.ok(problem.includes(setting), problem);
-    assert.match(problem, /npm connectors come later/);
+    assert.match(problem, /is not installed/);
   }
 });
 

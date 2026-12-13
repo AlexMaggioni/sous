@@ -1,20 +1,28 @@
 // The triggers part of the server (triggers design 2.1): its calls, its tick every second and its
-// doctor checks. The tick reads on.json and each project's trigger file again when they change,
+// doctor checks (8.8). The tick reads on.json and each project's trigger file again when they change,
 // fires the clock triggers whose minute came, and starts their run requests without waiting.
 
 import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
+import { triggerChecks } from "./doctor.js";
 import { projectHash, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
 
+/** What the part takes besides the server's context. */
+export interface PartOptions {
+  now: () => Date;
+  /** How long the doctor waits for a connector's describe, in milliseconds. */
+  describeLimitMs?: number;
+}
+
 /** The triggers part, on the server at `url` and the sous home `home`. */
-export function makePart({ url, token, home }: PartContext, now: () => Date): Part {
+export function makePart({ url, token, home }: PartContext, { now, describeLimitMs }: PartOptions): Part {
   const client = createClient({ url, token });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
+  const context: Context = { client, home, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -79,13 +87,19 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
       if (gone.length) store.setOn(store.on().filter((entry) => !gone.includes(entry)));
     },
     async checks(): Promise<DoctorCheck[]> {
-      const checks: DoctorCheck[] = [];
+      const checks: Array<DoctorCheck | Promise<DoctorCheck[]>> = [];
       for (const [project, entries] of byProject()) {
-        const problems = context.files.of(project).problems;
-        if (!problems.length) continue;
-        for (const entry of entries) checks.push({ name: `trigger ${entry.trigger}`, state: "failed", text: `${project}: ${problems.join(" ")}` });
+        const file = context.files.of(project);
+        for (const entry of entries) {
+          if (file.problems.length) {
+            checks.push({ name: `trigger ${entry.trigger}`, state: "failed", text: `${project}: ${file.problems.join(" ")}` });
+            continue;
+          }
+          const trigger = file.triggers.find((one) => one.name === entry.trigger);
+          if (trigger) checks.push(triggerChecks(home, project, trigger, describeLimitMs));
+        }
       }
-      return checks;
+      return (await Promise.all(checks)).flat();
     },
     async stop() {
       stopped = true;

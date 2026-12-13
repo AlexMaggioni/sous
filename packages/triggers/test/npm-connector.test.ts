@@ -1,7 +1,8 @@
 // npm connectors (design 6.2 and choice 39): `sous trigger on` installs `name@1.2.3` once into
 // ~/.sous/connectors/, without install scripts, and the trigger then finds its entry. A stand-in
 // npm registry serves a package that the test packs with `npm pack`, so no test reaches the
-// network. npm finds the registry through npm_config_registry, which its child inherits.
+// network. npm finds the registry through npm_config_registry, which its child inherits. Each test
+// gives npm a new cache, so a tarball an earlier test fetched is fetched again.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -38,7 +39,7 @@ async function pack(name: string, version: string): Promise<Buffer> {
   const manifest = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as Record<string, unknown>;
   writeFileSync(join(folder, "package.json"), JSON.stringify({ ...manifest, name, version }, null, 2));
   const out = tempFolder();
-  await promisify(execFile)("npm", ["pack", "--ignore-scripts", "--pack-destination", out], { cwd: folder });
+  await promisify(execFile)("npm", ["pack", "--ignore-scripts", "--cache", tempFolder(), "--pack-destination", out], { cwd: folder });
   const [file] = readdirSync(out);
   return readFileSync(join(out, file!));
 }
@@ -98,6 +99,7 @@ const fileOf = (connector: string) => `triggers:
 async function within(connector: string, packages: Array<{ name: string; version: string }>, body: (s: Setup, r: Registry) => Promise<void>): Promise<void> {
   const r = await registry(packages);
   process.env.npm_config_registry = `${r.url}/`;
+  process.env.npm_config_cache = tempFolder();
   const s = await setup(triggersPart, fileOf(connector), AT);
   try {
     await body(s, r);
