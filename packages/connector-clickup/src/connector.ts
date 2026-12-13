@@ -11,6 +11,12 @@ export const PAGE_SIZE = 100;
 /** The most pages one poll reads, so one poll makes at most this many task list requests. */
 export const MAX_PAGES = 5;
 
+/**
+ * The most tasks whose comments one poll reads, to tell an update sous's report made. ClickUp
+ * allows 100 requests a minute on most plans, so a poll stays under that with its pages.
+ */
+export const MAX_COMMENT_READS = 50;
+
 /** ClickUp's API address, before its `/v2` paths. */
 export const DEFAULT_API = "https://api.clickup.com/api";
 

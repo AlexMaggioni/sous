@@ -41,6 +41,9 @@ function task(id: string, updated: number, extra: Record<string, unknown> = {}) 
   };
 }
 
+/** A task made at its update, so poll gives it as opened and reads no comment for it. */
+const made = (id: string, updated: number) => task(id, updated, { date_created: String(updated) });
+
 /** The path of one page of the tasks updated after a cursor. */
 const pagePath = (cursor: string, page: number, team = TEAM) =>
   `/v2/team/${team}/task?order_by=updated&reverse=true&subtasks=true&include_closed=true&date_updated_gt=${cursor}&page=${page}`;
@@ -174,7 +177,13 @@ test("a task closed with a done status is closed too, and a task that stays clos
     date_closed: "1765500000000",
   });
   const tasks = [done, stillClosed];
-  const { answer } = await poll([{ request: { method: "GET", path: pagePath("1765620000000", 0) }, response: { status: 200, body: { tasks } } }], "1765620000000");
+  const { answer } = await poll(
+    [
+      { request: { method: "GET", path: pagePath("1765620000000", 0) }, response: { status: 200, body: { tasks } } },
+      { request: { method: "GET", path: "/v2/task/t2/comment" }, response: { status: 200, body: { comments: [] } } },
+    ],
+    "1765620000000",
+  );
   assert.deepEqual(answer.deliveries.map(({ kind, at }) => ({ kind, at })), [
     { kind: "closed", at: iso("1765620060000") },
     { kind: "updated", at: iso("1765620070000") },
@@ -193,8 +202,8 @@ test("a task ClickBot made is from a bot", async () => {
 
 test("a poll reads the next page while a page is full, and answers the oldest first", async () => {
   const cursor = "1765620000000";
-  const full = Array.from({ length: PAGE_SIZE }, (_, index) => task(`a${index}`, 1765620000000 + 1000 * (index + 2)));
-  const last = [task("late", 1765620000000 + 1000 * (PAGE_SIZE + 5)), task("early", 1765620000001)];
+  const full = Array.from({ length: PAGE_SIZE }, (_, index) => made(`a${index}`, 1765620000000 + 1000 * (index + 2)));
+  const last = [made("late", 1765620000000 + 1000 * (PAGE_SIZE + 5)), made("early", 1765620000001)];
   const { answer, server } = await poll(
     [
       { request: { method: "GET", path: pagePath(cursor, 0) }, response: { status: 200, body: { tasks: full } } },
@@ -211,26 +220,33 @@ test("a poll reads the next page while a page is full, and answers the oldest fi
   assert.equal(answer.cursor, String(1765620000000 + 1000 * (PAGE_SIZE + 5)));
 });
 
-test(`a poll reads at most ${MAX_PAGES} pages, and its cursor is the newest update it read`, async () => {
+test(`a poll reads at most ${MAX_PAGES} pages, and its cursor is the latest update below the newest it read`, async () => {
   assert.ok(MAX_PAGES >= 2);
   const cursor = "1765620000000";
   let at = 1765620000000;
   const exchanges: Exchange[] = [];
   for (let page = 0; page <= MAX_PAGES; page++) {
-    const tasks = Array.from({ length: PAGE_SIZE }, (_, index) => task(`p${page}-${index}`, (at += 1000)));
+    const tasks = Array.from({ length: PAGE_SIZE }, (_, index) => made(`p${page}-${index}`, (at += 1000)));
     exchanges.push({ request: { method: "GET", path: pagePath(cursor, page) }, response: { status: 200, body: { tasks } } });
   }
   const { answer, server } = await poll(exchanges, cursor);
   assert.equal(server.seen.length, MAX_PAGES);
   assert.equal(answer.deliveries.length, MAX_PAGES * PAGE_SIZE);
-  const newest = (exchanges[MAX_PAGES - 1]!.response.body as { tasks: { date_updated: string }[] }).tasks.at(-1)!.date_updated;
-  assert.equal(answer.cursor, newest);
+  const below = (exchanges[MAX_PAGES - 1]!.response.body as { tasks: { date_updated: string }[] }).tasks.at(-2)!.date_updated;
+  assert.equal(answer.cursor, below);
 });
 
 test("a poll stops at the cursor: a task updated at or before it gives no delivery", async () => {
   const cursor = "1765620000000";
   const tasks = [task("same", 1765620000000), task("older", 1765610000000), task("newer", 1765620000001)];
-  const { answer } = await poll([{ request: { method: "GET", path: pagePath(cursor, 0) }, response: { status: 200, body: { tasks } } }], cursor);
+  const { answer, server } = await poll(
+    [
+      { request: { method: "GET", path: pagePath(cursor, 0) }, response: { status: 200, body: { tasks } } },
+      { request: { method: "GET", path: "/v2/task/newer/comment" }, response: { status: 200, body: { comments: [] } } },
+    ],
+    cursor,
+  );
+  assert.deepEqual(server.unmatched, []);
   assert.deepEqual(answer.deliveries.map((delivery) => delivery.item), ["clickup:newer"]);
   assert.equal(answer.cursor, "1765620000001");
 });

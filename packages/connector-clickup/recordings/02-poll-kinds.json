@@ -73,6 +73,27 @@
           ]
         }
       }
+    },
+    {
+      "request": { "method": "GET", "path": "/v2/task/86c1aaa01/comment" },
+      "response": {
+        "status": 200,
+        "body": {
+          "comments": [
+            {
+              "id": "648893180",
+              "comment": [{ "text": "Please also check the reset link." }],
+              "comment_text": "Please also check the reset link.",
+              "user": { "id": 81234567, "username": "Dana Reyes", "email": "dana@example.com", "color": "#7b68ee", "initials": "DR", "profilePicture": null },
+              "resolved": false,
+              "assignee": null,
+              "assigned_by": null,
+              "reactions": [],
+              "date": "1765620030000"
+            }
+          ]
+        }
+      }
     }
   ],
   "expect": {
