@@ -53,7 +53,7 @@ test("a note event whose body ends with the mark is a bot's, and one that only q
     target_type: "Note",
     created_at: "2026-12-11T10:05:00.000Z",
     author: dana,
-    note: { id, body, author: dana, system: false, noteable_type: "Issue", noteable_iid: 3 },
+    note: { id, body, author: dana, created_at: "2026-12-11T10:05:00.000Z", system: false, noteable_type: "Issue", noteable_iid: 3 },
   });
   const context = { project: "acme/app" };
   assert.deepEqual(eventDelivery(note(601, `sous started run r-1.\n\n${mark}\n`), context)?.actor, { name: "dana", bot: true });
