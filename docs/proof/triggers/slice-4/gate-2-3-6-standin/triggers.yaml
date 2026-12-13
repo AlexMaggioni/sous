@@ -1,0 +1,26 @@
+triggers:
+  quick:
+    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa4/test/connectors/stand-in
+    settings:
+      api: http://127.0.0.1:52856
+    secrets: [STAND_IN_TOKEN]
+    poll: 10s
+    when:
+      kind: labeled
+      fields.label: go
+    workflow: quick
+    inputs: {}
+    report:
+      to: source
+      link: pr_url
+  gated:
+    connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa4/test/connectors/stand-in
+    settings:
+      api: http://127.0.0.1:52856
+    secrets: [STAND_IN_TOKEN]
+    poll: 10s
+    when:
+      kind: labeled
+      fields.label: gate
+    workflow: gated
+    report: source

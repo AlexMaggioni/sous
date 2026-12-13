@@ -1,0 +1,6 @@
+{"run":"20261213-162536-f41a","status":"waiting","title":"gated: Review the billing change","text":"Check the ticket before the script runs."}
+{"run":"20261213-162525-2044","status":"done","title":"quick: Fix the login page","text":"saved the event of ticket 1"}
+{"run":"20261213-162536-f41a","status":"done","title":"gated: Review the billing change","text":"after the approval"}
+{"run":"20261213-162622-d9a6","status":"done","title":"quick: Fix the login page","text":"saved the event of ticket 1"}
+{"run":"20261213-162621-bc0f","status":"done","title":"quick: Cache the search results","text":"saved the event of ticket 6"}
+{"run":"20261213-162621-4046","status":"done","title":"quick: Rename the settings page","text":"saved the event of ticket 5"}

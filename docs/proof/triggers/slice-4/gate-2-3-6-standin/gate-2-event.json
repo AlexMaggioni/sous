@@ -1,0 +1,40 @@
+{
+  "id": "2",
+  "source": "stand-in",
+  "kind": "labeled",
+  "item": "stand-in:1",
+  "actor": {
+    "name": "alex",
+    "bot": false
+  },
+  "title": "Fix the login page",
+  "link": "http://127.0.0.1:52856/tickets/1",
+  "at": "2026-12-13T21:23:07.448Z",
+  "labels": [
+    "go"
+  ],
+  "fields": {
+    "state": "open",
+    "label": "go"
+  },
+  "raw": {
+    "id": 2,
+    "kind": "labeled",
+    "ticket": {
+      "id": 1,
+      "title": "Fix the login page",
+      "body": "",
+      "state": "open",
+      "labels": [
+        "go"
+      ],
+      "assignee": null
+    },
+    "actor": {
+      "name": "alex",
+      "bot": false
+    },
+    "at": "2026-12-13T21:23:07.448Z",
+    "label": "go"
+  }
+}
