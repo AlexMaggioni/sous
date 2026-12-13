@@ -1,4 +1,4 @@
-// Releases of sous. The four published packages, @sous-run/cli, @sous-run/engine,
+// Releases of sous. The published packages, @sous-run/cli, @sous-run/connector, @sous-run/engine,
 // @sous-run/harnesses and @sous-run/sdk, always share one version, and CHANGELOG.md has a section
 // for each. @sous-run/view is private: the cli package carries its build.
 //
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLISHED = ["cli", "engine", "harnesses", "sdk"];
+const PUBLISHED = ["cli", "connector", "engine", "harnesses", "sdk"];
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 const manifest = (name) => join(ROOT, "packages", name, "package.json");

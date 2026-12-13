@@ -32,9 +32,10 @@ const SCOPE = "@sous-run";
  *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
  *  its client. triggers turns outside events into runs, through the server's API only. dispatcher
- *  decides which run begins when, under caps, and knows runs only as ids with groups. view is the
- *  page the server sends, which reads the runs through the sdk. */
-const PACKAGES = ["cli", "dispatcher", "engine", "harnesses", "sdk", "triggers", "view"];
+ *  decides which run begins when, under caps, and knows runs only as ids with groups. connector
+ *  holds the protocol a connector program speaks, and the helper to write one. view is the page
+ *  the server sends, which reads the runs through the sdk. */
+const PACKAGES = ["cli", "connector", "dispatcher", "engine", "harnesses", "sdk", "triggers", "view"];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -56,13 +57,17 @@ const MAY_IMPORT = {
   },
   // engine takes the types of its API from sdk, and its queue and caps from dispatcher.
   engine: { ours: ["dispatcher", "harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  // connector imports nothing at all. A connector program depends on it alone, so it never
+  // learns sous's internals, and the protocol cannot change with them.
+  connector: { ours: [], outside: [] },
   // dispatcher imports nothing at all, so it cannot know what a run, a project or a trigger is.
   dispatcher: { ours: [], outside: [] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
   // triggers reaches the engine only through the server's API, with the sdk's client. It never
-  // imports the engine.
-  triggers: { ours: ["sdk"], outside: ["yaml"] },
+  // imports the engine. It takes the protocol's types and checks from connector, to run
+  // connector programs and check what they answer.
+  triggers: { ours: ["connector", "sdk"], outside: ["yaml"] },
   // view takes the contract of the server's API and its client from sdk.
   view: {
     ours: ["sdk"],
@@ -145,11 +150,13 @@ const HOMES = [
     ],
   },
   {
-    // The rest of the code takes its settings as arguments.
+    // The rest of the code takes its settings as arguments. A connector program gets its secrets
+    // in its environment, and the connector's helper.ts reads them there.
     idea: "reading the environment",
     pattern: /\bprocess\.env\b/,
     home: [
       "packages/cli/src/home.ts",
+      "packages/connector/src/helper.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
       "packages/triggers/src/home.ts",

@@ -6,6 +6,7 @@
     { "path": "packages/sdk" },
     { "path": "packages/engine" },
     { "path": "packages/triggers" },
-    { "path": "packages/dispatcher" }
+    { "path": "packages/dispatcher" },
+    { "path": "packages/connector" }
   ]
 }
