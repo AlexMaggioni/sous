@@ -51,7 +51,7 @@ on the project in the folder you type it in, and calls the server of the home (s
 | `--set <setting>` | run, resume | `[<step>.]<key>=<value>` for the rest of the run, such as `build.effort=high`. The key is `model` or `effort`, or `harness` on run. Give it once per setting. |
 | `--place <place>` | run | `worktree` for a worktree of the run's own, `folder` for the project folder. |
 | `--env-file <file>` | run | A file of variables for the run's environment. |
-| `--from <remote>` | run | Starts the run's worktree from the remote's default branch, or `--from <remote>/<branch>` from that branch. The part before the first `/` is the remote when it is a name of letters, digits, `.`, `_` and `-`, other than `.` and `..`. Any other word, such as `./mirror.git` or `/srv/app.git`, is a remote whole. |
+| `--from <remote>` | run | Starts the run's worktree from the remote's default branch, or `--from <remote>/<branch>` from that branch. The part before the first `/` is the remote when it is a name of letters, digits, `.`, `_` and `-`, other than `.` and `..`, and a branch follows the `/`. Any other word, such as `./mirror.git`, `/srv/app.git` or `origin/`, is a remote whole. |
 | `--timeout N` | wait, run --wait | The most seconds to wait. |
 | `--agent <name>` | run | The agent that takes the prompt. |
 | `--tree` | status | Shows the frames of the workflow steps, the parallel steps and the helpers. |

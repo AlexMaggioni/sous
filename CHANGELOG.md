@@ -269,11 +269,16 @@ Then:
 5. Set `concurrency` in `.sous/config.json` if a project needs more than 3 runs at once. Past the
    cap, a run waits in the queue, and a client of `POST /runs` reads `queued` in the answer.
 6. Write each 0.2.0 schedule as a clock trigger, then run `sous trigger on <name>`. Its runs
-   differ from a schedule's. A run starts from a fetch of the remote's default branch, `origin`
-   unless the trigger's `remote` names another, so push what the run needs first. A workflow with
-   `place: folder` can't start from a trigger, since a run from a remote needs a worktree. The run
-   is always hands-off, and has no overseer. A clock skips no minute while its last run still
-   works, so set `concurrency: 1` on the trigger to make the next run wait in the queue for it.
+   differ from a schedule's. A run starts from a fetch of the remote, `origin` unless the
+   trigger's `remote` names another, at its default branch unless `branch` names one, so push what
+   the run needs first. A workflow with `place: folder` can't start from a trigger, since a run
+   from a remote needs a worktree. The run is always hands-off, and has no overseer. A clock skips
+   no minute while its last run works. Set `concurrency: 1` on the trigger to make the next run
+   wait in the queue while the last one runs. A run that waits for an approval frees its place.
+   An edit to the `clock` line counts from the next minute, with no new `sous trigger on`. A
+   trigger fires only while the sous server runs, and this sous has no login service, so after
+   the machine restarts, a clock fires again once a command such as `sous serve --no-open` starts
+   the server.
 
 This sous shares the home, `~/.sous`, with 0.2.0, and reads `claudePath` and `codexPath` from its
 `config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches,

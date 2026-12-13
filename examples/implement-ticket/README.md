@@ -6,7 +6,7 @@ A sous workflow that takes a Linear ticket to a pull request. Its steps:
    numbered criteria with the tests that cover each. Its handoff runs
    `.sous/scripts/lock-tests.sh`, which commits the tests and locks those files.
 2. `implement`: an implementer makes the tests pass and saves `change.md`. When a locked test
-   looks wrong in a run you start by hand, it asks you. When you agree, it sends the test writer
+   looks wrong in a run that isn't hands-off, it asks you. When you agree, it sends the test writer
    back to change it.
 3. `check`: `.sous/scripts/checks.sh` fails when a locked test changed or the test command fails,
    and its output goes back to the implementer.
@@ -55,7 +55,7 @@ Other inputs:
 - `--base <branch>` is the branch the pull request goes into. By default it is the repository's
   default branch.
 
-`sous status` lists the run, and `sous log <run> -f` follows it. In a run you start by hand, the
+`sous status` lists the run, and `sous log <run> -f` follows it. In a run that isn't hands-off, the
 questions of the test writer and the implementer come to you. Answer with
 `sous tell <run> "<answer>"`.
 
