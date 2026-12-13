@@ -1,7 +1,18 @@
 // Triggers of sous: outside events that start runs. The package reaches the engine only through
-// the server's API, with the sdk's client. docs/features/triggers/DESIGN.md describes it.
+// the server's API, with the sdk's client. docs/features/triggers/DESIGN.md describes it, and
+// README.md names what each file holds.
 
-/** The triggers part that `sous serve` gives the server. Ticket 4 of the build makes it. */
-export function triggersPart(): never {
-  throw new Error("The triggers part is not built yet.");
+import type { PartFactory } from "@sous-run/sdk";
+import { makePart } from "./part.js";
+
+/** What a test may change of the part. */
+export interface TriggersOptions {
+  /** The clock. Left out, the time now. */
+  now?: () => Date;
+}
+
+/** The triggers part that `sous serve` gives the server. */
+export function triggersPart(options: TriggersOptions = {}): PartFactory {
+  const now = options.now ?? (() => new Date());
+  return (context) => makePart(context, now);
 }

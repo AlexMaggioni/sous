@@ -107,7 +107,10 @@ export interface TriggerTestRequest {
 
 /** The answer of POST /triggers/test: what the delivery would do. It starts and writes nothing. */
 export interface TriggerTest {
-  /** `bot`, `duplicate` or `filtered` when a check stops it, else `started`: it would ask for a run. */
+  /**
+   * `bot` or `filtered` when a check stops it, else `started`: it would ask for a run. A test skips
+   * the duplicate check, as a fire takes the delivery under a fresh id.
+   */
   outcome: TriggerOutcome;
   /** Why a check stops it. */
   why?: string;
