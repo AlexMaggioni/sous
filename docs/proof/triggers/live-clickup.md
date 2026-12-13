@@ -99,7 +99,20 @@ ClickUp a label is a tag.
 9. `sous trigger log clickup-sous` shows the two comments' deliveries as `bot`, by their last
    line, and no second run.
 
-10. Post a comment of your own on the task, such as `Looks good.` The log shows a `commented`
+10. Check how close the report's comment and the task's update are, with the task's id from its
+    address:
+
+    ```sh
+    curl -s -H "Authorization: pk_..." https://api.clickup.com/api/v2/task/<task id> \
+      | jq .date_updated
+    curl -s -H "Authorization: pk_..." https://api.clickup.com/api/v2/task/<task id>/comment \
+      | jq '.comments[0] | {date, comment_text}'
+    ```
+
+    The newest comment ends with `Reported by sous.`, and its `date` is within 2000 of
+    `date_updated`. The poll counts on that window. Write down the difference in the result.
+
+11. Post a comment of your own on the task, such as `Looks good.` The log shows a `commented`
     delivery, filtered, not `bot`, since it lacks the mark.
 
 ## What else to check while it runs
@@ -107,10 +120,24 @@ ClickUp a label is a tag.
 - Remove the tag `sous`. The log shows an `unlabeled` delivery, filtered. This checks the shape
   of a removed tag, which ClickUp's pages do not show.
 - Move the task to a closed status, then back. The log shows `closed`, then `reopened`.
-- Turn the trigger off, add `poll: 1m` and `when: { kind: opened, labels: { contains: sous } }`,
-  turn it on, and wait a minute for the baseline. Create a second task with the tag `sous`. Within
-  a minute the log shows an `opened` delivery that started a run. This checks the poll's order and
-  its cursor.
+- Check which way the task list turns, with at least two tasks updated at different times:
+
+  ```sh
+  list="https://api.clickup.com/api/v2/team/<workspace id>/task?order_by=updated&page=0"
+  curl -s -H "Authorization: pk_..." "$list" \
+    | jq '[.tasks[0].date_updated, .tasks[-1].date_updated]'
+  curl -s -H "Authorization: pk_..." "$list&reverse=true" \
+    | jq '[.tasks[0].date_updated, .tasks[-1].date_updated]'
+  ```
+
+  The first answer's first time is the larger, newest first. The second answer's first time is
+  the smaller, oldest first. The connector reads them that way.
+- Turn the trigger off, add `poll: 1m` and `when: { labels: { contains: sous } }`, with no
+  `kind`, turn it on, and wait a minute for the baseline. Create a second task with the tag
+  `sous`. Within a minute the log shows an `opened` delivery that started a run. Each report's
+  comment on it then gives an `updated` delivery as `bot`, and no second run starts. Then edit
+  the task's name yourself. The next poll gives an `updated` delivery that is not a bot's, and it
+  starts a run, since the filter has no kind. This checks the poll's cursor and its report check.
 
 ## Result
 

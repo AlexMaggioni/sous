@@ -42,9 +42,21 @@ Poll reads `GET /v2/team/{team}/task` with `order_by=updated`, `subtasks=true` a
   full it reads the first page in reverse too, and keeps the latest of both.
 - Each later poll asks for `date_updated_gt=<cursor>` with `reverse=true`, oldest first. It reads
   pages of 100 tasks while a page is full, at most 5 pages, so one poll gives at most 500
-  deliveries. Its next cursor is the latest `date_updated` it read, and the tasks past the fifth
-  page come in the next poll.
+  deliveries. Its next cursor is the latest `date_updated` it read.
 - It skips a task updated at or before the cursor, and answers the deliveries oldest first.
+- For each `updated` task it reads the task's comments, `GET /v2/task/{id}/comment`, at most 50
+  in one poll, to tell a report's comment (see [Bots](#bots)). So one poll makes at most 55
+  requests, under the 100 a minute ClickUp allows a token on most plans.
+- When the fifth page or the fiftieth comment read stops a poll, the next cursor is the latest
+  `date_updated` before the time it stopped at. The next poll reads the tasks of that time again,
+  so a task that shares that millisecond with one it read is not lost. The ones it gave come back
+  with the same ids, and sous drops them as duplicates. When every task it read shares that one
+  time, the cursor is that time, and the tasks of that time it did not read are lost.
+- ClickUp pages by offset. When a task the poll read on one page changes before it reads the
+  next, every later task moves up one place, and the first task of the next page is skipped, for
+  good unless it changes again. The window is the few milliseconds between two pages of one
+  poll, so the connector accepts it. Paging by time instead would loop on a page of 100 tasks
+  that share one millisecond.
 
 ClickUp's API gives no task history, so poll gives one delivery for each task updated since the
 cursor, and its kind comes from the task's own times:
@@ -62,9 +74,13 @@ twice gives the same id. ClickUp names no one who updated or closed a task, so t
 actor.
 
 Poll gives no `labeled`, `unlabeled`, `commented`, `assigned` or `reopened`. Those need the
-webhook. A deleted task gives nothing. A report's comment changes the task's `date_updated`, so a
-poll trigger that matches `kind: updated` on a state alone starts again after each run. Filter on
-`kind: opened`, have the workflow move the task to another status, or use the webhook.
+webhook. A deleted task gives nothing.
+
+A report's comment changes the task's `date_updated`, so poll sees an `updated` task after each
+report. Poll gives that update as a bot's when the task's newest comment ends with the report's
+mark and came within 2 seconds of `date_updated`, so a trigger that filters on labels or state
+alone does not start again. A person's change and a report's comment between the same two polls
+give one update, the report's, which is then a bot's. Use the webhook to see each change.
 
 ## Webhooks
 
@@ -118,15 +134,23 @@ The answer's `webhook.secret` goes into `~/.sous/secrets.env` as `CLICKUP_WEBHOO
 sous drops a delivery from a bot, so it never answers its own reports. A delivery is a bot's in
 three cases, and only these (design choice 38):
 
-- Its user is ClickBot, which acts for ClickUp's automations.
-- It is a comment whose last line is `Reported by sous.`, the mark each report's comment ends
-  with. ClickUp shows a comment's text as it is, and a comment has no hidden field, so the mark is
-  a short line the reader sees. Poll reads no comments, so only the webhook gives one.
+- Its user is ClickBot, which acts for ClickUp's automations. The connector knows it by the name
+  `ClickBot` or the user id `-1`.
+- It is sous's report: a comment whose last line is `Reported by sous.`, the mark each report's
+  comment ends with. The webhook gives such a comment as `commented` from a bot. Poll gives the
+  task's update as a bot's when the task's newest comment carries the mark and came within 2
+  seconds of the update.
 - Its user is the account `settings.user` names. Set it when you give sous an account of its own.
   That account's id is `user.id` of `GET /v2/user` with its token.
 
 The token's own user is a person unless `settings.user` names it. With your own token, a tag you
 add starts a run, and the connector never asks ClickUp who the token is.
+
+The mark is a visible line because ClickUp keeps no hidden part in a comment. The report posts
+`comment_text`, which is plain text, so a Markdown comment such as `<!-- sous -->` would show as
+it is. `comment_markdown` turns Markdown into ClickUp's rich text, which has no hidden block
+either, and a comment has no field of its own for the API to set. A person's comment that ends
+with the same line counts as sous's.
 
 ## Report
 
@@ -181,6 +205,10 @@ ones that name a thing.
 - [Get Authorized User](https://developer.clickup.com/reference/getauthorizeduser): the id of
   an account's user, for `settings.user`.
 - [Create Task Comment](https://developer.clickup.com/reference/createtaskcomment): the report.
+- [Get Task Comments](https://developer.clickup.com/reference/gettaskcomments): the comments poll
+  reads, newest first, with each comment's `date` and `comment_text`.
+- [Rate limits](https://developer.clickup.com/docs/rate-limits): 100 requests a minute for a
+  token on most plans.
 - [Webhooks](https://developer.clickup.com/docs/webhooks): the events and their retries.
 - [Webhook signature](https://developer.clickup.com/docs/webhooksignature): `X-Signature`.
 - [Task webhook payloads](https://developer.clickup.com/docs/webhooktaskpayloads): the history
@@ -188,7 +216,7 @@ ones that name a thing.
 - [Create Webhook](https://developer.clickup.com/reference/createwebhook): the webhook's secret.
 - [The API's page index](https://developer.clickup.com/llms.txt), which lists no task history.
 
-Three points the pages leave open, which the live story checks:
+Four points the pages leave open, which the live story checks:
 
 - Which way `reverse=true` turns the order of `order_by=updated`. The connector reads that the
   default is newest first and the reverse is oldest first. The baseline reads both orders when it
@@ -196,5 +224,7 @@ Three points the pages leave open, which the live story checks:
   tasks in one poll. Past that, the wrong order would skip the tasks between the fifth page and
   the newest.
 - The shape of a removed tag. The pages show an added one in `after`. The connector reads a removed
-  one from `before`, as for a status.
-- ClickBot's user. The connector knows it by the name `ClickBot`.
+  one from `before`, as for a status, or from `after` when `before` has none.
+- ClickBot's user. The connector knows it by the name `ClickBot` or the id `-1`.
+- How close a comment's `date` and the task's `date_updated` are. The connector takes them as one
+  change within 2 seconds.
