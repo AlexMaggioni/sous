@@ -37,7 +37,7 @@ const issueEvent = (id: number, action_name: string, at: string, author = dana):
   author_username: author.username,
 });
 
-test("isBot is true for the token's own user and for a project or group token's bot user", () => {
+test("isBot is true for the account the user setting names and for a project or group token's bot user", () => {
   assert.equal(isBot("sous-reporter", "sous-reporter"), true);
   assert.equal(isBot("project_42_bot_4ffca233d8298ea1"), true);
   assert.equal(isBot("group_7_bot_9a1b2c3d4e5f6a7b"), true);

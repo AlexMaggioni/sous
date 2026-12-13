@@ -28,14 +28,14 @@
         "method": "POST",
         "path": "/projects/acme%2Fapp/issues/3/notes",
         "body": {
-          "body": "sous finished run r-1.\n\nhttps://gitlab.com/acme/app/-/merge_requests/9"
+          "body": "sous finished run r-1.\n\nhttps://gitlab.com/acme/app/-/merge_requests/9\n\n<!-- sous -->"
         }
       },
       "response": {
         "status": 201,
         "body": {
           "id": 510,
-          "body": "sous finished run r-1.\n\nhttps://gitlab.com/acme/app/-/merge_requests/9",
+          "body": "sous finished run r-1.\n\nhttps://gitlab.com/acme/app/-/merge_requests/9\n\n<!-- sous -->",
           "author": {
             "id": 90,
             "name": "sous reporter",

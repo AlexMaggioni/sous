@@ -33,7 +33,7 @@ test("the baseline of an empty project starts from event 0 and the first time", 
   });
 });
 
-test("a poll from the cursor gives each kind once, oldest first, with the token's user and bot users marked", async () => {
+test("a poll from the cursor gives each kind once, oldest first, with sous's note and bot users marked", async () => {
   const later = recording("02-poll.json");
   const { answer, seen } = await poll(later.exchanges!, later.settings, later.cursor as string);
   assert.deepEqual(brief(answer.deliveries), later.expect!.deliveries);
@@ -45,7 +45,7 @@ test("a poll from the cursor gives each kind once, oldest first, with the token'
   const times = answer.deliveries.map((delivery) => Date.parse(delivery.at));
   assert.deepEqual(times, [...times].sort((a, b) => a - b));
   const by = Object.fromEntries(answer.deliveries.map((delivery) => [delivery.id, delivery]));
-  assert.deepEqual(by["note-502"]?.actor, { name: "sous-reporter", bot: true });
+  assert.deepEqual(by["note-502"]?.actor, { name: "dana", bot: true });
   assert.deepEqual(by["label-63"]?.actor, { name: "project_42_bot_4ffca233d8298ea1", bot: true });
   assert.deepEqual(by["label-61"]?.actor, { name: "dana", bot: false });
   assert.deepEqual(by["event-206"]?.fields, { state: "closed" });
@@ -86,7 +86,6 @@ const page = (target: string, number: number, body: unknown[]): Exchange => ({
 });
 const cursorAt = (event: number) => JSON.stringify({ event, issues: "2026-12-12T00:00:00.000Z", labels: "2026-12-12T00:00:00.000Z" });
 const quiet = (issuePages: Exchange[]): Exchange[] => [
-  { request: { method: "GET", path: "/user" }, response: { status: 200, body: { id: 90, username: "sous-reporter", bot: false } } },
   ...issuePages,
   page("note", 1, []),
   {
@@ -159,7 +158,7 @@ test("poll refuses a missing project, a bad api address and a cursor it did not 
 
 test("poll turns GitLab's error answer into a sentence that names the status and keeps the token out", async () => {
   const exchanges: Exchange[] = [
-    { request: { method: "GET", path: "/user" }, response: { status: 401, body: { message: "401 Unauthorized" } } },
+    { request: { method: "GET", path: `${events}?target_type=issue&per_page=100&page=1` }, response: { status: 401, body: { message: "401 Unauthorized" } } },
   ];
   await assert.rejects(poll(exchanges, settings, cursorAt(1)), (error: Error) => {
     assert.match(error.message, /GitLab answered 401/);

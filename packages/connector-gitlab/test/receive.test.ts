@@ -109,7 +109,7 @@ test("a Note Hook on an issue gives commented with the id a poll gives the same 
   });
 });
 
-test("a hook from the token's user or a bot user is marked bot, by the user setting or the bot name", () => {
+test("a hook from sous's own account or a bot user is marked bot, by the user setting or the bot name", () => {
   const body = recording("16-receive-commented.json").body as { user: object };
   const [self] = hookDeliveries(body, { project: "acme/app", self: "dana" });
   assert.deepEqual(self?.actor, { name: "dana", bot: true });
@@ -117,7 +117,7 @@ test("a hook from the token's user or a bot user is marked bot, by the user sett
   assert.deepEqual(hookDeliveries(bot, { project: "acme/app" })[0]?.actor, { name: "project_42_bot_4ffca233d8298ea1", bot: true });
 });
 
-test("the user setting marks the hooks of the token's own user as a bot's", async () => {
+test("the user setting marks the hooks of the account it names as a bot's", async () => {
   const it = recording("16-receive-commented.json");
   const headers = { ...it.headers, "x-gitlab-token": "test-secret" };
   const [delivery] = accepted(await receive(it.body, headers, { project: "acme/app", user: "dana" }));

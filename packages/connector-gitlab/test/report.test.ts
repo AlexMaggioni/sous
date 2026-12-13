@@ -10,7 +10,7 @@ import { recording } from "./helpers/replay.js";
 const it = recording("20-report.json");
 const request = it.request as unknown as Omit<ReportRequest, "settings">;
 
-test("report posts the text and the link as a note on the issue, with the token", async () => {
+test("report posts the text, the link and the mark as a note on the issue, with the token", async () => {
   const seen = await report(it.exchanges!, request, it.settings);
   assert.equal(seen.length, 1);
   const [post] = seen;
@@ -22,7 +22,7 @@ test("report posts the text and the link as a note on the issue, with the token"
   assert.deepEqual(JSON.parse(post?.body ?? ""), exchange?.request.body);
 });
 
-test("report with no link posts the text alone", async () => {
+test("report with no link posts the text and the mark", async () => {
   const { link: _link, ...plain } = request;
   const exchanges = [
     {
@@ -31,7 +31,7 @@ test("report with no link posts the text alone", async () => {
     },
   ];
   const [post] = await report(exchanges, plain);
-  assert.deepEqual(JSON.parse(post?.body ?? ""), { body: "sous finished run r-1." });
+  assert.deepEqual(JSON.parse(post?.body ?? ""), { body: "sous finished run r-1.\n\n<!-- sous -->" });
 });
 
 test("report refuses an item that is not GitLab's, and a run with no item, each with a sentence", async () => {

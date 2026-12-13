@@ -5,13 +5,6 @@
   "cursor": { "from": "02-poll.json" },
   "exchanges": [
     {
-      "request": { "method": "GET", "path": "/user" },
-      "response": {
-        "status": 200,
-        "body": { "id": 90, "username": "sous-reporter", "name": "sous reporter", "state": "active", "bot": false }
-      }
-    },
-    {
       "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=issue&per_page=100&page=1" },
       "response": {
         "status": 200,
