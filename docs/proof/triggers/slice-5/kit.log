@@ -1,9 +1,9 @@
-kit, 2026-12-13 17:04:09 EST
-code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5 (768521d0)
-world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.0s60TD, server port 63772
+kit, 2026-12-13 17:31:57 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun (edcc285a)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.FCIC8d, server port 55354
 --   the stand-in's files hash to d268abc71296691f3c19481390818456fb400ef1ed391836c566a14d813b3e64
-PASS [setup] sous serve, pid 6245, answers at http://127.0.0.1:63772
-PASS [setup] the server's address is on the world's port: 63772
+PASS [setup] sous serve, pid 21283, answers at http://127.0.0.1:55354
+PASS [setup] the server's address is on the world's port: 55354
 
 == Part A: the stand-in and the first-party connectors pass the kit
 --   sous connector check test/connectors/stand-in
@@ -257,7 +257,7 @@ PASS [A] clickup: every case passed:
 PASS [A] clickup: no failure: 0
 
 == Part B: each check fails on a copy of the stand-in broken in what it covers
---   sous connector check /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.0s60TD/copies/as-is
+--   sous connector check /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.FCIC8d/copies/as-is
      | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
      | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
      | check 3  passed  Each case run twice gives the same answer.
@@ -381,17 +381,17 @@ PASS [B] break-3: the copy's connector adds a random field: 1
      | case 18-receive-labeled.json  failed
      | case 19-receive-wrong-signature.json  passed
      | case 30-report-comment.json  passed
-     | failure: 02-poll-kinds.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.21452524373123394" and "0.354661062938447".
-     | failure: 03-poll-restart.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.3475287817596242" and "0.3706442333664792".
-     | failure: 10-receive-opened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.5668991176543219" and "0.9119589848675201".
-     | failure: 11-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.022911551772672012" and "0.13683192899803698".
-     | failure: 12-receive-unlabeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.36648118785382877" and "0.6740956365514577".
-     | failure: 13-receive-commented.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.20053807944549618" and "0.3940448466735459".
-     | failure: 14-receive-assigned.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.30159863409825205" and "0.39194271875282405".
-     | failure: 15-receive-closed.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8865887466794256" and "0.07517610943083919".
-     | failure: 16-receive-reopened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.347672120055582" and "0.34635609552934166".
-     | failure: 17-receive-opened-bot.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.07221072686387531" and "0.06935150569799364".
-     | failure: 18-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8513560709834986" and "0.6431442431990424".
+     | failure: 02-poll-kinds.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.1285481238151146" and "0.4718961053790257".
+     | failure: 03-poll-restart.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.11268282613959191" and "0.9802119448472246".
+     | failure: 10-receive-opened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.9675057142100286" and "0.7220683185291715".
+     | failure: 11-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.6275854874298293" and "0.5345988842759842".
+     | failure: 12-receive-unlabeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.940003411793814" and "0.7050934415551009".
+     | failure: 13-receive-commented.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8621859489681056" and "0.5435952350485552".
+     | failure: 14-receive-assigned.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8411411796480691" and "0.361429871878885".
+     | failure: 15-receive-closed.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.7310169146994343" and "0.8133281279683399".
+     | failure: 16-receive-reopened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.4079442693004568" and "0.24590898272350326".
+     | failure: 17-receive-opened-bot.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.5328829112041272" and "0.3417634019745377".
+     | failure: 18-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.09349847156971247" and "0.3346348736311622".
 PASS [B] break-3: sous connector check exits non-zero (1)
 PASS [B] break-3: sous connector check --json exits non-zero (1)
 PASS [B] break-3: the report is not ok: false
@@ -569,12 +569,12 @@ PASS [C] linear-poll-no-body: 02-poll.json's exchange 2 is a POST with a body be
      | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
      | check 3  passed  Each case run twice gives the same answer.
      | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
-     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 5  failed  A poll from the cursor of an earlier case gives no delivery id that case gave.
      | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
      | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
      | case 01-baseline.json  passed
-     | case 02-poll.json  passed
-     | case 03-restart.json  passed
+     | case 02-poll.json  failed
+     | case 03-restart.json  failed
      | case 04-receive-opened.json  passed
      | case 05-receive-labeled.json  passed
      | case 06-receive-unlabeled.json  passed
@@ -584,13 +584,16 @@ PASS [C] linear-poll-no-body: 02-poll.json's exchange 2 is a POST with a body be
      | case 10-receive-updated.json  passed
      | case 11-receive-commented.json  passed
      | case 12-report.json  passed
-FAIL [C] linear-poll-no-body: sous connector check exits non-zero (got 0): a poll case whose POST exchange gives no body passes the kit
-FAIL [C] linear-poll-no-body: the report is not ok: got 'true', want 'false'
-FAIL [C] linear-poll-no-body: a failure names 02-poll.json
+     | failure: 02-poll.json: The key "exchanges[1].request.body" is missing. A poll case gives the body of each POST, PUT or PATCH.
+     | failure: 03-restart.json: The key "cursor.from" names 02-poll.json, which is not an earlier poll case of the recordings.
+     | failure: Check 5: The connector polls, and no poll case starts from the cursor of an earlier case.
+PASS [C] linear-poll-no-body: sous connector check exits non-zero (1)
+PASS [C] linear-poll-no-body: the report is not ok: false
+PASS [C] linear-poll-no-body: a failure names 02-poll.json
 
 PASS [setup] the real stand-in's files hash as before: d268abc71296691f3c19481390818456fb400ef1ed391836c566a14d813b3e64
 PASS [setup] git sees no change in the real stand-in: 0
 
-kit FAILED: 3 of 203 checks failed, in: C
---   stopped the server 6245
+kit passed: 203 checks
+--   stopped the server 21283
 --   no process the script started is left

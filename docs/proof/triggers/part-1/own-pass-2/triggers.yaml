@@ -12,7 +12,7 @@ triggers:
   standin-hook:
     connector: <code>/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:56964
+      api: http://127.0.0.1:59647
     secrets: [STAND_IN_WEBHOOK_SECRET]
     when:
       kind: labeled
@@ -22,7 +22,7 @@ triggers:
   standin-poll:
     connector: <code>/test/connectors/stand-in
     settings:
-      api: http://127.0.0.1:56956
+      api: http://127.0.0.1:59646
     secrets: [STAND_IN_TOKEN]
     poll: 10s
     when:

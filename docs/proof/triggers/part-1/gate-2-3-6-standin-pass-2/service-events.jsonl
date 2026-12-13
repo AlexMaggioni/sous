@@ -19,9 +19,9 @@
 {"id":19,"kind":"unlabeled","label":"go","comment":null,"ticket":1,"actor":{"name":"alex","bot":false}}
 {"id":20,"kind":"labeled","label":"go","comment":null,"ticket":1,"actor":{"name":"alex","bot":false}}
 {"id":21,"kind":"commented","label":null,"comment":"The run is done.\n\nhttps://example.test/results/4","ticket":4,"actor":{"name":"sous[bot]","bot":true}}
-{"id":22,"kind":"commented","label":null,"comment":"The run started.","ticket":1,"actor":{"name":"sous[bot]","bot":true}}
+{"id":22,"kind":"commented","label":null,"comment":"The run started.","ticket":6,"actor":{"name":"sous[bot]","bot":true}}
 {"id":23,"kind":"commented","label":null,"comment":"The run started.","ticket":5,"actor":{"name":"sous[bot]","bot":true}}
-{"id":24,"kind":"commented","label":null,"comment":"The run started.","ticket":6,"actor":{"name":"sous[bot]","bot":true}}
+{"id":24,"kind":"commented","label":null,"comment":"The run started.","ticket":1,"actor":{"name":"sous[bot]","bot":true}}
 {"id":25,"kind":"commented","label":null,"comment":"The run is done.\n\nhttps://example.test/results/1","ticket":1,"actor":{"name":"sous[bot]","bot":true}}
 {"id":26,"kind":"commented","label":null,"comment":"The run is done.\n\nhttps://example.test/results/5","ticket":5,"actor":{"name":"sous[bot]","bot":true}}
 {"id":27,"kind":"commented","label":null,"comment":"The run is done.\n\nhttps://example.test/results/6","ticket":6,"actor":{"name":"sous[bot]","bot":true}}
