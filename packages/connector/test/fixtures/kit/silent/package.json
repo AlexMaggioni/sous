@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-silent",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}
