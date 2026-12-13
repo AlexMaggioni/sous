@@ -10,6 +10,7 @@ import { artifacts, log, run, status, wait, type Command } from "./runs.js";
 import { serve } from "./serve.js";
 import { out } from "./show.js";
 import { skill } from "./skill.js";
+import { connector, trigger } from "./triggers.js";
 
 /** The help, which help, --help and -h print, after any command too. */
 const HELP = `sous runs a team of Claude Code and Codex agent sessions in the background, on this machine.
@@ -32,6 +33,15 @@ Commands:
   sous catalog                                 Lists what a run here can use.
   sous init                                    Writes a working example workflow into the project.
   sous doctor                                  Says whether this machine is ready to run.
+  sous trigger list [--json]                   Lists the project's triggers, on or off, with each webhook's address and last delivery.
+  sous trigger on <name> | --all               Turns triggers on for this machine.
+  sous trigger off <name> | --all              Turns triggers off.
+  sous trigger test <name> [--delivery <id> | --file <path>] [--json]
+                                               Shows what a delivery would do. Starts nothing.
+  sous trigger fire <name> [--delivery <id> | --file <path>]
+                                               Takes a delivery through every check now. A clock trigger takes a tick.
+  sous trigger log [<name>] [--limit N] [--json]
+                                               Prints the delivery log, newest last, with each run's status now.
   sous serve [--port N] [--no-open] [--stop]   Runs the server and opens the page, or stops the server.
   sous mcp                                     An MCP server over stdio, for an outside agent.
   sous skill install|uninstall|status          Installs, removes or shows the sous skill of Claude Code and Codex.
@@ -39,7 +49,7 @@ Commands:
 
 Options:
   --wait               run: waits for the run, and exits as wait does.
-  --json               run, status, wait, artifacts, check, catalog, doctor and skill: prints the API's answer as JSON.
+  --json               run, status, wait, artifacts, check, catalog, doctor, skill, trigger list, test and log: prints the API's answer as JSON.
   --hands-off          run: a question of a step gets the reply that nobody is available.
   --overseer <agent>   run: sends each question of a step to a session of this agent, which answers it.
   --set <setting>      run and resume: [<step>.]<key>=<value> for the rest of the run, with the key model or effort, or harness on run, such as build.effort=high.
@@ -56,6 +66,11 @@ Options:
   --port N             serve: the port. Left out, the port of the home's config.json.
   --no-open            serve: leaves the page closed.
   --stop               serve: stops the server of this home. Its runs go on.
+  --project <path>     trigger: the project folder. Left out, the folder sous runs in.
+  --all                trigger on and off: every trigger of the project, in place of names.
+  --delivery <id>      trigger test and fire: a saved delivery of the trigger. Left out, a tick for a clock, else the latest saved one.
+  --file <path>        trigger test and fire: a delivery as a JSON file, sent whole.
+  --limit N            trigger log: the most lines, the newest. Left out, 50.
 
 wait and run --wait exit 0 when the run is done, 1 when it failed, 2 on a wrong call, 3 when it waits for you, 4 when it was stopped, 5 when the timeout passed and 6 when it is blocked.
 
@@ -69,10 +84,13 @@ const help: Command = async () => {
 };
 
 /** Each command by its name, in the order of the help. */
-const TABLE: Record<string, Command> = { run, status, log, wait, tell, approve, artifacts, join, stop, resume, discard, check, catalog, init, doctor, serve, mcp, skill, help };
+const TABLE: Record<string, Command> = { run, status, log, wait, tell, approve, artifacts, join, stop, resume, discard, check, catalog, init, doctor, trigger, serve, mcp, skill, help };
+
+/** Commands the help leaves out: connector, until the conformance kit exists. */
+const UNLISTED: Record<string, Command> = { connector };
 
 /** The names of the commands, in the order of the help. */
 export const COMMANDS: string[] = Object.keys(TABLE);
 
 /** The command of a name, or undefined when there is none. */
-export const commandOf = (name: string): Command | undefined => (Object.hasOwn(TABLE, name) ? TABLE[name] : undefined);
+export const commandOf = (name: string): Command | undefined => (Object.hasOwn(TABLE, name) ? TABLE[name] : Object.hasOwn(UNLISTED, name) ? UNLISTED[name] : undefined);

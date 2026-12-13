@@ -9,6 +9,8 @@ import { makePart } from "./part.js";
 export interface TriggersOptions {
   /** The clock. Left out, the time now. */
   now?: () => Date;
+  /** How long the doctor waits for a connector's describe, in milliseconds. Left out, 10 seconds. */
+  describeLimitMs?: number;
   /** The time limit of each call the part makes to the server, such as a run request, in ms. Left out, 2 minutes. */
   requestLimit?: number;
 }
@@ -17,7 +19,7 @@ export interface TriggersOptions {
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
   const limit = options.requestLimit ?? 120_000;
-  return (context) => makePart(context, now, limit);
+  return (context) => makePart(context, { now, limit, describeLimitMs: options.describeLimitMs });
 }
 
 // The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket

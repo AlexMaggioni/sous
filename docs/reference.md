@@ -279,6 +279,13 @@ When `~/.sous/secrets.env` exists, a `Secrets` line follows. It is "ok", or "ok,
 you can read F. Run chmod 600 F." when the file's mode lets others read or write it. It never
 fails.
 
+Each trigger that is on adds its own lines. `trigger <name> connector`, and `trigger <name> report
+connector` when its report goes to another connector, fails when the connector is not installed or
+does not answer `describe` within 10 seconds. `trigger <name> secrets` fails when a secret the
+trigger's file names, for its connector, its report or its webhook, is missing or empty in
+`~/.sous/secrets.env`. It names the secret and the file, never a value. A trigger whose file has a
+problem gets one line, `trigger <name>`, with the problem.
+
 ### sous serve
 
 Runs the server in the terminal and opens the page in the browser, unless `--no-open`. It prints
