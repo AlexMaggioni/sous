@@ -1,19 +1,21 @@
 // The person's approval of a helper under `helpers: ask`, on the fakes with a real worker process
-// (design 8.3, 17.3 and decision 116): the person approves with the helper's frame path, the
-// approval and approved events carry the starter's entry in `entry` and the frame path in
+// (design 8.3, 17.3 and decisions 116 and 124): the person approves with the helper's frame path,
+// the approval and approved events carry the starter's entry in `entry` and the frame path in
 // `helper`, and a helper with place: worktree gets its worktree only once approved, where the
-// project's setup runs first.
+// project's setup runs first. The helper holds its worktree's name from the moment the approval is
+// asked, so it gets the worktree its approval names, and a refused helper keeps that name's line,
+// which discard passes over.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { approveRun } from "../src/control.js";
 import { readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { discardRun, startRun } from "../src/runs.js";
 import { runView } from "../src/views.js";
 import { write } from "./helpers/files.js";
-import { agent, plan } from "./helpers/plan.js";
+import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, world, type FakeCallRule, type World } from "./helpers/world.js";
 
 /** A ticket of one step whose agent asks the person before each helper. */
@@ -93,10 +95,14 @@ test("under ask, a helper with place worktree gets its worktree once the person 
     ],
   );
   assert.equal(existsSync(folder), false, "no worktree before the approval");
+  assert.equal(git(w.projectDir, "branch", "--list", branch), "", "no git branch before the approval");
   assert.deepEqual(
-    w.record(id).worktrees.map((one) => one.branch),
-    [`sous/${id}`],
-    "only the run's own worktree before the approval",
+    w.record(id).worktrees,
+    [
+      { folder: join(w.home.worktrees, id), branch: `sous/${id}` },
+      { folder, branch, frame: "implement.1/~scout", unmade: true },
+    ],
+    "the helper holds its worktree's name from the ask, with nothing made",
   );
 
   assert.equal(approveRun(w.home, id, {}), "Chose the exit approve at implement.1/~scout.");
@@ -113,4 +119,103 @@ test("under ask, a helper with place worktree gets its worktree once the person 
       ["implement.1/~scout", "setup", 0],
     ],
   );
+});
+
+/** The one turn whose step prompt is `prompt`. */
+function turnOf(w: World, prompt: string) {
+  const found = w.turns().filter((line) => promptOf(line) === prompt);
+  assert.equal(found.length, 1, `one turn of ${prompt}`);
+  return found[0]!;
+}
+
+/** Two branches that run at once, each with a helper under ask whose worktree names come out the same: p.1/1/1.1/~1-1-x and p.1/1-1/1-1.1/~x both give <run>-p-1-1-1-1-1-1-x. */
+const TWINS = plan("ticket", [
+  parallel(
+    "p",
+    [agent("1", "Lead one.", { helpers: { mode: "ask", max: 2, depth: 3 } }), agent("1-1", "Lead two.", { helpers: { mode: "ask", max: 2, depth: 3 } })],
+    { exits: [exit("report")] },
+  ),
+  agent("report", "Report."),
+]);
+
+test("two helpers under ask whose worktree names come out the same each get the worktree their approval named, whichever the person approves first", async (t) => {
+  const w = world(t, [
+    { match: "Lead one\\.$", calls: [start("1-1-x", "Find one.", { place: "worktree" })] },
+    { match: "Lead two\\.$", calls: [start("x", "Find two.", { place: "worktree" })] },
+    { match: "Find one\\.$", calls: [handoff("Found one.")] },
+    { match: "Find two\\.$", calls: [handoff("Found two.")] },
+    { match: "The helper 1-1-x is done", calls: [handoff("Led one.")] },
+    { match: "The helper x is done", calls: [handoff("Led two.")] },
+    { match: "Report\\.$", calls: [handoff("Reported.")] },
+  ]);
+  const { id } = startRun(w.home, TWINS, { project: w.projectDir });
+  assert.equal(await w.settled(id), "waiting");
+  // The branch each approval names, by the helper's frame path, in the order the helpers asked.
+  const named = new Map(readEvents(w.run(id)).flatMap((event) => (event.kind === "approval" ? [[event.helper!, event.text.match(/on the new branch (\S+), made from/)?.[1]] as const] : [])));
+  const base = `sous/${id}-p-1-1-1-1-1-1-x`;
+  assert.deepEqual([...named.values()].sort(), [base, `${base}-2`], "the two approvals name two branches");
+
+  // The helper that asked last is approved first, so it makes its worktree first.
+  const [first, last] = [...named.keys()];
+  approveRun(w.home, id, { entry: last! });
+  assert.equal(await w.settled(id), "waiting");
+  approveRun(w.home, id, { entry: first! });
+  assert.equal(await w.settled(id), "done", w.record(id).reason);
+
+  for (const [path, prompt] of [
+    ["p.1/1/1.1/~1-1-x", "Find one."],
+    ["p.1/1-1/1-1.1/~x", "Find two."],
+  ] as const) {
+    const branch = named.get(path)!;
+    const folder = join(w.home.worktrees, branch.slice("sous/".length));
+    assert.equal(turnOf(w, prompt).cwd, folder, `${path} works in the worktree its approval named`);
+    assert.equal(git(folder, "branch", "--show-current"), branch);
+    assert.deepEqual(
+      w.record(id).worktrees.filter((one) => one.frame === path),
+      [{ folder, branch, frame: path }],
+    );
+  }
+});
+
+test("a refused helper keeps the line of its worktree's name, and discard passes over that line, whose folder and branch were never made", async (t) => {
+  const w = world(t, [
+    { match: "Implement the ticket\\.$", calls: [start("scout", "Find the parser.", { place: "worktree" })] },
+    { match: "The person refused", calls: [handoff("Done without it.")] },
+  ]);
+  const torn = join(w.dir, "torn.txt");
+  write(w.projectDir, { "teardown.sh": `#!/bin/sh\npwd -P >> '${torn}'\n` });
+  git(w.projectDir, "add", "teardown.sh");
+  git(w.projectDir, "commit", "--quiet", "-m", "Teardown");
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir, teardown: "teardown.sh" });
+  assert.equal(await w.settled(id), "waiting");
+  assert.equal(approveRun(w.home, id, { exit: "refuse" }), "Chose the exit refuse at implement.1/~scout.");
+  assert.equal(await w.settled(id), "done", w.record(id).reason);
+  assert.equal(w.record(id).result, "Done without it.");
+
+  const run = join(w.home.worktrees, id);
+  const name = `${id}-implement-1-scout`;
+  const folder = join(w.home.worktrees, name);
+  const branch = `sous/${name}`;
+  assert.deepEqual(
+    w.record(id).worktrees,
+    [
+      { folder: run, branch: `sous/${id}` },
+      { folder, branch, frame: "implement.1/~scout", unmade: true },
+    ],
+    "the refused helper keeps its line, with nothing made",
+  );
+  assert.equal(existsSync(folder), false, "no worktree for the refused helper");
+  assert.equal(git(w.projectDir, "branch", "--list", branch), "", "no git branch for the refused helper");
+
+  // Another program then makes a git branch and a folder of that name, which the run never made.
+  git(w.projectDir, "branch", branch);
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "mine.txt"), "mine\n");
+  const real = realpathSync(run);
+  assert.deepEqual(await discardRun(w.home, id), { notes: [] });
+  assert.deepEqual(readFileSync(torn, "utf8").trim().split("\n"), [real], "the teardown ran in the run's worktree only");
+  assert.equal(git(w.projectDir, "branch", "--list", branch).replace(/^[*+ ]+/, ""), branch, "discard leaves the git branch the run never made");
+  assert.equal(readFileSync(join(folder, "mine.txt"), "utf8"), "mine\n", "discard leaves the folder the run never made");
+  assert.equal(existsSync(run), false, "discard removes the run's own worktree");
+  assert.equal(git(w.projectDir, "branch", "--list", `sous/${id}`), "", "discard deletes the run's own git branch");
 });

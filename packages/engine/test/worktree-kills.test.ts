@@ -1,7 +1,9 @@
 // A worker killed while it makes the worktree of a parallel step's branch or of an approved helper
-// with place: worktree, on the fakes with a real worker process (design 8.2, 8.3 and decision 122).
-// The make writes the record's line, which names the frame that holds the worktree, then adds the
-// git branch and the folder, then writes the state's. A kill before or after any of those writes,
+// with place: worktree, on the fakes with a real worker process (design 8.2, 8.3 and decisions 122
+// and 124). The make writes the record's line, which names the frame that holds the worktree, then
+// adds the git branch and the folder, then writes the state's. A helper under ask has its line from
+// the moment its approval is asked, marked unmade, and the make first writes the line without that
+// mark. A kill before or after any of those writes,
 // also one that left the git branch with no folder, resumes: the resume takes up the line, the
 // branch and the folder it finds for that frame, and the run ends done with one worktree and one
 // line per branch or helper. A worktree numbered -2, since another frame holds its name, resumes to
@@ -27,7 +29,7 @@ const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
 interface Point {
   label: string;
   vars: (name: string) => Record<string, string>;
-  /** What the kill left: the record's line, and the git branch with its folder. */
+  /** What the kill left: the record's line that says the make began, and the git branch with its folder. */
   left: { line: boolean; branch: boolean };
   /** True when the test deletes the worktree's folder after the kill, so only the git branch is left. */
   noFolder?: true;
@@ -36,15 +38,18 @@ interface Point {
 /** The saves of run.json and state.json that first name the git branch ending with `name`, as a regular expression. */
 const naming = (name: string) => `"branch": ?"sous/[^"]*-${name}"`;
 
+/** The saves of run.json whose line of the git branch ending with `name` says the make began: the line has its frame and no mark after it, as a regular expression. */
+const making = (name: string) => `${naming(name)},\\s*"frame": ?"[^"]*"\\s*}`;
+
 const POINTS: Point[] = [
   {
-    label: "before the record lists the worktree",
-    vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: naming(name), SOUS_TEST_KILL_BEFORE: "1" }),
+    label: "before the record lists the worktree to make",
+    vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: making(name), SOUS_TEST_KILL_BEFORE: "1" }),
     left: { line: false, branch: false },
   },
   {
-    label: "after the record lists the worktree, before git makes it",
-    vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: naming(name) }),
+    label: "after the record lists the worktree to make, before git makes it",
+    vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: making(name) }),
     left: { line: true, branch: false },
   },
   {
@@ -73,14 +78,19 @@ function turnOf(w: World, prompt: string) {
   return found[0]!;
 }
 
-/** Waits for the killed worker, checks what the kill left of the worktree, and deletes its folder when the point asks for it. */
-async function afterKill(w: World, id: string, pid: number, point: Point, place: { folder: string; branch: string; frame: string }): Promise<void> {
+/**
+ * Waits for the killed worker, checks what the kill left of the worktree, and deletes its folder when
+ * the point asks for it. With `asked`, the worktree is an approved helper's, whose line holds its
+ * name, marked unmade, from the moment its approval was asked (decision 124).
+ */
+async function afterKill(w: World, id: string, pid: number, point: Point, place: { folder: string; branch: string; frame: string }, asked = false): Promise<void> {
   await w.until("the worker to be killed", () => !alive(pid), 15_000);
   assert.equal(shownStatus(w.record(id)), "interrupted");
-  assert.equal(
-    w.record(id).worktrees.some((one) => one.branch === place.branch),
-    point.left.line,
-    point.left.line ? "the kill came after the record listed the worktree" : "the kill came before the record listed the worktree",
+  const lines = w.record(id).worktrees.filter((one) => one.branch === place.branch);
+  assert.deepEqual(
+    lines,
+    point.left.line ? [place] : asked ? [{ ...place, unmade: true }] : [],
+    point.left.line ? "the kill came after the record listed the worktree to make" : "the kill came before the record listed the worktree to make",
   );
   assert.equal(git(w.projectDir, "branch", "--list", place.branch).replace(/^[*+ ]+/, ""), point.left.branch ? place.branch : "", point.left.branch ? "the kill came after git made the branch" : "the kill came before git made the branch");
   if (point.noFolder) rmSync(place.folder, { recursive: true, force: true });
@@ -132,7 +142,7 @@ for (const point of POINTS) {
     assert.equal(await w.settled(id), "waiting");
     withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("implement-1-scout") }, () => approveRun(w.home, id, {}));
     const scout = placeOf(w, id, "implement-1-scout", "implement.1/~scout");
-    await afterKill(w, id, w.record(id).pid!, point, scout);
+    await afterKill(w, id, w.record(id).pid!, point, scout, true);
 
     await resumeRun(w.home, id);
     assert.equal(await w.settled(id), "done", w.record(id).reason);
@@ -197,7 +207,7 @@ for (const point of POINTS) {
     const approval = readEvents(w.run(id)).find((event) => event.kind === "approval");
     assert.ok(approval?.kind === "approval" && approval.text.includes(`on the new branch ${two.branch}, made from`), "the approval names the numbered branch");
     withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("a-1-1-x-2") }, () => approveRun(w.home, id, {}));
-    await afterKill(w, id, w.record(id).pid!, point, two);
+    await afterKill(w, id, w.record(id).pid!, point, two, true);
 
     await resumeRun(w.home, id);
     assert.equal(await w.settled(id), "done", w.record(id).reason);
