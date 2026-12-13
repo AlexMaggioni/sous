@@ -1,11 +1,11 @@
-// Calls answerCall as the program would, and reads an error answer.
+// The input of answerCall for one call of the program, and the sentence of an error answer.
 
 import assert from "node:assert/strict";
-import { answerCall, type ConnectorDefinition } from "../../src/answer.js";
+import type { ProgramInput } from "../../src/answer.js";
 
-/** Calls the program with a verb, a request and an environment. */
-export function call(definition: ConnectorDefinition, verb: string, request: unknown, env: Record<string, string> = {}) {
-  return answerCall(definition, { argv: ["node", "/connectors/example.mjs", verb], stdin: JSON.stringify(request), env });
+/** The program's input for a verb, a request and an environment. */
+export function input(verb: string, request: unknown, env: Record<string, string> = {}): ProgramInput {
+  return { argv: ["node", "/connectors/example.mjs", verb], stdin: JSON.stringify(request), env };
 }
 
 /** The error sentence of an output, after checking that it is an error. */

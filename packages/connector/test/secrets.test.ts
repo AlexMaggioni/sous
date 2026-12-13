@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ConnectorDefinition } from "../src/index.js";
 import type { Delivery } from "../src/index.js";
-import { call, errorOf } from "./helpers/call.js";
+import { answerCall } from "../src/answer.js";
+import { errorOf, input } from "./helpers/call.js";
 
 const delivery: Delivery = { id: "9", source: "example", kind: "labeled", at: "2026-12-13T10:00:00Z", raw: null };
 
@@ -36,26 +37,26 @@ const everyName = { A_TOKEN: "t0k", A_HOOK: "h00k", A_REPORT: "r3p" };
 
 test("each verb gets only the secrets declared for it", async () => {
   const { definition, got } = perVerb({ poll: ["A_TOKEN"], receive: ["A_HOOK"], report: ["A_TOKEN", "A_REPORT"] });
-  assert.equal((await call(definition, "poll", {}, { A_TOKEN: "t0k" })).code, 0);
-  assert.equal((await call(definition, "receive", { headers: {}, body64: "" }, { A_HOOK: "h00k" })).code, 0);
-  assert.equal((await call(definition, "report", reportRequest, everyName)).code, 0);
+  assert.equal((await answerCall(definition, input("poll", {}, { A_TOKEN: "t0k" }))).code, 0);
+  assert.equal((await answerCall(definition, input("receive", { headers: {}, body64: "" }, { A_HOOK: "h00k" }))).code, 0);
+  assert.equal((await answerCall(definition, input("report", reportRequest, everyName))).code, 0);
   assert.deepEqual(got, { poll: [{ A_TOKEN: "t0k" }], receive: [{ A_HOOK: "h00k" }], report: [{ A_TOKEN: "t0k", A_REPORT: "r3p" }] });
 });
 
 test("a verb the map leaves out needs no secret", async () => {
   const { definition, got } = perVerb({ report: ["A_REPORT"] });
-  assert.equal((await call(definition, "poll", {}, {})).code, 0);
-  assert.equal((await call(definition, "receive", { headers: {}, body64: "" }, {})).code, 0);
+  assert.equal((await answerCall(definition, input("poll", {}, {}))).code, 0);
+  assert.equal((await answerCall(definition, input("receive", { headers: {}, body64: "" }, {}))).code, 0);
   assert.deepEqual(got.poll, [{}]);
   assert.deepEqual(got.receive, [{}]);
 });
 
 test("a secret of the verb that runs, missing from the environment, is an error that names it, and the verb does not run", async () => {
   const { definition, got } = perVerb({ poll: ["A_TOKEN"], receive: ["A_HOOK"], report: ["A_TOKEN", "A_REPORT"] });
-  const sentence = errorOf(await call(definition, "poll", {}, { A_HOOK: "h00k", A_REPORT: "r3p" }));
+  const sentence = errorOf(await answerCall(definition, input("poll", {}, { A_HOOK: "h00k", A_REPORT: "r3p" })));
   assert.ok(sentence.includes("A_TOKEN"), sentence);
   assert.ok(!sentence.includes("A_HOOK"), sentence);
-  const reported = errorOf(await call(definition, "report", reportRequest, { A_TOKEN: "t0k", A_REPORT: "" }));
+  const reported = errorOf(await answerCall(definition, input("report", reportRequest, { A_TOKEN: "t0k", A_REPORT: "" })));
   assert.ok(reported.includes("A_REPORT"), reported);
   assert.ok(!reported.includes("A_TOKEN"), reported);
   assert.deepEqual(got, { poll: [], receive: [], report: [] });
@@ -63,7 +64,7 @@ test("a secret of the verb that runs, missing from the environment, is an error 
 
 test("describe lists every name of the map once, in the order they first appear", async () => {
   const { definition } = perVerb({ poll: ["A_TOKEN"], receive: ["A_HOOK", "A_TOKEN"], report: ["A_TOKEN", "A_REPORT", "A_HOOK"] });
-  const output = await call(definition, "describe", {});
+  const output = await answerCall(definition, input("describe", {}));
   assert.deepEqual(output, {
     answer: { name: "example", version: "1.0.0", verbs: ["poll", "receive", "report"], secrets: ["A_TOKEN", "A_HOOK", "A_REPORT"] },
     code: 0,
@@ -84,7 +85,7 @@ for (const { what, secrets, names, defines } of wrongMaps) {
     for (const verb of ["poll", "receive", "report"] as const) if (!defines.includes(verb)) delete definition[verb];
     const requests = { describe: {}, poll: {}, receive: { headers: {}, body64: "" }, report: reportRequest };
     for (const verb of ["describe", ...defines] as const) {
-      const sentence = errorOf(await call(definition, verb, requests[verb], everyName));
+      const sentence = errorOf(await answerCall(definition, input(verb, requests[verb], everyName)));
       assert.ok(sentence.includes(names), `${verb}: ${sentence}`);
       assert.match(sentence, /secrets/, `${verb}: ${sentence}`);
       assert.match(sentence, /^[A-Z].*\.$/, `${verb}: ${sentence}`);
