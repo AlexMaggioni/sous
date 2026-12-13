@@ -154,3 +154,29 @@ test("a run with no tags and no attached files shows neither", async () => {
   expect(plain.querySelector(".meta")).not.toHaveTextContent("Tags");
   expect(plain.querySelector(".meta")).not.toHaveTextContent("Attached");
 });
+
+test("a run with results shows each name with its value on the head, a URL as a link, and a result not saved yet as not yet", async () => {
+  const resulted: RunView = {
+    ...runViews["r-8c1d"]!,
+    id: "r-r3s1",
+    title: "Open the pull request",
+    results: [
+      { name: "pr_url", value: "https://github.com/o/r/pull/7" },
+      { name: "summary", value: "All checks pass." },
+      { name: "later" },
+    ],
+  };
+  const head = await headOf("r-r3s1", { ...runViews, "r-r3s1": resulted });
+  const meta = head.querySelector<HTMLElement>(".meta")!;
+  const results = within(meta).getByText("Results", { exact: false }).closest("span")!;
+  expect([...results.querySelectorAll(":scope > span")].map((one) => one.textContent)).toEqual(["pr_url: https://github.com/o/r/pull/7", ", summary: All checks pass.", ", later: not yet"]);
+  const link = within(results).getByRole("link", { name: "https://github.com/o/r/pull/7" });
+  expect(link).toHaveAttribute("href", "https://github.com/o/r/pull/7");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(within(results).queryAllByRole("link")).toHaveLength(1);
+});
+
+test("a run with no results shows none", async () => {
+  const plain = await headOf("r-8c1d");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Results");
+});
