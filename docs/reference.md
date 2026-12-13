@@ -1128,9 +1128,12 @@ A run `from` a remote: sous asks the remote for its default branch when `branch`
 run. The worktree is made on `sous/<run>` from the fetched commit, and the ref is deleted once the
 worktree exists. The run's scripts, and its helpers' scripts, come from that commit. `from` refuses
 `place: folder`, from the body or from the workflow, with a 400. A remote that does not answer, or
-a branch it lacks, is a 409 such as "The remote origin has no branch gone.", and leaves no run. So
-is a default branch that git would read as an option, and a remote that takes more than 60 seconds
-to list or fetch. sous then kills its git and says "The remote X did not answer within 60 seconds."
+a branch it lacks, is a 409 such as "The remote origin has no branch gone.", and leaves no run.
+sous checks a branch the start names, and the remote's default branch, the same way. It refuses a
+name that starts with `-`, and any name that `git check-ref-format refs/heads/<name>` refuses. A
+named branch it refuses is a 400, and a default branch a 409. A remote that takes more than 60
+seconds to list or fetch is a 409 too. sous then kills its git and says "The remote X did not
+answer within 60 seconds."
 
 Each attached file's name is a plain file name: not empty, with no `/`, not `.` or `..`, and at
 most 255 bytes. Two names that differ only by case or by Unicode form, such as `Notes.md` and
