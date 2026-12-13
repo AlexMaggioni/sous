@@ -71,29 +71,42 @@ The first poll, with no cursor, is the baseline. It answers no deliveries and gi
 as the cursor, or `1970-01-01T00:00:00.000Z` for a team with nothing yet. Turning a trigger on never
 starts a run for old work.
 
-Each later poll reads two lists, each oldest first:
+Each later poll reads two lists, each oldest first, and the names of labels between them:
 
 1. The team's issues updated after the cursor (`issues` with `updatedAt: { gt: <cursor> }`, ordered
    by `updatedAt`), each with its labels and the 20 newest entries of its history (`Issue.history`,
    Linear's `IssueHistory`). When an issue has more new entries than that, the poll reads 50 more a
    page, up to 5 pages, until it reaches the cursor.
-2. The comments created after the cursor and at or before the upper time on the team's issues
+2. The names of labels an entry adds or removes that its issue no longer has, in one request
+   (`issueLabels` with `id: { in: [...] }`). An entry names its labels by id alone.
+3. The comments created after the cursor and at or before the upper time on the team's issues
    (`comments` with `createdAt: { gt: <cursor>, lte: <upper time> }`).
 
-The issues come 10 a page and the comments 50 a page, up to 5 pages each, so one poll reads at most
-50 issues and 250 comments. A list that reaches the cap stops there, and the next poll goes on from
-the last record it read. Nothing is skipped: a busy team takes a few polls to catch up. The
-deliveries come back oldest first.
+The issues come 10 a page and the comments 50 a page. Each list goes on while Linear's
+`pageInfo.hasPreviousPage` says more records come, up to 5 pages, so one poll reads at most 50 issues
+and 250 comments. A list that reaches the cap stops there, and the next poll goes on from the last
+record it read, or from the upper time when that record changed after it. The poll reads that time
+again, and sous drops the events it already had by their ids. A busy team takes a few polls to
+catch up, and no issue or comment is skipped.
+
+One limit stays. A poll reads at most 270 history entries of one issue, the newest ones. An issue
+with more entries than that since the last poll loses the older ones, and the poll writes a line
+to stderr that names the issue. A poll every minute or so keeps far from it.
 
 The pages are small because Linear refuses a query over 10,000 points of complexity. Each field
-costs 0.1 point and each object 1, and a list multiplies its records' points by its page size. A page
-of issues costs about 2,600 points, and a page of comments about 1,600. `test/cost.test.ts` reckons
-each query by those rules. Linear allows an API key 3,000,000 points an hour, so a poll every minute
-uses at most a few percent of it.
+costs 0.1 point and each object 1, and a list multiplies its records' points by its page size. The
+queries select no plain list of records, such as an entry's `addedLabels`: Linear's page counts only
+connections, but if it counted a plain list as 50 records, a page of issues would cost about 26,000.
+A page of issues costs about 2,100 points, a page of comments about 1,600, more history about 450,
+and the names of labels about 300. `test/cost.test.ts` reckons each query by those rules, and again
+with a plain list as 50 records. Linear allows an API key 3,000,000 points an hour. A quiet poll
+costs about 3,800 points, so a poll every minute uses about 230,000 an hour. A poll at every cap
+costs about 19,000.
 
 Linear makes a history entry along with a new issue, such as the one that sets its first state. The
-poll gives `opened` alone for a new issue, as a webhook does: it drops an entry made within a second
-of the issue's creation.
+poll gives `opened` alone for a new issue, as a webhook does: it drops every entry made within a
+second of the issue's creation. That also drops a real change made in that second, such as a label
+an automation adds as the issue is made. A webhook gives that change as `labeled`; a poll does not.
 
 | Kind | From | Id | Actor | Fields |
 |---|---|---|---|---|

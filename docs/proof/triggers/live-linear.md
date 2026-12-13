@@ -129,7 +129,17 @@ Run each command in the project folder.
 | 10 | Wait two polls, then `sous trigger log linear-labeled` | The two report comments give `commented` deliveries marked `bot`, since each ends with the mark, and no run. Your own label gave a run although the key is yours. The label gave its delivery once. |
 | 11 | Stop `sous serve`. Remove the label and add it again. Start `sous serve` | The log gives an `unlabeled` delivery as `filtered` and a `labeled` one as `started`, each once. That is the restart. |
 | 12 | Create a new issue in `SL`, then wait one poll and run `sous trigger log linear-labeled` | One `opened` delivery for the new issue, as `filtered`, and no `updated` delivery for it. The history entry Linear makes with the issue gives nothing. |
-| 13 | `sous trigger off linear-labeled` | The trigger is off. |
+| 13 | Run the curl command below for each query in `packages/connector-linear/src/connector.ts` (`SousLatest`, `SousIssues`, `SousHistory`, `SousLabels`, `SousComments`), with its variables | Each answer has data and no `errors`. Write down the `x-complexity` header Linear gives for each, the query's complexity. Each must be under 10,000, and near the README's figure. If no such header comes, write that down. |
+| 14 | `sous trigger off linear-labeled` | The trigger is off. |
+
+The command for step 13, with `QUERY` set to the query's text and `VARS` to its variables as JSON,
+such as `{"team":"SL","since":"2026-12-01T00:00:00.000Z","page":null}`:
+
+```sh
+jq -n --arg query "$QUERY" --argjson variables "$VARS" '{query: $query, variables: $variables}' |
+  curl -sS -D - https://api.linear.app/graphql -H "authorization: $LINEAR_API_KEY" \
+    -H 'content-type: application/json' --data @-
+```
 
 ## Part B: webhooks
 
