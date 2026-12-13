@@ -55,7 +55,8 @@ function delivery(event, settings) {
 defineConnector({
   name: "stand-in",
   version: "1.0.0",
-  secrets: ["STAND_IN_TOKEN", "STAND_IN_WEBHOOK_SECRET"],
+  // Each verb gets only the secrets it reads (design choice 37).
+  secrets: { poll: ["STAND_IN_TOKEN"], receive: ["STAND_IN_WEBHOOK_SECRET"], report: ["STAND_IN_TOKEN"] },
 
   async poll({ settings, cursor, secrets }) {
     const token = secrets.STAND_IN_TOKEN;

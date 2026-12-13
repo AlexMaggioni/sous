@@ -138,7 +138,7 @@ test("a webhook the service signs is accepted, and one with a changed byte is re
         entry: entry(),
         name: "stand-in",
         verb: "receive",
-        request: { settings: { api: url }, headers: hook.headers, body64: body.toString("base64") },
+        request: { settings: { api: url }, headers: hook.headers, query: {}, body64: body.toString("base64") },
         env,
       });
 
