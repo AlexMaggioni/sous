@@ -1,0 +1,50 @@
+{
+  "verb": "poll",
+  "settings": {
+    "site": "https://acme.atlassian.net",
+    "project": "ENG"
+  },
+  "secrets": {
+    "JIRA_EMAIL": "sous-bot@acme.test",
+    "JIRA_API_TOKEN": "test-token"
+  },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/rest/api/3/search/jql?jql=%28project+%3D+%22ENG%22%29+ORDER+BY+updated+DESC&maxResults=50&fields=updated"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "issues": [
+            {
+              "expand": "",
+              "id": "10002",
+              "self": "https://acme.atlassian.net/rest/api/3/issue/10002",
+              "key": "ENG-2",
+              "fields": {
+                "updated": "2026-12-10T09:00:00.000+0000"
+              }
+            },
+            {
+              "expand": "",
+              "id": "10001",
+              "self": "https://acme.atlassian.net/rest/api/3/issue/10001",
+              "key": "ENG-1",
+              "fields": {
+                "updated": "2026-12-09T12:00:00.000+0000"
+              }
+            }
+          ],
+          "isLast": true
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [],
+    "cursor": "{\"at\":\"2026-12-10T09:00:00.000+00:00\",\"keys\":[\"ENG-2\"]}"
+  }
+}
