@@ -144,7 +144,7 @@ function readPoll(value: Record<string, unknown>, common: CommonPart, problems: 
   if (cursor !== null && !isText(cursor) && !from) {
     problems.add('The key "cursor" must be null, a text, or { "from": "<file name of an earlier case>" }.');
   }
-  const exchanges = readExchanges(value.exchanges, problems);
+  const exchanges = readExchanges(value.exchanges, "poll", problems);
   const expect = value.expect;
   let expected: PollCase["expect"] = { deliveries: [] };
   if (!isObject(expect)) problems.add('The key "expect" must be an object with deliveries, and cursor when you want it checked.');
@@ -188,12 +188,7 @@ function readReceive(value: Record<string, unknown>, common: CommonPart, problem
 
 function readReport(value: Record<string, unknown>, common: CommonPart, problems: Problems): ReportCase {
   const request = value.request;
-  const exchanges = readExchanges(value.exchanges, problems);
-  exchanges.forEach(({ request: sent }, at) => {
-    if (BODY_METHODS.includes(sent.method) && sent.body === undefined && sent.bodyText === undefined) {
-      problems.add(`The key "exchanges[${at}].request.body" is missing. A report case gives the body of each POST, PUT or PATCH.`);
-    }
-  });
+  const exchanges = readExchanges(value.exchanges, "report", problems);
   if (!isObject(request)) {
     problems.add('The key "request" must be an object: the report request, without settings.');
     return { ...common, verb: "report", request: {}, exchanges };
@@ -209,14 +204,23 @@ function readReport(value: Record<string, unknown>, common: CommonPart, problems
   return { ...common, verb: "report", request: { results: {}, ...request }, exchanges };
 }
 
-/** The exchanges of a case, checked. */
-function readExchanges(value: unknown, problems: Problems): Exchange[] {
+/**
+ * The exchanges of a case, checked. Every case with exchanges reads them here, so the body rule of
+ * design 6.4 check 7 holds for each verb: an exchange that is a POST, PUT or PATCH gives its body.
+ */
+function readExchanges(value: unknown, verb: Case["verb"], problems: Problems): Exchange[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     problems.add('The key "exchanges" must be a list of exchanges.');
     return [];
   }
-  return value.map((exchange, at) => readExchange(exchange, `exchanges[${at}]`, problems));
+  const exchanges = value.map((exchange, at) => readExchange(exchange, `exchanges[${at}]`, problems));
+  exchanges.forEach(({ request: sent }, at) => {
+    if (BODY_METHODS.includes(sent.method) && sent.body === undefined && sent.bodyText === undefined) {
+      problems.add(`The key "exchanges[${at}].request.body" is missing. A ${verb} case gives the body of each POST, PUT or PATCH.`);
+    }
+  });
+  return exchanges;
 }
 
 function readExchange(value: unknown, key: string, problems: Problems): Exchange {
