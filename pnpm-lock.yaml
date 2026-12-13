@@ -68,7 +68,11 @@ importers:
 
   packages/sdk: {}
 
-  packages/triggers: {}
+  packages/triggers:
+    dependencies:
+      '@sous-run/connector':
+        specifier: workspace:*
+        version: link:../connector
 
   packages/view:
     dependencies:
@@ -145,6 +149,12 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@22.20.0)(jsdom@29.1.1)(vite@8.3.8(@types/node@22.20.0)(esbuild@0.28.1)(tsx@4.22.4)(yaml@2.9.0))
+
+  test/connectors/stand-in:
+    dependencies:
+      '@sous-run/connector':
+        specifier: workspace:*
+        version: link:../../../packages/connector
 
 packages:
 
