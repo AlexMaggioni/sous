@@ -100,7 +100,7 @@ const quiet = (issuePages: Exchange[]): Exchange[] => [
   {
     request: {
       method: "GET",
-      path: "/projects/acme%2Fapp/issues?updated_after=2026-12-12T00%3A00%3A00.000Z&order_by=updated_at&sort=asc&per_page=40&page=1",
+      path: "/projects/acme%2Fapp/issues?updated_after=2026-12-12T00%3A00%3A00.000Z&order_by=updated_at&sort=asc&per_page=100&page=1",
     },
     response: { status: 200, body: [] },
   },

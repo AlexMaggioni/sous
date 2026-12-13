@@ -106,31 +106,43 @@ the newest comment the token may see, and the newest issue update. Each later po
    `Link` header with `rel="next"`, until a page reaches the mark. It reads 10 pages at most per
    list. With more than 1000 new events of one type since the poll before, the older ones are
    skipped.
-2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc&per_page=40`, the
+2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc&per_page=100`, the
    issues changed since the cursor's time, oldest update first.
 3. `GET /projects/:id/issues?iids[]=...` for the issues of new events that step 2 did not list, in
    lists of 100, two lists at most. An event whose issue is still unread then waits, with the
    events after it in its list, for the next poll.
 4. `GET /projects/:id/issues/:iid/resource_label_events`, up to 10 pages, for each issue of step 2
    in turn, then the next page of the list, while the poll has made fewer than 50 requests. Each
-   next page starts at the last update of the page before, so an issue that changes again during
-   the polls, and moves to the end of the list, moves no other issue past the reads.
+   next page starts at the last update of the page before. An issue that changes again during the
+   polls moves to the end of the list, and the next page starts by time, so no other issue moves
+   past the reads.
 
 A poll makes 50 requests at most: 20 pages of events, the issue list, 2 lists of issues, and the
 label reads and list pages. GitLab.com's Free plan allows 100 API requests a minute, so keep `poll`
 at `1m` or longer there. A poll that has more to read goes on from there the next time.
 
-The cursor is a small JSON text: the mark of each event list, where the next issue list starts,
+When a whole page of the list has one update time, as a bulk edit gives, the next page of that
+time goes by place. A comment on an issue of that time between two pages moves the next page one
+issue on, past an issue. So a poll that read any issue of such a time ends there, and the next poll
+lists that time again from its first page and skips the issues read. A poll that reads none of them
+goes past that time. A poll can list about 4,700 issues of one update time. With more, a poll fails
+with a message that names the project, the time and the issues read, sous logs it and tells you,
+and the label events stop there until some of those issues change.
+
+The cursor is a JSON text: the mark of each event list, where the next issue list starts,
 the issues read since that time, the time after which a label event is new, and the label events
 given after that time. A poll skips an issue it read with the same update. GitLab can show a label
 event a moment after the update that made it, so an issue updated less than 5 seconds before the
 newest time GitLab showed, its `Date` header or the newest update listed, is read once more on the
 next poll. The next issue list starts 5 seconds before that newest time, or where the poll stopped.
 A label event the polls gave stays in the cursor until a poll reaches the end of the list, so it
-never comes twice.
+never comes twice. The cursor is about 160 characters when the polls are caught up. It grows while
+they read a burst and shrinks after: it reached 34,000 characters during a burst of 1,000 issues,
+73,000 during 1,000 issues of one update time, and 162,000 during 2,200 of one time.
 
 With quiet event lists, a poll reads the label events of about 45 issues, so a burst of N changed
-issues takes about N / 45 polls. Without a `Date` header, as in a recording, each issue of a burst
+issues takes about N / 45 polls. Issues of one update time take longer past the first page, since
+each poll lists that time again from its first page: 1,000 took 24 polls, and 2,200 took 63. Without a `Date` header, as in a recording, each issue of a burst
 shorter than 5 seconds is read twice, so the burst takes twice as many polls. The deliveries of a
 poll come oldest first.
 

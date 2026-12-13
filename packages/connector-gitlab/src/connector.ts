@@ -32,8 +32,11 @@ const PER_PAGE = 100;
  */
 const POLL_REQUESTS = 50;
 
-/** The issues one page of the issue list gives. */
-const ISSUE_PAGE = 40;
+/** The issues one page of the issue list gives, the most GitLab allows. */
+const ISSUE_PAGE = 100;
+
+/** The requests a poll makes before its label reads when nothing waits: a page of each event list and the issue list. */
+const QUIET = 3;
 
 /** The most lists of 100 issues a poll reads for the issues of new events. */
 const IID_READS = 2;
@@ -358,26 +361,50 @@ interface Pass {
 }
 
 /**
- * Reads the label events of the issues updated since the cursor, oldest update first, from the
- * first page of the list, while the poll has requests left. It skips an issue the cursor read with
- * the same update and no second read due. Each next page starts at the last update of the page
- * before, so an issue updated again, which moves to the end of the list, moves no other issue past
- * it; only when a whole page shares one update does it take the next page of that time.
+ * Reads the label events of the issues updated since the cursor, oldest update first, while the
+ * poll has requests left. It skips an issue the cursor read with the same update and no second read
+ * due, and an issue it read itself. Each next page starts at the last update of the page before. An
+ * issue updated again moves to the end of the list, and the next page starts by time, so it moves
+ * no issue past the reads. A tie is a whole page with one update time. The next page of a tie is
+ * the next page of that time by place, and a comment on an issue of the tie between two pages moves
+ * that page one issue on, past an issue. So a pass that read any issue of a tie ends at the tie's
+ * time, at the tie's end or when its requests run out, and the next poll lists the tie again from
+ * its first page. A pass that reads no issue of the tie goes past it. A quiet poll, one whose event
+ * lists took a page each, that runs out of requests in a tie and read no issue of it throws: the
+ * tie holds more issues than one poll can list. A busier poll stops at the tie, so its events come,
+ * and the next quiet poll throws.
  */
-async function labelPass(api: Api, cursor: Cursor, first: IssuePage, context: Context): Promise<Pass> {
+async function labelPass(api: Api, cursor: Cursor, first: IssuePage, context: Context, quiet: boolean): Promise<Pass> {
   const known = new Map(cursor.read.map(([iid, updated, due]) => [iid, { updated, due }]));
   const pass: Pass = { deliveries: [], read: new Map(), seen: new Map(cursor.seen), resume: null, now: 0 };
   let listed = first;
   let at = cursor.issues;
   let page = 1;
+  // The update time the pass pages by position, with the issues of it read before and read now.
+  let tie: { time: string; before: number; now: number } | null = null;
+  const stop = (resume: string): Pass => {
+    if (quiet && tie && tie.now === 0 && Date.parse(resume) === Date.parse(tie.time)) {
+      throw new Error(
+        `GitLab project ${api.settings.project} has more issues updated at ${tie.time} than one poll can list in ` +
+          `${POLL_REQUESTS} requests, so its label events stop at the ${tie.before} issues of that time the polls read. ` +
+          "Editing some of the others lets the polls go on.",
+      );
+    }
+    return { ...pass, resume: tie && tie.now > 0 ? tie.time : resume };
+  };
   for (;;) {
     pass.now = Math.max(pass.now, listed.date, ...listed.issues.map((issue) => Date.parse(issue.updated_at)));
     for (const issue of listed.issues) {
       const was = known.get(issue.iid);
       const same = was !== undefined && Date.parse(was.updated) === Date.parse(issue.updated_at);
-      if (pass.read.has(issue.iid) || (same && !was.due)) continue;
+      const inTie = tie !== null && Date.parse(issue.updated_at) === Date.parse(tie.time);
+      if (pass.read.has(issue.iid)) continue;
+      if (same && !was.due) {
+        if (inTie && tie) tie.before += 1;
+        continue;
+      }
       const events = await labelEvents(api, issue.iid);
-      if (!events) return { ...pass, resume: issue.updated_at };
+      if (!events) return stop(issue.updated_at);
       for (const event of events) {
         if (Date.parse(event.created_at) <= Date.parse(cursor.labels) || pass.seen.has(event.id)) continue;
         pass.seen.set(event.id, event.created_at);
@@ -385,18 +412,36 @@ async function labelPass(api: Api, cursor: Cursor, first: IssuePage, context: Co
         if (delivery) pass.deliveries.push(delivery);
       }
       pass.read.set(issue.iid, { updated: issue.updated_at, again: same });
+      if (inTie && tie) tie.now += 1;
+    }
+    const last = listed.issues.at(-1)?.updated_at;
+    const tieEnds = !listed.more || (last !== undefined && Date.parse(last) > Date.parse(at));
+    if (tie && tieEnds) {
+      if (tie.now > 0) return { ...pass, resume: tie.time };
+      tie = null;
     }
     if (!listed.more) return pass;
-    const last = listed.issues.at(-1)?.updated_at;
-    if (last !== undefined && Date.parse(last) > Date.parse(at)) {
+    if (tieEnds && last !== undefined) {
       at = last;
       page = 1;
     } else {
       page += 1;
+      if (!tie) tie = { time: at, ...countTie(listed.issues, at, pass) };
     }
-    if (api.used >= POLL_REQUESTS) return { ...pass, resume: at };
+    if (api.used >= POLL_REQUESTS) return stop(at);
     listed = await issuesSince(api, at, page);
   }
+}
+
+/**
+ * The issues of a page at the tie's time that the polls before read, and that this pass read. Each
+ * issue of the page is one or the other, since the pass read every issue it did not skip.
+ */
+function countTie(issues: GitLabIssue[], time: string, pass: Pass): { before: number; now: number } {
+  const at = issues.filter((issue) => Date.parse(issue.updated_at) === Date.parse(time));
+  const now = at.filter((issue) => pass.read.has(issue.iid)).length;
+  const before = at.length - now;
+  return { before, now };
 }
 
 /**
@@ -442,7 +487,7 @@ async function poll({ settings, cursor: text, secrets }: PollCall): Promise<Poll
   const first = await issuesSince(api, cursor.issues, 1);
   const issues = new Map(first.issues.map((issue) => [issue.iid, issue]));
   const given = await eventsToGive(api, lists, issues, context);
-  const pass = await labelPass(api, cursor, first, context);
+  const pass = await labelPass(api, cursor, first, context, api.used <= QUIET);
   const deliveries = [...pass.deliveries];
   for (const event of given.events) {
     const iid = iidOf(event);
