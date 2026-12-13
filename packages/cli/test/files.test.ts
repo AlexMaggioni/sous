@@ -96,13 +96,12 @@ test("doctor fails until the skill is installed, and skill install, status and u
 
   // The copy sous 0.2.0 installed for Claude Code, with its mark, which install replaces (decision 106).
   mkdirSync(claude, { recursive: true });
-  writeFileSync(join(claude, "SKILL.md"), "---\nname: sous\n---\nThe skill of sous 0.2.0, with --team.\n");
+  writeFileSync(join(claude, "SKILL.md"), "---\nname: sous\n---\nThe skill of sous 0.2.0, with its old commands.\n");
   writeFileSync(join(claude, ".sous.json"), `${JSON.stringify({ version: "0.2.0" })}\n`);
   const installed = await w.sous("skill", "install");
   assert.deepEqual(Object.values(installed), [0, `The sous skill of sous 0.2.0 is installed:\n  Claude Code: ${claude}\n  Codex: ${codex}\nA session that starts from now on loads it.\n`, ""]);
   for (const place of [claude, codex]) {
-    assert.match(readFileSync(join(place, "SKILL.md"), "utf8"), /^---\nname: sous\n/);
-    assert.ok(!readFileSync(join(place, "SKILL.md"), "utf8").includes("--team"), `${place} holds the skill of this sous`);
+    assert.equal(readFileSync(join(place, "SKILL.md"), "utf8"), readFileSync(new URL("../skill/sous/SKILL.md", import.meta.url), "utf8"), `${place} holds the skill of this sous`);
     assert.deepEqual(JSON.parse(readFileSync(join(place, ".sous.json"), "utf8")), { version: "0.2.0" });
   }
   // What the skill says a tell and a hands-off run do, as design 6.5, 6.7, 6.8 and decision 107 have

@@ -1,5 +1,7 @@
 # Design of the new sous page
 
+Its rules for the page's look, motion and access still hold. What the page shows is in `docs/features/steps/DESIGN.md` 10.4 and its decisions.
+
 This file is stage 1 of `PLAN.md`. It gives the JSON the page reads, the routes, the backend
 changes, the files, the tests and the commit order for mock E. PLAN.md holds the goal, the owner's
 decisions and the gates. Paths in `packages/cli/src` are named without that prefix. Section 10

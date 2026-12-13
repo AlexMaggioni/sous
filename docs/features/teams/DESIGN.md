@@ -1,5 +1,7 @@
 # Teams: a simpler sous
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 Status: the `sous` command since the switch on 2026-12-04. Steps 1 to 4 are built, and so is
 step 5 but for its real run on a real repository. That run of `implement-ticket` and the week of
 use, two of the proofs that choice 2 of 2026-12-03 names, are still to do.

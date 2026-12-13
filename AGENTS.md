@@ -1,20 +1,22 @@
 # Repository agent instructions
 
-This repository is sous: a command that runs a team of agent sessions in the background, on one
-person's own machine. `NOTICE` names the code it started from.
+This repository is sous: a command that runs workflows of agent sessions, scripts and approvals in
+the background, on one person's own machine. `NOTICE` names the code it started from.
 
 ## What to read first
 
 - `README.md`: what sous does, how to install it, and a tour of the features.
-- `docs/features/teams/DESIGN.md`: how a run works, and each choice made while building it.
+- `docs/features/steps/DESIGN.md`: how a run works, and each choice made while building it.
+- `docs/reference.md`: every command, file, API call and MCP tool.
 - `docs/history/`: how the code came to its shape, and the proofs that the behavior held.
 
 The code and its tests are the current state. When prose and code disagree, fix the prose.
 
 ## Rules
 
-- The repository has three packages: `cli` (the `sous` command, which serves the page),
-  `harnesses` (a turn on Claude Code or Codex) and `view` (the page `sous serve` sends). The
+- The repository has five packages: `engine` (the runs, the workflow reader and the server),
+  `harnesses` (a turn on Claude Code or Codex), `sdk` (the API's types and its client), `cli`
+  (the `sous` command, `sous mcp` and the skill) and `view` (the page `sous serve` sends). The
   architecture test keeps their imports, outside libraries and exports in line.
 - The architecture test lives in `test/architecture.test.mjs`. Change its tables only in a commit
   of their own, and never to turn a red test green.
@@ -28,7 +30,8 @@ The code and its tests are the current state. When prose and code disagree, fix 
   never imports a path in another package.
 - Never weaken a test to make a change pass.
 - Keep docs plain and short. No emojis.
-- `docs/proof/` and `docs/history/` record past runs. Leave their old names as they are.
+- `docs/proof/` and `docs/history/` record past runs. Leave their old names as they are. The
+  designs in `docs/features/` other than `steps` describe sous before the step model.
 
 ## Development
 

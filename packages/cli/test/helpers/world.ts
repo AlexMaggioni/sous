@@ -6,8 +6,8 @@
 //
 // The world lives in a new folder inside HOME, which test/with-temp-home.mjs points at a temp
 // folder. Each world's server listens on a free port of its own, set in its config.json. Every rule
-// lists its `calls`, since a fake turn with no calls on sous's server calls a tool named report by
-// itself. `calls: []` is a silent turn.
+// lists its `calls`, since a fake turn with no calls on sous's server calls handoff by itself.
+// `calls: []` is a silent turn.
 
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

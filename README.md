@@ -25,45 +25,44 @@
   <sub>A run on the page that <code>sous serve</code> opens, with sample data.</sub>
 </p>
 
-With `sous`, you pick the members of a team and say who can hand work to whom. Where it matters,
-you add a check that has to pass before the work moves on, like your test suite. The agents handle
-the rest. They pass the work along, send it back when it isn't done, and come to you when they
-need a decision.
+With `sous`, you write down how a piece of work should go, as steps in a YAML file. A step can be
+an agent session, a script, your approval, another workflow, or a few steps at once. Each step
+lists where the work can go next, and the agent picks the exit that fits when it hands off. Where
+it matters, you put a check in the way, like your test suite, and the work doesn't move on until
+it passes.
 
-Each member is a real Claude Code or Codex session, with your agent files and your login, so a team
-can do anything your own sessions can. You don't have to learn the commands, either. `sous` is an
-agent-native CLI that comes with a skill, so you can ask the agent you already use for a team in
-plain words. That agent starts the run and brings you every question the team asks.
+Each agent step is a real Claude Code or Codex session, with your login and your own settings, so
+a step can do anything your own sessions can. You don't have to learn the commands, either. `sous`
+comes with a skill, so you can ask the agent you already use to start a run in plain words. It
+starts the run, waits in the background, and brings you every question a step asks.
 
 ## Why `sous`
 
 If you use Claude Code or Codex for real work, you've probably been the go-between. You ask one
-session for a change, paste what it says into another, carry the answer back, run the tests, and
-go around again. `sous` does that carrying for you.
+session for a plan, paste it into another, carry the answer back, run the tests, and go around
+again. `sous` does that carrying for you, and it does it the same way every time.
 
-- **Members talk to each other.** They hand off work with a message and share a notes file. Any
-  member can start a helper for a side task, even a whole team from a workflow file it just wrote.
-  It picks the program, model and effort each helper runs on, and whether it gets a worktree, and
-  the helper's answer comes back to it as a message, with a count of its helpers that still work.
-  A helper's questions go to the member that started it, which passes on to you what it can't
-  answer. Only an approval comes straight to you. If you stop one helper, the member that started
-  it gets a message and stops waiting for it. `sous status --tree <run>` shows the whole tree, one
-  line per run, with what each one runs on. The skill that comes with `sous` tells the member
-  which shape fits the task, where each helper works, and how to wait for them.
-- **No steps to write.** Inside the handoffs you allow, the agents choose the order, and work goes
-  back and forth as often as it needs to.
-- **Checks the agents can't skip.** Put a check on a handoff, such as your tests. The handoff goes
-  through only if it passes, and when it fails, the member gets the output back and has to fix the
-  cause. So when a team tells you the tests pass, `sous` ran them.
-- **Claude Code and Codex on one team.** A Codex agent can check what a Claude Code agent wrote.
-  A member without an agent file runs on either one, with `harness: codex` in the workflow or
-  `--set harness=codex` on the command line. Both use your own logins. There's no service to host
-  and no API key to add. `sous catalog` shows which of the two is ready on your machine, with the
-  models it lists, and the workflows and agents a run here can use.
-- **It runs in the background.** Several teams can work at once, each in a git worktree of its own.
-  You can join any member's session in your terminal and talk to it, and the run carries on when
-  you leave. Turn on a workflow's cron line and it'll start on its own while `sous serve` runs,
-  like a scout that picks up new tickets every hour and starts a team on each.
+- **The steps are yours, the choices are the agent's.** You say which steps exist and where each
+  one can lead. Inside that, the agent decides: a reviewer sends the work back to the implementer
+  or on to the next step, and a loop goes around as often as it needs to, up to the cap you set.
+- **Checks the agents can't skip.** Put a script on a step's handoff, such as your tests. The
+  handoff goes through only when the script passes. When it fails, the agent reads the output and
+  keeps working in the same turn. So when a run tells you the tests pass, `sous` ran them.
+- **Files that carry the work.** A step can be asked to save a plan, a list of findings or a JSON
+  verdict, and a later step gets those files as its inputs. `sous` checks that each file is there,
+  and that a JSON file matches its schema, before the step can hand off.
+- **You decide where it counts.** An approval step stops the run and waits for you, with the files
+  you should read. Approve it, or send the work back with a note. An agent's question reaches you
+  word for word, and your answer goes back into the same session.
+- **Helpers on demand.** An agent can start a helper for a side task, a single session or a whole
+  workflow, and pick the agent, model and folder it runs in. The helper's answer comes back as a
+  message, and its questions go to the agent that started it, unless you answer them first.
+- **Claude Code and Codex in one run.** A Codex reviewer can check what a Claude Code implementer
+  wrote. Both run on your own logins, so there's no service to host and no API key to add.
+- **It runs in the background.** Several runs can work at once, each in a git worktree of its own.
+  You can join any step's session in your terminal and talk to it, and the run carries on when you
+  leave. Each run has a process of its own, and if one dies, say when your machine restarts, the
+  server resumes that run once it's back.
 
 ## Get started
 
@@ -75,91 +74,141 @@ Install `sous`, then give its skill to Claude Code and Codex:
 ```sh
 npm install --global @sous-run/cli
 sous skill install
+sous doctor
 ```
+
+`sous doctor` tells you whether git, Node.js, both agents, the server and the skill are ready, and
+what to do about anything that isn't.
 
 Now open your agent in a project and ask. For example:
 
 ```text
 Use sous to find why the date test fails, and fix it.
-Use sous with my implementer and reviewer agents to add a CSV export.
 Run the ticket workflow on TK-142 with sous, and tell me when it needs me.
 Write a sous workflow for our release notes, with a writer and my approval at the end.
 ```
 
-Your agent starts the run, gives you its id, and waits in the background while the team works. If
-a member asks you something, you see the question word for word, and your answer goes back to that
-member. Your agent answers or approves in your place only if you told it to. Once the run ends, it
-reads the result and the diff and tells you what it checked.
+Your agent starts the run, gives you its id, and waits while the steps work. It answers or
+approves in your place only if you told it to. Once the run ends, it reads the result and the
+files the steps saved, and tells you what happened.
 
-Members run unattended, and `sous` allows their tool requests unless an agent file refuses the
-tool. A worktree isn't a sandbox either, so read
-[what members may do](docs/reference.md#what-members-may-do) before your first run. Upgrading from
-0.1.0? Do the [upgrade steps](CHANGELOG.md#upgrading-from-010) while you're still on 0.1.0.
+Would you rather type it yourself? `sous init` writes a working `ticket` workflow into your
+project, with its agents and a test script:
 
-## Teams you can build
+```sh
+sous init
+sous run ticket --ticket "The count is wrong for an empty list." --wait
+```
 
-You describe the team each task needs: a prompt for one session, a list of agents, or a workflow
-file with routes and checks. Here are three from the [examples](examples/README.md).
+A step's agent works unattended with no permission prompt, and a worktree isn't a sandbox, so read
+[what a step can do](docs/reference.md#what-a-step-can-do) before your first run. Coming from
+0.2.0? The [upgrade steps](CHANGELOG.md#upgrading-from-020) are short.
 
-**A ticket team.** The implementer can reach the reviewer only once the tests pass. Each review
-starts in a fresh session, and the verifier commits on the way out.
+## Workflows you can build
+
+Here are three from the [examples](examples/README.md).
+
+**A ticket, from plan to wrap-up.** It's the workflow `sous init` writes. A planner writes the
+plan, and you approve it or send it back. The implementer can't hand off until the tests pass. Two
+reviewers then read the change at once, one for bugs and one for missing tests, and a fresh session
+decides whether it ships.
 
 ```mermaid
 flowchart LR
-  implementer -- "tests pass" --> reviewer
-  reviewer --> implementer
-  reviewer --> verifier
-  verifier --> implementer
-  verifier -- "commit" --> done([done])
+  plan --> approve-plan([you approve])
+  approve-plan -- revise --> plan
+  approve-plan -- approve --> implement
+  implement -- "tests.sh passes" --> review
+  subgraph review [review, in parallel]
+    correctness
+    tests
+  end
+  review --> decide
+  decide -- "a blocker" --> implement
+  decide --> wrap-up
+  wrap-up --> done([done])
 ```
 
-**Mail replies you approve.** A sorter goes through the inbox and a writer drafts the replies, then
-stops for your approval. Approve, and a script saves the drafts to a file. Send them back with a
-note, and the writer tries again.
+Here's how the start of it reads:
 
-```mermaid
-flowchart LR
-  sorter[mail-sorter] --> writer[mail-writer]
-  writer -- "asks your approval" --> you([you])
-  you -- "approve, or send back" --> writer
-  writer -- "save the drafts" --> done([done])
+```yaml
+inputs:
+  ticket: { type: string, required: true }
+context: |
+  You work on the repository in your folder. This run delivers one ticket:
+
+  {{ticket}}
+steps:
+  - id: plan
+    agent: planner
+    prompt: Read the code the ticket touches and write the plan.
+    outputs:
+      plan.md: The plan, as numbered steps, each with the files it changes and how to test it.
+
+  - id: approve-plan
+    approval: Read the plan. Approve it, or send it back with a note.
+    inputs: [plan/plan.md]
+    to:
+      - step: implement
+        name: approve
+      - step: plan
+        name: revise
+        when: The plan needs changes. The note says which.
+
+  - id: implement
+    agent: implementer
+    prompt: Implement the plan with its tests, then commit your work on this branch.
+    inputs: [plan/plan.md]
+    handoff:
+      - .sous/scripts/tests.sh
+    max_entries: 3
 ```
 
-**A lead that starts its own teams.** A planner splits a design into tickets. The lead then starts
-a ticket team for each one, every team in a worktree of its own, and lands their work as they
-finish.
-
-```mermaid
-flowchart LR
-  planner[build-planner] --> lead
-  lead -. starts .-> t1[ticket team]
-  lead -. starts .-> t2[ticket team]
-  lead -. starts .-> t3[ticket team]
-  lead --> done([done])
-```
-
-Each of these is a single Markdown file. The frontmatter lists the members and their routes, and
-the body is the brief every member reads. Here's the whole ticket team:
+Each agent is a Markdown file in `.sous/agents`, and the same file runs on Claude Code and on
+Codex. Its frontmatter picks the model, the effort, the skills, the MCP servers and the tools, and
+its body is the role:
 
 ```md
 ---
-inputs:
-  ticket: { type: string, required: true }
-start: implementer
-team:
-  implementer:
-    to:
-      reviewer: { run: scripts/tests.sh }
-  reviewer:
-    fresh: true
-    to: [implementer, verifier]
-  verifier:
-    to:
-      implementer: {}
-      done: { run: scripts/commit.sh }
+description: Writes the change and its tests.
+effort: high
+avatar: { shape: hex, color: teal }
 ---
-Implement this ticket: {{ticket}}
+You implement one plan at a time, tests first. Run the tests before you hand off, and say in your
+message what you ran.
 ```
+
+Your existing Claude Code and Codex agent files work by name too.
+
+**Mail replies you approve.** A sorter goes through the inbox and a writer drafts the replies, then
+the run waits for your approval. Approve, and a script saves the drafts to a file. Send them back
+with a note, and the writer tries again.
+
+```mermaid
+flowchart LR
+  sort --> write
+  write --> approve-drafts([you approve])
+  approve-drafts -- redraft --> write
+  approve-drafts -- approve --> save
+  save --> done([done])
+```
+
+**A lead that starts its own runs.** A planner splits a design into tickets. The lead then starts
+a ticket workflow as a helper for each one, every helper in a worktree of its own, and lands their
+work as they finish.
+
+```mermaid
+flowchart LR
+  check-env --> plan
+  plan --> lead
+  lead -. starts .-> t1[build-ticket]
+  lead -. starts .-> t2[build-ticket]
+  lead -. starts .-> t3[build-ticket]
+  lead --> done([done])
+```
+
+Run `sous check <workflow>` after each change to a file. It names each problem and each warning,
+and a workflow with a problem won't start.
 
 ## Follow every run on one page
 
@@ -174,9 +223,9 @@ from there.
   </picture>
 </p>
 
-Open a run to see the team as a graph, with the conversation beside it. Click a member to see what
-it's working on, and press Join to open its own Claude Code or Codex session in your terminal. A
-helper's card says why its starter started it, what it runs on, and the folder it works in.
+Open a run to see its steps as a graph, with every event beside it. Click a step to read each of
+its visits: the message it got, the message it handed off, its scripts' output and its files. From
+there you can read the session's whole transcript, or press Join to open it in your terminal.
 
 <p align="center">
   <picture>
@@ -188,14 +237,33 @@ helper's card says why its starter started it, what it runs on, and the folder i
 You can also start runs from the page and browse the workflows, agents, skills, and MCP servers in
 your projects.
 
+## Drive it from anywhere
+
+Everything goes through one local server, which the first command that needs it starts in the
+background. The page, the `sous` command, your agent and your own code all call the same API.
+
+- An agent without the skill can use the MCP server: `claude mcp add sous -- sous mcp`.
+- Your own scripts can use the SDK, `@sous-run/sdk`:
+
+```ts
+import { connect } from "@sous-run/sdk/node";
+
+const sous = await connect();
+const { id } = await sous.runs.start({
+  project: process.cwd(),
+  workflow: "ticket",
+  inputs: { ticket: "The count is wrong for an empty list." },
+});
+const run = await sous.runs.wait(id);
+console.log(run.status, run.result);
+```
+
 ## Learn more
 
-Anything your agent or the page does, you can also do yourself with a `sous` command.
-
-- [The reference](docs/reference.md) covers the commands, the options of a workflow file, and
-  what members may do.
+- [The reference](docs/reference.md) covers every command, the workflow and agent files, the run
+  folder, the API, the MCP tools and the SDK.
 - [The examples](examples/README.md) are ready to run or copy.
-- [The design](docs/features/teams/DESIGN.md) explains how a run works and why it's built that
+- [The design](docs/features/steps/DESIGN.md) explains how a run works and why it's built that
   way.
 - [The changelog](CHANGELOG.md) lists what changed in each version.
 

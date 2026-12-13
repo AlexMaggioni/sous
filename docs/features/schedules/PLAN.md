@@ -1,5 +1,7 @@
 # Schedules and the `sous:` line: goal, plan and process
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 This file is the brief for building schedules and the `sous:` line. It holds what the owner
 decided, the behavior to build, where it goes in the code, the process, the stages and the gates
 that say the work is done. Read it before each stage, and after any loss of context. When the code

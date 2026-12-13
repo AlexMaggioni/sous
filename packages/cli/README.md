@@ -1,13 +1,14 @@
 # @sous-run/cli
 
-The `sous` command. `sous` runs teams of Claude Code and Codex agents on your own machine. You pick
-the members and say who can hand work to whom. Where it matters, you add a check that has to pass
-before the work moves on, like your test suite. The agents handle the rest. They pass the work
-along, send it back when it isn't done, and come to you when there's a decision only you can make.
+The `sous` command. `sous` runs workflows of Claude Code and Codex agents on your own machine. A
+workflow is a YAML file of steps: an agent session, a script, your approval, another workflow, or a
+few steps at once. Each step lists where the work can go next, and the agent picks the exit that
+fits. Where it matters, a script such as your test suite has to pass before the work moves on, and
+an approval waits for you.
 
-Each member is a real Claude Code or Codex session, and a team works in the background, in a git
+Each agent step is a real Claude Code or Codex session, and a run works in the background, in a git
 worktree on a branch of its own. You don't have to type these commands yourself. The package comes
-with a skill, in `skill/sous`, so the agent you already work with can start a team, follow it and
+with a skill, in `skill/sous`, so the agent you already work with can start a run, follow it and
 bring you its questions. `sous skill install` copies it into the skills folder of Claude Code and
 of Codex.
 
@@ -16,32 +17,34 @@ newer, or Codex 0.169.x.
 
 ```sh
 npm install --global @sous-run/cli
+sous init                               # a ticket workflow, its agents and a test script
+sous run ticket --ticket "Fix the date" # a run of .sous/workflows/ticket.yaml
 sous run "Fix the failing date test."   # one session in a new worktree
-sous run ticket --ticket TK-1           # a team, from .sous/workflows/ticket.md
 sous status                             # what needs you first, then what runs
 sous serve                              # the page, at http://127.0.0.1:4318
 ```
 
 `sous help` lists the commands. The
-[repository's README](https://github.com/AlexMaggioni/sous#readme) shows what a team and the page
-can do, [the reference](https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md) has the
-options, and [the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/teams/DESIGN.md)
-records each choice.
+[repository's README](https://github.com/AlexMaggioni/sous#readme) shows what a workflow and the
+page can do, [the reference](https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md) has
+the details, and
+[the design](https://github.com/AlexMaggioni/sous/blob/main/docs/features/steps/DESIGN.md) records
+each choice.
 
 ## Files of a run
 
 The home is `~/.sous`, or the folder `SOUS_HOME` names. A run's files are in `<home>/runs/<run>`:
-`run.json` (the record), `messages.jsonl` (the thread), `members.json` (each member's session and
-turns), `transcripts/<member>.jsonl`, `worker.log`, and `lock` while a process writes. Its
-worktree is `<home>/worktrees/<run>`, on the branch `sous/<run>`.
+`run.json` (the record and the plan), `state.json` (where each step is), `events.jsonl` (what
+happened), `worker.log`, `lock` while a process writes, and `steps/<step>/<n>/` for each entry of
+a step, with the message it got, its transcript, its scripts' output, its handoff message and its
+artifacts in `out/`. Its worktree is `<home>/worktrees/<run>`, on the branch `sous/<run>`.
 
 ## Tests
 
-`pnpm --filter @sous-run/cli test` runs the stories of the design and the other tests on the fake
-programs in `test/fakes`, with no credentials. The same stories run on the real `claude`, on Haiku
-at low effort, with `SOUS_LIVE=1`. The header of `test/live/stories.test.ts` shows how.
-`test/live/walkthroughs.test.ts` runs the three walk-throughs of dynamic workflows the same way,
-on `claude` and `codex`.
+`pnpm --filter @sous-run/cli test` runs the commands, `sous mcp` and the page's browser stories
+against a real server on the fake programs in `test/fakes`, with no credentials. The last test of
+`test/pack.test.ts` packs `sous` and installs it from the npm registry, with `SOUS_PACK=1`. Its
+header shows how.
 
 ## Inside
 

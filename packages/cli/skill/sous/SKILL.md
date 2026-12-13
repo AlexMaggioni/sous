@@ -1,6 +1,6 @@
 ---
 name: sous
-description: Start, follow and answer sous runs, and write their workflow files. sous is the next version of sous, installed beside it. It runs a team of Claude Code and Codex agent sessions in the background on this machine, step by step, as a YAML workflow says. Use when the user mentions sous, or a run or a workflow of sous.
+description: Start, follow and answer sous runs, and write sous workflow and agent files. sous runs Claude Code and Codex agent sessions in the background on this machine, step by step, as a YAML workflow says. Use when the user mentions sous, a run or a workflow, asks to run agents in the background, or asks what their runs are doing.
 ---
 
 # sous
@@ -144,13 +144,41 @@ steps:
   step the run is done.
 - `outputs` are files the step must save. `inputs: [plan/plan.md]` gives a later step that file.
 - `handoff` scripts run when the agent hands off. The first one that fails refuses the handoff,
-  and the agent reads the script's output and goes on in the same turn.
+  and the agent reads the script's output and goes on in the same turn. They run on every handoff
+  of the step, whatever exit the agent picks.
+- A `script` step runs a file of the project, and a `run` step a bash line. Exit code 0 takes
+  `to`, and any other code takes `on_fail`. With no `on_fail`, the run is blocked until
+  `sous resume`. Its stdout is the message the next step gets.
 - `max_entries` caps how many times a run enters a step, so a loop cannot run forever.
 - `defaults` sets the settings of every agent step, such as `agent`, `model`, `effort` or
   `harness`, and a step can set its own.
+- `{{name}}` puts an input's value in `context`, a prompt, an approval, a `run` line or `with`.
+- An agent can start helpers for side tasks with its tool `start`, unless the step says
+  `helpers: off`. `helpers: { mode: "on", max: 20 }` raises the cap of 8 helpers per entry.
 
-Run `sous check <workflow>` after each change. It names each problem, then each warning, and a
-workflow with a problem does not start.
+An agent file is `.sous/agents/<name>.md`, Markdown with frontmatter. The body is the role, and
+the frontmatter takes `description`, `harness`, `model`, `effort`, `skills`, `mcp_servers`,
+`tools` (`allow` and `deny`) and `avatar`:
+
+```md
+---
+description: Writes the change and its tests.
+model: sonnet
+effort: high
+---
+You implement one plan at a time, tests first. Run the tests before you hand off.
+```
+
+A step's `agent: implementer` is the first file of that name in `.sous/agents`, `~/.sous/agents`,
+then the `.claude/agents` and `.codex/agents` folders. A name with no file is a problem, so leave
+`agent` out for a plain session.
+
+Run `sous check <workflow>` or `sous check <agent>` after each change. It names each problem,
+then each warning, and a workflow with a problem does not start.
+
+`--set model=opus` or `--set review.effort=high` on `run` changes a setting for one run, and on
+`resume` for the rest of it. `--env-file <file>` adds its variables to the run's sessions and
+scripts. The project's `.sous/secrets.env` reaches the scripts only, never a session.
 
 ## The MCP server
 

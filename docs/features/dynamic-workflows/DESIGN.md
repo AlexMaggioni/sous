@@ -1,5 +1,7 @@
 # Dynamic workflows
 
+This describes sous before the step model. `docs/features/steps/DESIGN.md` describes sous now.
+
 This is the design and the build plan for GitHub issue #14. It holds all the build needs: the
 goal, the owner's decisions, the open points, the exact texts an agent sees, the record, the
 skill, the stages and their tests. Read it in place of the council's files.

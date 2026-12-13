@@ -24,11 +24,13 @@ sous is developed on macOS, and CI runs the tests on Linux.
 
 | Package | What it does |
 | --- | --- |
-| [`packages/cli`](packages/cli) | the `sous` command: runs, their workers, the tools the agents call, and the page |
+| [`packages/engine`](packages/engine) | the runs and their workers, the workflow and agent files, the tools the agents call, and the server with its API |
 | [`packages/harnesses`](packages/harnesses) | runs a turn on Claude Code, through the Claude Agent SDK, or on Codex, through `codex app-server` |
+| [`packages/sdk`](packages/sdk) | the types of the API, the client that calls it, and `connect`, which finds or starts the server |
+| [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
 
-An architecture test keeps the three in line: what each may import, which outside libraries it uses
+An architecture test keeps the five in line: what each may import, which outside libraries it uses
 and what it exports.
 
 ## Tests
@@ -36,11 +38,12 @@ and what it exports.
 Run `pnpm test` from the repository root. It builds every package, type-checks them, then runs the
 architecture test and every package's tests. It needs no credentials and starts no real agent.
 The runs use the fake programs in `test/fakes`. The page's browser stories need Chromium, which
-`pnpm --filter @sous-run/cli exec playwright install chromium` installs once. The cli's stories
-also run on the real `claude`, on Haiku at low effort, with `SOUS_LIVE=1`. The header of
-`packages/cli/test/live/stories.test.ts` shows how. The walk-throughs of dynamic workflows in
-`packages/cli/test/live/walkthroughs.test.ts` run the same way on `claude` and `codex`, with Codex
-on its lightest model at low effort.
+`pnpm --filter @sous-run/cli exec playwright install chromium` installs once.
+
+The live tests in `packages/harnesses/test/live` run a real `claude` or `codex`, on its smallest
+model at low effort. Each one runs only with its own variable, such as `SOUS_LIVE_HOLD=1`, and its
+header shows how. The last test of `packages/cli/test/pack.test.ts` packs `sous` and installs it
+from the npm registry, with `SOUS_PACK=1`.
 
 `pnpm install` points git at the hooks in `.githooks`. The pre-push hook runs `pnpm test` and stops
 the push when it fails.
