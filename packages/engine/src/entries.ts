@@ -300,10 +300,21 @@ export function outFiles(run: RunPaths, path: string): OutFile[] {
   });
 }
 
-/** The contents of a file the entry saved, found by its name among outFiles, so a name never reaches outside out/. */
-export function readOutFile(run: RunPaths, path: string, file: string): { path: string; data: Buffer } | undefined {
+/**
+ * The contents of a file the entry saved, found by its name among outFiles, so a name never reaches
+ * outside out/. With `limit`, only the file's first `limit` bytes.
+ */
+export function readOutFile(run: RunPaths, path: string, file: string, limit?: number): { path: string; data: Buffer } | undefined {
   const found = outFiles(run, path).find((one) => one.file === file);
-  return found && { path: found.path, data: readFileSync(found.path) };
+  if (!found) return undefined;
+  if (limit === undefined) return { path: found.path, data: readFileSync(found.path) };
+  const fd = openSync(found.path, "r");
+  try {
+    const data = Buffer.alloc(limit);
+    return { path: found.path, data: data.subarray(0, readSync(fd, data, 0, limit, 0)) };
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** The names in a folder, or none when it does not exist. */

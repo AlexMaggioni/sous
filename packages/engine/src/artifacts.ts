@@ -5,7 +5,7 @@
 // resolves to the last entry of that step in the frame that has an artifact of that name. The
 // views list them, and the read of one never leaves the out/ folder of the entry that saved it.
 
-import type { ArtifactQuery, ArtifactView } from "@sous-run/sdk";
+import type { ArtifactQuery, ArtifactView, ResultView } from "@sous-run/sdk";
 import { entryPaths, isEntryPath, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
@@ -60,6 +60,25 @@ function resolveRef(run: RunPaths, frame: string, ref: string): Artifact | undef
     found = entryArtifacts(run, inFrame(frame, `${step}.${n}`)).find((one) => one.name === name) ?? found;
   }
   return found;
+}
+
+/** The most characters a named result's value has. */
+const RESULT_MAX = 1000;
+
+/** The most bytes of a result's file sous reads, since the page asks for the run's view again and again. */
+const RESULT_READ = 64 * 1024;
+
+/**
+ * The named results of a run (triggers design 8.5), in the order of `results`: each name with the
+ * text of the first 64 KB of the latest file its <step>/<file> names in the root frame, trimmed and
+ * cut to 1000 characters. A file no entry has saved yet gives the name with no value.
+ */
+export function resultsOf(run: RunPaths, results: Record<string, string>): ResultView[] {
+  return Object.entries(results).map(([name, ref]) => {
+    const artifact = resolveRef(run, "", ref);
+    const found = artifact && readOutFile(run, artifact.entry, artifact.file, RESULT_READ);
+    return found ? { name, value: found.data.toString("utf8").trim().slice(0, RESULT_MAX) } : { name };
+  });
 }
 
 /** An input as a note names it, with the artifact it resolved to. */

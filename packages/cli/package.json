@@ -47,7 +47,8 @@
   },
   "dependencies": {
     "@sous-run/engine": "workspace:*",
-    "@sous-run/sdk": "workspace:*"
+    "@sous-run/sdk": "workspace:*",
+    "@sous-run/triggers": "workspace:*"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

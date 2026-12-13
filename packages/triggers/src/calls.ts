@@ -34,6 +34,10 @@ export interface Context {
   files: ProjectFiles;
   pipeline: Pipeline;
   now: () => Date;
+  /** The server's address, which a webhook's address starts with. */
+  url: string;
+  /** The named secrets of ~/.sous/secrets.env, read at each call. */
+  secrets: () => Record<string, string>;
 }
 
 /** A call the part refuses, with its status and sentence. */
@@ -81,6 +85,7 @@ function list(context: Context, query: URLSearchParams): TriggerRow[] {
     const row: TriggerRow = { name: trigger.name, source: trigger.source, on: on.has(trigger.name) };
     if (trigger.workflow) row.workflow = trigger.workflow;
     if (trigger.clock) row.clock = trigger.clock;
+    if (trigger.webhook) row.address = `${context.url}/hooks/${projectHash(project)}/${trigger.name}`;
     if (trigger.cron && row.on && !problem) {
       const minute = next(trigger.cron, context.now());
       if (minute) row.next = minute.toISOString();

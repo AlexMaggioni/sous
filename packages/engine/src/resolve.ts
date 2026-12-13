@@ -13,10 +13,11 @@ import { findAgent, readAgentFile, type AgentFile } from "./agents.js";
 import { pickAvatar } from "./avatar.js";
 import { graphProblems, type Node, type Reference } from "./checks.js";
 import { joined } from "./errors.js";
+import { secretNames } from "./env.js";
 import { readConfig, type Defaults, type HomePaths } from "./home.js";
 import { schemaProblems } from "./json-schema.js";
 import type { Avatar } from "@sous-run/sdk";
-import type { AgentStep, ParallelStep, Plan, PlanStep, Script, SessionSettings, StepBase, WorkflowStep } from "./plan.js";
+import type { AgentStep, ParallelStep, Plan, PlanStep, Script, ScriptStep, SessionSettings, StepBase, WorkflowStep } from "./plan.js";
 import { findWorkflow, gitWarnings, isFile, isPath, noWorkflow, OLD, outside, readProjectConfig, readSource, shown, workflowNames, type ProjectConfig } from "./project.js";
 import {
   checkSets,
@@ -28,12 +29,14 @@ import {
   modelProblem,
   PROGRAM_NAMES,
   readSets,
+  secretsOf,
   setsAsk,
   type Asked,
   type Layered,
   type Offers,
   type Program,
   type SetTarget,
+  type Sourced,
 } from "./settings.js";
 import { bindInputs, fill, inputsForms, inputValues, placeholders, readWorkflow, type StepSource, type Text, type WorkflowSource } from "./workflow.js";
 
@@ -139,6 +142,8 @@ interface State {
   frames: number;
   /** The overseer's agent, with its avatar. */
   overseer?: Layering & { avatar: Avatar };
+  /** The names of ~/.sous/secrets.env, read the first time a step lists a secret, or the sentence that says sous cannot read it. */
+  secrets?: Set<string> | string;
 }
 
 /** What a step resolves to: its plan step, and the files a reference to it may name, unknown when undefined. */
@@ -218,7 +223,7 @@ function rootFrame(state: State, result: Resolved): Frame | undefined {
       outputs: [],
       handoff: [],
     };
-    return { ...base, workflow: { name: "main", inputs: {}, defaults: {}, copy: [], steps: [main] }, dir: request.project, chain: [], values: {}, declared: [], template: false };
+    return { ...base, workflow: { name: "main", inputs: {}, defaults: {}, copy: [], steps: [main], results: {} }, dir: request.project, chain: [], values: {}, declared: [], template: false };
   }
   const name = request.workflow;
   const file = isPath(name) ? resolve(request.project, name) : findWorkflow(name, request.project, request.home);
@@ -254,7 +259,8 @@ function resolveFrame(state: State, frame: Frame): { plan: Plan; nodes: Node[] }
   const mark = state.problems.length;
   const context = workflow.context === undefined ? undefined : resolveText(state, frame, "`context`", workflow.context);
   if (context !== undefined) frame.context = context;
-  const plan: Plan = { name: workflow.name, ...(context !== undefined ? { context } : {}), steps: [] };
+  const results = Object.keys(workflow.results).length ? { results: workflow.results } : {};
+  const plan: Plan = { name: workflow.name, ...(context !== undefined ? { context } : {}), steps: [], ...results };
   const nodes: Node[] = [];
   const references: Reference[] = [];
   for (const source of workflow.steps) {
@@ -263,6 +269,7 @@ function resolveFrame(state: State, frame: Frame): { plan: Plan; nodes: Node[] }
     nodes.push({ id: source.id, title: source.title, label: source.label, exits: source.exits, ...(source.onFail !== undefined ? { onFail: source.onFail } : {}), ...(declares !== undefined ? { declares } : {}) });
     for (const one of [source, ...source.branches]) references.push(...one.inputs.map((ref) => ({ label: one.label, ref })));
   }
+  for (const [name, ref] of Object.entries(workflow.results)) references.push({ label: "`results`", ref, names: `\`results\` names ${ref} for ${name}` });
   state.problems.splice(mark, 0, ...graphProblems(nodes, references).map((problem) => frame.prefix + problem));
   return { plan, nodes };
 }
@@ -278,7 +285,16 @@ function resolveStep(state: State, frame: Frame, source: StepSource): Step {
     case "script": {
       checkOutputs(state, frame, source);
       const command = scriptOf(state, frame, source, source.script !== undefined ? { script: source.script, args: source.args } : { run: source.run ?? "" }, source.label);
-      return { step: { kind: "script", ...base, command, ...(source.onFail !== undefined ? { onFail: source.onFail } : {}), outputs: source.outputs }, declares: source.outputs.map((output) => output.file) };
+      const secrets = secretsOf([
+        { from: "the step", values: source.settings },
+        { from: "the workflow's defaults", values: frame.workflow.defaults },
+        { from: "the defaults of .sous/config.json", values: state.project },
+        { from: `the defaults of ${state.request.home.config}`, values: state.user },
+      ]);
+      checkSecrets(state, `${frame.prefix}${source.title}`, secrets);
+      const step: ScriptStep = { kind: "script", ...base, command, ...(source.onFail !== undefined ? { onFail: source.onFail } : {}), outputs: source.outputs };
+      if (secrets.length) step.secrets = secrets.map((secret) => secret.value);
+      return { step, declares: source.outputs.map((output) => output.file) };
     }
     case "workflow":
       return resolveNested(state, frame, source, base);
@@ -329,6 +345,30 @@ function scriptOf(state: State, frame: Frame, source: StepSource, script: Script
   else if (!isFile(resolve(state.request.project, script.script))) state.problems.push(`${named}, which is not there.`);
   else state.scripts.push(script.script);
   return { script: script.script, args: script.args.map((arg) => fillText(state, frame, `\`args\` of ${where}`, arg)) };
+}
+
+/**
+ * A problem for each secret of `secrets` that ~/.sous/secrets.env lacks, naming the secret and the
+ * layer that lists it, or a warning as `sous check` reads (triggers design 8.4). It reads the
+ * file's names, never a value.
+ */
+function checkSecrets(state: State, title: string, secrets: Sourced[]): void {
+  if (secrets.length === 0) return;
+  const file = state.request.home.secrets;
+  const said = state.checking ? state.warnings : state.problems;
+  if (state.secrets === undefined) {
+    try {
+      state.secrets = secretNames(file);
+    } catch (error) {
+      // A file sous cannot read is said once, and no secret is then said to be missing from it.
+      state.secrets = (error as Error).message;
+      said.push(state.secrets);
+    }
+  }
+  if (typeof state.secrets === "string") return;
+  for (const { value, from } of secrets) {
+    if (!state.secrets.has(value)) said.push(`${title}: the secret ${value}, from ${from}, is not in ${file}.`);
+  }
 }
 
 /** The keyword check of design 7.4 on each output's schema. */
@@ -556,6 +596,7 @@ function settingsOf(state: State, one: Layering, program: Program, set: { model?
   const wrongEffort = "effort" in set || result.effort === undefined ? undefined : effortProblem(program, result.effort.value);
   if (wrongEffort !== undefined) state.problems.push(`${title}: ${wrongEffort}, from ${result.effort!.from}. ${effortList(program)}`);
   if (program === "codex") state.warnings.push(...codexWarnings(title, result.skills, result.tools));
+  checkSecrets(state, title, result.secrets ?? []);
   return {
     ...(one.agent !== undefined ? { agent: one.agent } : {}),
     ...(file !== undefined ? { agentFile: file.file } : {}),
@@ -566,6 +607,7 @@ function settingsOf(state: State, one: Layering, program: Program, set: { model?
     ...(result.skills !== undefined ? { skills: result.skills } : {}),
     ...(result.mcpServers !== undefined ? { mcpServers: result.mcpServers } : {}),
     ...(result.tools !== undefined ? { tools: result.tools } : {}),
+    ...(result.secrets !== undefined ? { secrets: result.secrets.map((secret) => secret.value) } : {}),
     avatar,
   };
 }

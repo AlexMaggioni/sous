@@ -43,9 +43,20 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/step" }
+    },
+    "results": {
+      "description": "Named results, by name: each a <step>/<file> a step saves. The run's view gives each name with the latest saved file's text, trimmed, at most 1000 characters.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9_-]+/.+$" }
     }
   },
   "$defs": {
+    "secrets": {
+      "description": "Names of secrets in ~/.sous/secrets.env. The step gets each as a variable, and ${NAME} in an MCP server's env or headers can name one. The lists add up across the layers.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(?!SOUS_)[A-Za-z_][A-Za-z0-9_]*$" }
+    },
     "inputName": {
       "description": "An input's name: letters, digits, dashes and underscores, and not place or set, which are flags of sous run.",
       "type": "string",
@@ -103,7 +114,7 @@
       }
     },
     "defaults": {
-      "description": "A layer of settings for agent steps. The first layer that sets harness, model, effort, agent or helpers wins. skills, mcp_servers and the two tools lists add up across the layers.",
+      "description": "A layer of settings for agent steps. The first layer that sets harness, model, effort, agent or helpers wins. skills, mcp_servers, the two tools lists and secrets add up across the layers. Script steps get the secrets too.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -117,7 +128,8 @@
         "skills": { "description": "As on a step.", "$ref": "#/$defs/skills" },
         "mcp_servers": { "description": "As on a step.", "$ref": "#/$defs/mcpServers" },
         "tools": { "description": "As on a step.", "$ref": "#/$defs/tools" },
-        "helpers": { "description": "As on a step.", "$ref": "#/$defs/helpers" }
+        "helpers": { "description": "As on a step.", "$ref": "#/$defs/helpers" },
+        "secrets": { "description": "As on a step.", "$ref": "#/$defs/secrets" }
       }
     },
     "word": {
@@ -347,6 +359,7 @@
         "mcp_servers": { "description": "MCP servers for the session, by name, added to the agent's. A value of false drops an inherited one.", "$ref": "#/$defs/mcpServers" },
         "tools": { "description": "{ allow: [...], deny: [...] }, added to the agent's lists.", "$ref": "#/$defs/tools" },
         "helpers": { "description": "off, on or ask, or { mode, max, depth }.", "$ref": "#/$defs/helpers" },
+        "secrets": { "description": "Secrets the session gets as variables, added to the agent's.", "$ref": "#/$defs/secrets" },
         "fresh": { "description": "true starts a new session at each entry. Default false: the step continues its session.", "type": "boolean" },
         "session": {
           "description": "A name. Steps with the same name share one session. They must resolve to the same agent and harness.",
@@ -384,7 +397,8 @@
         "args": { "description": "A list of arguments for the script.", "$ref": "#/$defs/args" },
         "run": { "description": "A command line for bash, in place of script.", "$ref": "#/$defs/word" },
         "on_fail": { "description": "Where the run goes when the command exits with another code. Left out, the run is blocked.", "$ref": "#/$defs/target" },
-        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" }
+        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" },
+        "secrets": { "description": "Secrets the command gets as variables, added to those of the workflow's, the project's and the person's defaults.", "$ref": "#/$defs/secrets" }
       }
     },
     "workflowStep": {
@@ -443,6 +457,7 @@
         "mcp_servers": { "description": "MCP servers for the session, by name, added to the agent's. A value of false drops an inherited one.", "$ref": "#/$defs/mcpServers" },
         "tools": { "description": "{ allow: [...], deny: [...] }, added to the agent's lists.", "$ref": "#/$defs/tools" },
         "helpers": { "description": "off, on or ask, or { mode, max, depth }.", "$ref": "#/$defs/helpers" },
+        "secrets": { "description": "Secrets the session gets as variables, added to the agent's.", "$ref": "#/$defs/secrets" },
         "fresh": { "description": "true starts a new session at each entry. Default false.", "type": "boolean" },
         "session": { "description": "A name. Steps with the same name share one session.", "$ref": "#/$defs/name" },
         "outputs": { "description": "The files the branch must save, by file name.", "$ref": "#/$defs/outputs" },
@@ -461,7 +476,8 @@
         "script": { "description": "The path of a script file in the project.", "$ref": "#/$defs/scriptPath" },
         "args": { "description": "A list of arguments for the script.", "$ref": "#/$defs/args" },
         "run": { "description": "A command line for bash, in place of script.", "$ref": "#/$defs/word" },
-        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" }
+        "outputs": { "description": "Files the command must save in $SOUS_OUT.", "$ref": "#/$defs/outputs" },
+        "secrets": { "description": "Secrets the command gets as variables, added to those of the workflow's, the project's and the person's defaults.", "$ref": "#/$defs/secrets" }
       }
     },
     "workflowBranch": {
