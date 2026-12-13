@@ -1,7 +1,7 @@
 // The files of the triggers part under the sous home (triggers design 11), and the key of a
 // trigger. The part gets the home folder from its factory, so every path here starts from it.
-// This is the one file of the package that may read process.env or call homedir(), and it needs
-// neither yet. Pure: no file is read or written here.
+// This is the one file of the package that may read process.env or call homedir(). It reads the
+// server's environment for the connector programs. Pure: no file is read or written here.
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -22,6 +22,11 @@ export function homeFiles(home: string) {
     /** The named secrets, which a later ticket reads. */
     secrets: join(home, "secrets.env"),
   };
+}
+
+/** The server's environment, which a connector program's environment starts from (design 6.1). */
+export function serverEnv(): Record<string, string | undefined> {
+  return process.env;
 }
 
 /** The first 8 hex characters of the SHA-256 of a project's real path: the project in a webhook's address and a tag. */

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { callConnector, connectorEntry, connectorEnv } from "../src/index.js";
+import { connectorEntry } from "../src/connector-entry.js";
+import { callConnector, connectorEnv } from "../src/runner.js";
 import { STAND_IN, api, startService, tempFolder, type Service } from "./helpers/stand-in.js";
 
 const TOKEN = "stand-in-token";

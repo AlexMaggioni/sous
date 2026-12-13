@@ -1,7 +1,8 @@
 # @sous-run/triggers
 
 The triggers part of `sous serve`. It reads each project's `.sous/triggers.yaml`, fires the clock
-triggers that are on, and asks the server for a run with `POST /runs`, as any client would. It
+triggers that are on, polls the connector triggers that are on, and asks the server for a run with
+`POST /runs`, as any client would. It
 reaches the engine only through the server's API. `docs/features/triggers/DESIGN.md` describes
 triggers.
 
@@ -19,13 +20,16 @@ from `sous doctor`.
 | `src/file.ts` | The reader of `.sous/triggers.yaml`, with one sentence per problem. |
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
 | `src/clock.ts` | The minute a clock trigger fires at, and its `tick` delivery. |
+| `src/poll.ts` | A connector trigger's polls: when they come due, the baseline, the cursor, retries and the notification. |
+| `src/runner.ts` | One call of a connector program, its environment, and one call at a time per trigger. |
+| `src/connector-entry.ts` | The entry file of the connector a trigger names. |
 | `src/cron.ts` | The five-field cron reader, in the machine's time zone. |
 | `src/filter.ts` | The `when` conditions, and the first path that does not hold. |
 | `src/template.ts` | `{{ path }}` templates, and the paths that were empty. |
 | `src/request.ts` | The `POST /runs` request a delivery makes. |
 | `src/pipeline.ts` | The checks a delivery goes through, the run request, and the log line. |
 | `src/store.ts` | The files under `~/.sous/triggers/`, each written whole and renamed. |
-| `src/home.ts` | The paths of those files, a project's hash and a trigger's key. |
+| `src/home.ts` | The paths of those files, a project's hash, a trigger's key and the server's environment. |
 | `schema/triggers.schema.json` | The JSON schema of `.sous/triggers.yaml`, for editors. |
 
 ## Files in the sous home
@@ -36,6 +40,6 @@ and its name.
 | File | What it holds |
 |---|---|
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
-| `triggers/state/<key>.json` | The delivery ids the trigger saw in the last 30 days, the clock's last minute, and the file's problem once logged. |
+| `triggers/state/<key>.json` | The delivery ids the trigger saw in the last 30 days, the clock's last minute, the problem once logged, the connector's cursor with what it belongs to, and the polls that failed in a row. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, and one per problem. |

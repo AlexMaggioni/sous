@@ -9,15 +9,13 @@ import { makePart } from "./part.js";
 export interface TriggersOptions {
   /** The clock. Left out, the time now. */
   now?: () => Date;
+  /** The named secrets of ~/.sous/secrets.env, by name, which a connector trigger's secrets key picks from. Left out, none. */
+  secrets?: () => Record<string, string>;
 }
 
 /** The triggers part that `sous serve` gives the server. */
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
-  return (context) => makePart(context, now);
+  const secrets = options.secrets ?? (() => ({}));
+  return (context) => makePart(context, now, secrets);
 }
-
-// The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket
-// 11b of the build wires them into the triggers part.
-export { callConnector, connectorEnv, Lanes, type ConnectorCall } from "./runner.js";
-export { connectorEntry, type ConnectorEntry } from "./connector-entry.js";

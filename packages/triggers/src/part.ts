@@ -1,20 +1,24 @@
 // The triggers part of the server (triggers design 2.1): its calls, its tick every second and its
 // doctor checks. The tick reads on.json and each project's trigger file again when they change,
-// fires the clock triggers whose minute came, and starts their run requests without waiting.
+// fires the clock triggers whose minute came, starts the polls that came due, and waits for
+// neither their run requests nor their connector calls.
 
 import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { projectHash, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
+import { createPoller } from "./poll.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
 
-/** The triggers part, on the server at `url` and the sous home `home`. */
-export function makePart({ url, token, home }: PartContext, now: () => Date): Part {
+/** The triggers part, on the server at `url` and the sous home `home`, with the named secrets `secrets` gives. */
+export function makePart({ url, token, home }: PartContext, now: () => Date, secrets: () => Record<string, string>): Part {
   const client = createClient({ url, token });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
+  const pipeline = createPipeline({ client, store, now });
+  const context: Context = { client, store, files: projectFiles(), pipeline, now };
+  const poller = createPoller({ client, store, pipeline, now, home, secrets });
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -36,7 +40,10 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     }
   }
 
-  /** Fires the clock triggers of a project whose minute came, and gives the entries of triggers the file no longer names. */
+  /**
+   * Fires the clock triggers of a project whose minute came, starts the polls that came due, and
+   * gives the entries of triggers the file no longer names.
+   */
   function fireClocks(project: string, entries: OnEntry[]): OnEntry[] {
     const file = context.files.of(project);
     const place = { project, hash: projectHash(project) };
@@ -45,6 +52,11 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
       const trigger = file.triggers.find((one) => one.name === entry.trigger);
       if (!trigger) {
         gone.push(entry);
+        continue;
+      }
+      if (trigger.connector !== undefined && trigger.poll !== undefined) {
+        // The poller keeps the problem of the trigger's connector folder.
+        poller.tick(place, trigger, entry.at);
         continue;
       }
       const key = triggerKey(place.hash, trigger.name);
@@ -89,7 +101,8 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     },
     async stop() {
       stopped = true;
-      await context.pipeline.idle();
+      await poller.stop();
+      await pipeline.idle();
     },
   };
 }

@@ -46,6 +46,7 @@ test("two triggers poll at once, and each has one connector call at a time", asy
       assert.deepEqual(own, own.map((_, index) => (index % 2 === 0 ? "start" : "end")), `${name}: ${own.join(", ")}`);
     }
   } finally {
+    for (const name of ["alpha", "beta"]) await rm(join(dir, `hold-${name}`), { force: true });
     await s.close();
   }
 });
@@ -56,15 +57,18 @@ test("a hung connector holds back only its own trigger", async () => {
   try {
     await turnOn(s, ["stuck", "fine"]);
     await writeFile(join(dir, "hold-stuck"), "");
+    // Each of fine's polls logs a line: the baseline, then started, then duplicate.
+    await writeFile(join(dir, "deliveries-fine.json"), JSON.stringify([{ id: "one", source: "scripted", kind: "opened", at: T0.toISOString(), raw: null }]));
     for (let poll = 0; poll < 5; poll += 1) {
       await tickAt(s, at(poll * 10));
       await until(async () => outcomes(await s.log(), "fine").length === poll + 1, `fine's poll ${poll + 1}`);
     }
     assert.equal(startsOf(dir, "stuck"), 1);
     assert.equal(startsOf(dir, "fine"), 5);
+    assert.deepEqual(outcomes(await s.log(), "fine"), ["baseline", "started", "duplicate", "duplicate", "duplicate"]);
     assert.deepEqual(outcomes(await s.log(), "stuck"), []);
-    await rm(join(dir, "hold-stuck"));
   } finally {
+    await rm(join(dir, "hold-stuck"), { force: true });
     await s.close();
   }
 });
@@ -91,6 +95,7 @@ test("stop() waits for a connector call under way, and a tick after it starts no
     await settle();
     assert.equal(startsOf(dir, "slow"), 1);
   } finally {
+    await rm(join(dir, "hold-slow"), { force: true });
     await s.close();
   }
 });
