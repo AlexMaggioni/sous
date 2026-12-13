@@ -3,13 +3,16 @@
 // installs.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { npmPackage } from "./connector-entry.js";
 import { homeFiles } from "./home.js";
 
-/** How long npm may take, in milliseconds. */
-const INSTALL_LIMIT_MS = 5 * 60_000;
+/**
+ * How long npm may take, in milliseconds. It stays under the 300 seconds Node's fetch waits for
+ * an answer, so the cli hears the install's own sentence.
+ */
+const INSTALL_LIMIT_MS = 4 * 60_000;
 
 /** How many of the last lines of npm's stderr a failure keeps. */
 const STDERR_LINES = 10;
@@ -43,6 +46,8 @@ const running = new Map<string, Promise<void>>();
  *   inherits the server's environment, so its registry and proxy settings hold. On success the
  *   temporary folder is renamed into place. A folder that another process put in place first wins,
  *   and the temporary one is removed.
+ * - Before it starts npm, the install removes each temporary folder of an install, `.<folder
+ *   name>.install-*`, older than INSTALL_LIMIT_MS: a server killed during an install left it.
  * - On any failure the temporary folder is removed, so the final folder never holds half an
  *   install, and the install fails with a sentence that names the setting. No npm on the PATH says
  *   sous needs npm. npm still running at the limit is stopped with its process group. Another exit
@@ -65,6 +70,7 @@ async function installInto(install: Install, folder: string): Promise<void> {
   const { setting } = install;
   const parent = homeFiles(install.home).connectors;
   mkdirSync(parent, { recursive: true });
+  removeLeftovers(parent);
   const temporary = mkdtempSync(join(parent, `.${basename(folder)}.install-`));
   try {
     writeFileSync(join(temporary, "package.json"), `${JSON.stringify({ private: true, description: `The install of the sous connector ${setting}.` }, null, 2)}\n`);
@@ -86,6 +92,19 @@ async function installInto(install: Install, folder: string): Promise<void> {
     }
   } finally {
     rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+/** Removes the temporary folders of installs in `parent` older than INSTALL_LIMIT_MS. */
+function removeLeftovers(parent: string): void {
+  for (const name of readdirSync(parent)) {
+    if (!/^\..+\.install-[^/]+$/.test(name)) continue;
+    const path = join(parent, name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs > INSTALL_LIMIT_MS) rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Another install removed or renamed it.
+    }
   }
 }
 
