@@ -31,6 +31,12 @@ const TWO_TEAMS = [
   polledItem("Team", "customfield_10051", "2", "Blue"),
   polledItem("Équipe de revue", "customfield_10052", "3", "Ana"),
 ];
+/** Two custom fields named Team, and a third whose name is the second's id suffix. */
+const TEAM_AND_TEAM_2 = [
+  polledItem("Team", "customfield_10050", "1", "Red"),
+  polledItem("Team", "customfield_10051", "2", "Blue"),
+  polledItem("Team:2", "customfield_10053", "4", "Green"),
+];
 
 let restore = () => {};
 afterEach(() => restore());
@@ -73,6 +79,7 @@ async function hooked(items: object[]): Promise<Delivery[]> {
 for (const [what, items] of [
   ["two Fix Versions added in one edit", TWO_VERSIONS],
   ["two custom fields named Team and one named Équipe de revue", TWO_TEAMS],
+  ["two custom fields named Team and one named Team:2", TEAM_AND_TEAM_2],
 ] as const) {
   test(`${what} give one unique id per item, the same from a poll and from a webhook`, async () => {
     const fromPoll = (await polled([...items])).map(({ id, kind }) => ({ id, kind }));
