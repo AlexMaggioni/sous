@@ -1,0 +1,74 @@
+{
+  "verb": "poll",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_TOKEN": "test-token"
+  },
+  "cursor": {
+    "from": "02-poll-kinds.json"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/events?after=8&limit=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "events": [
+            {
+              "id": 9,
+              "kind": "labeled",
+              "ticket": {
+                "id": 2,
+                "title": "Bump the deps",
+                "body": "",
+                "state": "open",
+                "labels": [
+                  "chore",
+                  "agent"
+                ],
+                "assignee": null
+              },
+              "actor": {
+                "name": "alice",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.349Z",
+              "label": "agent"
+            }
+          ],
+          "latest": 9
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "9",
+        "kind": "labeled",
+        "item": "stand-in:2",
+        "actor": {
+          "name": "alice",
+          "bot": false
+        },
+        "title": "Bump the deps",
+        "at": "2026-12-13T19:12:09.349Z",
+        "labels": [
+          "chore",
+          "agent"
+        ],
+        "fields": {
+          "state": "open",
+          "label": "agent"
+        }
+      }
+    ],
+    "cursor": "9"
+  }
+}
