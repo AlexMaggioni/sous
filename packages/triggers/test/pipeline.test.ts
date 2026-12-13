@@ -151,8 +151,11 @@ test("a trigger's deliveries go one at a time, in the order they came", async ()
   const order: string[] = [];
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
+  let firstAsked = () => {};
+  const asked = new Promise<void>((done) => (firstAsked = done));
   engine.answer = async (start, index) => {
     order.push(`asked ${start.tags!["sous.delivery"]}`);
+    if (index === 0) firstAsked();
     if (index === 0) await held;
     order.push(`answered ${start.tags!["sous.delivery"]}`);
     return { status: 201, json: { id: `run-${index + 1}` } };
@@ -160,7 +163,8 @@ test("a trigger's deliveries go one at a time, in the order they came", async ()
   const first = take(delivery("d-1"));
   const second = take(delivery("d-2"));
   const third = take(delivery("d-1"));
-  await new Promise((done) => setTimeout(done, 100));
+  await asked;
+  await new Promise((done) => setTimeout(done, 50));
   assert.deepEqual(order, ["asked d-1"], "the second waits for the first");
   release();
   const lines = await Promise.all([first, second, third]);

@@ -2,7 +2,7 @@
 // doctor checks. The tick reads on.json and each project's trigger file again when they change,
 // fires the clock triggers whose minute came, and starts their run requests without waiting.
 
-import { createClient, type DoctorCheck, type Part, type PartContext } from "@sous-run/sdk";
+import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { projectHash, triggerKey } from "./home.js";
@@ -10,11 +10,23 @@ import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
 
-/** The triggers part, on the server at `url` and the sous home `home`. */
-export function makePart({ url, token, home }: PartContext, now: () => Date): Part {
-  const client = createClient({ url, token });
+/**
+ * The global fetch, with a time limit of `limit` ms on each call, so a run request the server
+ * never answers does not hold its trigger's queue.
+ */
+function limitedFetch(limit: number): Fetch {
+  const fetch = (globalThis as unknown as { fetch: (url: string, init: object) => ReturnType<Fetch> }).fetch;
+  return (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(limit) });
+}
+
+/**
+ * The triggers part, on the server at `url` and the sous home `home`. Each call to the server
+ * fails after `limit` ms.
+ */
+export function makePart({ url, token, home }: PartContext, now: () => Date, limit: number): Part {
+  const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now }), now };
+  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now, limit }), now };
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -36,17 +48,16 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     }
   }
 
-  /** Fires the clock triggers of a project whose minute came, and gives the entries of triggers the file no longer names. */
-  function fireClocks(project: string, entries: OnEntry[]): OnEntry[] {
+  /**
+   * Fires the clock triggers of a project whose minute came. A trigger the file does not name is
+   * skipped and stays on (choice 41): a checkout or a half-saved file must not turn it off.
+   */
+  function fireClocks(project: string, entries: OnEntry[]): void {
     const file = context.files.of(project);
     const place = { project, hash: projectHash(project) };
-    const gone: OnEntry[] = [];
     for (const entry of entries) {
       const trigger = file.triggers.find((one) => one.name === entry.trigger);
-      if (!trigger) {
-        gone.push(entry);
-        continue;
-      }
+      if (!trigger) continue;
       const key = triggerKey(place.hash, trigger.name);
       const state = store.state(key, now());
       if (state.problem !== undefined) {
@@ -62,7 +73,6 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
       });
       void context.pipeline.take(place, trigger, tickOf(trigger.name, minute)).catch(() => undefined);
     }
-    return gone;
   }
 
   return {
@@ -70,13 +80,11 @@ export function makePart({ url, token, home }: PartContext, now: () => Date): Pa
     answer: (call) => answer(context, call),
     async tick() {
       if (stopped) return;
-      const gone: OnEntry[] = [];
       for (const [project, entries] of byProject()) {
         const problems = context.files.of(project).problems;
         if (problems.length) noteProblem(project, entries, problems.join(" "));
-        else gone.push(...fireClocks(project, entries));
+        else fireClocks(project, entries);
       }
-      if (gone.length) store.setOn(store.on().filter((entry) => !gone.includes(entry)));
     },
     async checks(): Promise<DoctorCheck[]> {
       const checks: DoctorCheck[] = [];
