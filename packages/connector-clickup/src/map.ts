@@ -9,6 +9,12 @@ const CLOSED_TYPES = new Set(["closed", "done"]);
 /** The name ClickUp's automations act under. */
 const CLICKBOT = "ClickBot";
 
+/**
+ * The last line of each comment sous's report writes. ClickUp shows a comment's text as it is, and
+ * a comment has no hidden field, so the mark is a short line the reader sees.
+ */
+export const REPORT_MARK = "Reported by sous.";
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,15 +27,23 @@ function taskLink(id: string): string {
   return `https://app.clickup.com/t/${id}`;
 }
 
-/** Whether a ClickUp user is the token's own user, or ClickBot. */
-function isBot(user: Json, own: string | undefined): boolean {
-  return (own !== undefined && text(user.id) === own) || user.username === CLICKBOT;
+/**
+ * Whether a ClickUp user is a bot: ClickBot, or the account settings.user names as sous's own. The
+ * token's own user is a person unless that setting names it (design choice 38).
+ */
+function isBot(user: Json, self: string | undefined): boolean {
+  return (self !== undefined && text(user.id) === self) || user.username === CLICKBOT;
 }
 
-/** The actor of a ClickUp user, or none when it has no name. */
-function actorOf(user: unknown, own: string | undefined): Delivery["actor"] {
+/** The actor of a ClickUp user, or none when it has no name. `sous` marks a comment sous's report wrote. */
+function actorOf(user: unknown, self: string | undefined, sous = false): Delivery["actor"] {
   if (!isObject(user) || typeof user.username !== "string") return undefined;
-  return { name: user.username, bot: isBot(user, own) };
+  return { name: user.username, bot: sous || isBot(user, self) };
+}
+
+/** Whether a comment's text is one sous's report wrote: its last line is the mark. */
+function isReport(comment: string): boolean {
+  return comment.trimEnd().split("\n").at(-1)?.trim() === REPORT_MARK;
 }
 
 /** A task's time of update, in milliseconds as text, or undefined when it has none. */
@@ -45,11 +59,11 @@ export function updatedOf(task: Json): string | undefined {
  * - `updated` otherwise, at its update, with no actor, since ClickUp names no one who updated it.
  * The id is the task's id and its time of update, so a later change gives a new delivery, and the
  * same change read twice gives the same id. Its fields give the status as `state`, its labels the
- * task's tags, its body the task's text when it has some, and its raw the task. `own` is the id
- * of the token's user, whose tasks are from a bot, like ClickBot's. Undefined for a task with no
+ * task's tags, its body the task's text when it has some, and its raw the task. `self` is the id
+ * settings.user gives, whose tasks are from a bot, like ClickBot's. Undefined for a task with no
  * id or time of update.
  */
-export function deliveryOfTask(task: Json, cursor: string, own: string | undefined): Delivery | undefined {
+export function deliveryOfTask(task: Json, cursor: string, self: string | undefined): Delivery | undefined {
   const id = text(task.id);
   const updated = updatedOf(task);
   if (!id || !updated) return undefined;
@@ -61,7 +75,7 @@ export function deliveryOfTask(task: Json, cursor: string, own: string | undefin
   if (isTime(task.date_created) && Number(task.date_created) > Number(cursor)) {
     kind = "opened";
     at = task.date_created;
-    actor = actorOf(task.creator, own);
+    actor = actorOf(task.creator, self);
   } else if (CLOSED_TYPES.has(String(status.type)) && closedAt && Number(closedAt) > Number(cursor)) {
     kind = "closed";
     at = closedAt;
@@ -138,9 +152,10 @@ function changesOf(entry: Json): Change[] {
  * the change itself, so the two give the same delivery. A tag's delivery adds `:<tag>` to it.
  * Each has the task as item and link, the item's time as `at`, its user as actor, and the whole
  * body as raw. A body with no task or no history items, such as taskDeleted or a list's event,
- * gives none. `own` is the id of the token's user, whose changes are from a bot, like ClickBot's.
+ * gives none. `self` is the id settings.user gives, whose changes are from a bot, like ClickBot's.
+ * A comment whose last line is REPORT_MARK is sous's own report, so it is from a bot too.
  */
-export function deliveriesOfWebhook(body: unknown, own: string | undefined): Delivery[] {
+export function deliveriesOfWebhook(body: unknown, self: string | undefined): Delivery[] {
   if (!isObject(body) || !Array.isArray(body.history_items)) return [];
   const task = text(body.task_id);
   if (!task) return [];
@@ -149,8 +164,8 @@ export function deliveriesOfWebhook(body: unknown, own: string | undefined): Del
     if (!isObject(entry)) continue;
     const id = text(entry.id);
     if (!id || !isTime(entry.date)) continue;
-    const actor = actorOf(entry.user, own);
     for (const change of changesOf(entry)) {
+      const actor = actorOf(entry.user, self, change.kind === "commented" && isReport(change.body ?? ""));
       deliveries.push({
         id: change.tag === undefined ? id : `${id}:${change.tag}`,
         source: "clickup",

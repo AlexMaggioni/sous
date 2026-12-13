@@ -3,7 +3,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollCall, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
-import { deliveriesOfWebhook, deliveryOfTask, updatedOf } from "./map.js";
+import { REPORT_MARK, deliveriesOfWebhook, deliveryOfTask, updatedOf } from "./map.js";
 
 /** The tasks ClickUp gives on one page of the task list. */
 export const PAGE_SIZE = 100;
@@ -48,10 +48,10 @@ function idsOf(settings: Settings, key: "list" | "space"): string[] {
   return ids.map(String);
 }
 
-/** The id of the token's user that the settings give, for receive, which has no token. */
+/** The id of the account the settings name as sous's own, whose tasks and changes are a bot's. */
 function userOf(settings: Settings): string | undefined {
   if (settings.user === undefined) return undefined;
-  if (!isId(settings.user)) throw new Error("Set the trigger's settings.user to the ClickUp user id of the token's user, or leave it out.");
+  if (!isId(settings.user)) throw new Error("Set the trigger's settings.user to the ClickUp user id of sous's own account, or leave it out.");
   return String(settings.user);
 }
 
@@ -121,15 +121,15 @@ function latest(tasks: Json[], cursor: string): string {
  * a cursor, a time in milliseconds, it reads the tasks updated after it, oldest first, a page at
  * a time while a page is full, at most MAX_PAGES pages. It skips a task updated at or before the
  * cursor, and answers a delivery for each other task, oldest first, with the latest time of
- * update it read as the next cursor, so the tasks past the last page come in the next poll. It
- * asks ClickUp for the token's user only when a task is new, to mark the user's own tasks as from
- * a bot.
+ * update it read as the next cursor, so the tasks past the last page come in the next poll. A
+ * task ClickBot or the account settings.user names made is a bot's.
  */
 async function poll(request: PollCall) {
   const { settings, cursor, secrets } = request;
   const api = apiOf(settings);
   const team = teamOf(settings);
   const token = secrets.CLICKUP_TOKEN!;
+  const self = userOf(settings);
   if (cursor !== null && !/^\d+$/.test(cursor)) {
     throw new Error(`The cursor "${cursor}" is not a ClickUp time in milliseconds, as this connector gives its cursors.`);
   }
@@ -145,22 +145,13 @@ async function poll(request: PollCall) {
     if (!read.more) break;
   }
   const fresh = tasks.filter((task) => Number(updatedOf(task) ?? 0) > Number(cursor));
-  const isNew = (task: Json) => typeof task.date_created === "string" && Number(task.date_created) > Number(cursor);
-  const own = fresh.some(isNew) ? await ownUser(api, token) : undefined;
   const byId = new Map<string, Delivery>();
   for (const task of fresh) {
-    const delivery = deliveryOfTask(task, cursor, own);
+    const delivery = deliveryOfTask(task, cursor, self);
     if (delivery) byId.set(delivery.id, delivery);
   }
   const deliveries = [...byId.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { deliveries, cursor: latest(tasks, cursor) };
-}
-
-/** The id of the token's user, from ClickUp's authorized user. */
-async function ownUser(api: string, token: string): Promise<string | undefined> {
-  const answer = await call(`${api}/v2/user`, token, "the user of the token");
-  const user = isObject(answer) && isObject(answer.user) ? answer.user : {};
-  return isId(user.id) ? String(user.id) : undefined;
 }
 
 /** Whether the X-Signature a webhook gave is the hex HMAC SHA-256 of its body, compared in constant time. */
@@ -173,11 +164,10 @@ function signed(body: Buffer, given: string, secret: string): boolean {
 /**
  * The receive. It refuses a webhook whose X-Signature is missing or is not the hex HMAC SHA-256
  * of the body with the webhook's secret, and a body that is not JSON. It accepts any other, with
- * the deliveries of its history items, or none for an event it does not map. settings.user, the
- * token's user id, marks that user's changes as from a bot, since receive has no token to ask.
+ * the deliveries of its history items, or none for an event it does not map.
  */
 async function receive(request: ReceiveCall) {
-  const own = userOf(request.settings);
+  const self = userOf(request.settings);
   const given = request.headers["x-signature"];
   if (!given) return { accept: false as const, why: "The webhook has no X-Signature header." };
   if (!signed(request.body, given, request.secrets.CLICKUP_WEBHOOK_SECRET!)) {
@@ -189,12 +179,13 @@ async function receive(request: ReceiveCall) {
   } catch {
     return { accept: false as const, why: "The webhook's body is not JSON." };
   }
-  return { accept: true as const, deliveries: deliveriesOfWebhook(body, own) };
+  return { accept: true as const, deliveries: deliveriesOfWebhook(body, self) };
 }
 
 /**
- * The report: a comment on the task the item names, with the report's text, and its link on a
- * line of its own when it has one. It notifies no one. An item that is not a ClickUp task fails
+ * The report: a comment on the task the item names, with the report's text, its link on a line
+ * of its own when it has one, and REPORT_MARK as its last line, so receive knows the comment as
+ * sous's own. It notifies no one. An item that is not a ClickUp task fails
  * with a sentence and calls nothing.
  */
 async function report(request: ReportCall): Promise<void> {
@@ -203,7 +194,7 @@ async function report(request: ReportCall): Promise<void> {
   const id = item.startsWith("clickup:") ? item.slice("clickup:".length) : "";
   if (!id) throw new Error(`The item "${item}" is not a ClickUp task. A ClickUp item is clickup:<task id>.`);
   const api = apiOf(request.settings);
-  const comment_text = request.link ? `${request.text}\n${request.link}` : request.text;
+  const comment_text = [request.text, ...(request.link ? [request.link] : []), REPORT_MARK].join("\n");
   await call(`${api}/v2/task/${encodeURIComponent(id)}/comment`, request.secrets.CLICKUP_TOKEN!, `the comment on task ${id}`, {
     method: "POST",
     body: { comment_text, notify_all: false },
