@@ -1196,13 +1196,13 @@ for example `claude mcp add sous -- sous mcp`. Its tools:
 | --- | --- |
 | `list_workflows(project)` | The workflows a run in the project can use, with their inputs. |
 | `check_workflow(project, name)` | Problems and warnings. |
-| `start_run(project, workflow, inputs)` or `start_run(project, prompt, agent)` | Starts a run. Takes `hands_off` too. |
+| `start_run(project, workflow, inputs)` or `start_run(project, prompt, agent)` | Starts a run. Takes `hands_off` and `set` too (decision 125). |
 | `list_runs(project, status)` | Rows of runs. |
 | `get_run(run)` | Status, where each frame is, what waits, the result. |
 | `wait_run(run, timeout_seconds)` | Returns when the run is done, failed, stopped, blocked or waits, or when the timeout passes. Default 60, most 600. |
 | `tell_run(run, text, entry)` | Answers or steers. |
 | `approve_run(run, exit, note, entry)` | Picks an exit of the waiting approval. |
-| `stop_run(run)`, `resume_run(run)` | As the commands. |
+| `stop_run(run)`, `resume_run(run, set)` | As the commands. |
 | `list_artifacts(run)`, `read_artifact(run, entry, file)` | The run's files. A file over 200,000 characters is cut, and the answer says so. |
 
 ### 10.3 The SDK
@@ -1944,6 +1944,13 @@ Each choice the scope left open, the option taken, and why.
      the line, and `discard` passes over a line whose folder and branch were never made. Paths
      the engine joins with what git prints are resolved with the disk's own case as well as
      through symlinks, so a project named in another case on macOS still gets its worktree.
+125. The MCP tools `start_run` and `resume_run` take `set`, a list of `[<step>.]<key>=<value>`
+     texts that the API takes as `--set` gives them on `sous run` and `sous resume`. Slice 5's
+     QA found that an outside agent could not run the shipped ticket workflow on a model of its
+     choice.
+126. `sous init` makes each script it writes runnable by its owner, its group and others, since
+     a packed install can lose the template's mode. Slice 5's QA found
+     `.sous/scripts/tests.sh` written without its execute bit from the packed sous.
 
 ## 16. Risks and what is left out
 
