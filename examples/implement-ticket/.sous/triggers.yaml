@@ -1,0 +1,16 @@
+# A Linear ticket that gets the label `sous` starts implement-ticket on it. Set `team` to your
+# team's key, put LINEAR_API_KEY in ~/.sous/secrets.env, then run `sous trigger on ticket-labeled`
+# in the project folder. The connector's README says the rest.
+triggers:
+  ticket-labeled:
+    connector: "@sous-run/connector-linear@0.2.0"
+    settings:
+      team: ENG
+    secrets: [LINEAR_API_KEY]
+    poll: 1m
+    when:
+      kind: labeled
+      fields.label: sous
+    workflow: implement-ticket
+    inputs:
+      ticket: "{{ link }}"
