@@ -5,3 +5,8 @@
 export function triggersPart(): never {
   throw new Error("The triggers part is not built yet.");
 }
+
+// The connector runner's call layer and where a connector comes from (design 6.1 and 6.2). Ticket
+// 11b of the build wires them into the triggers part.
+export { callConnector, connectorEnv, Lanes, type ConnectorCall } from "./runner.js";
+export { connectorEntry, type ConnectorEntry } from "./connector-entry.js";

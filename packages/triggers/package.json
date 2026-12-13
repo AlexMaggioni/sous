@@ -46,6 +46,9 @@
       }
     }
   },
+  "dependencies": {
+    "@sous-run/connector": "workspace:*"
+  },
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -p tsconfig.test.json",

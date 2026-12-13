@@ -1,0 +1,22 @@
+// A rejection nobody handles, after the answer was written, goes to stderr with its stack like a
+// thrown error, and the program keeps the exit code of the answer it wrote.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkAnswer } from "../src/index.js";
+import { runFixture } from "./helpers/program.js";
+
+for (const [answer, written, code] of [
+  ["deliveries", { deliveries: [], cursor: "1" }, 0],
+  ["error", { error: "The poll failed." }, 1],
+] as const) {
+  test(`a rejection after a poll answered ${answer} goes to stderr with its stack, and the exit code stays ${code}`, () => {
+    const result = runFixture("after-answer.mjs", "poll", { settings: { answer, after: "rejection" }, cursor: null });
+    assert.equal(result.code, code, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
+    const got = JSON.parse(result.stdout);
+    assert.deepEqual(got, written);
+    assert.equal(checkAnswer("poll", got).length === 0, code === 0);
+    assert.ok(result.stderr.includes("The cleanup was rejected after the answer."), result.stderr);
+    assert.match(result.stderr, /after-answer\.mjs:\d+/);
+  });
+}

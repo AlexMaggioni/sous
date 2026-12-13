@@ -26,8 +26,8 @@ A call that fails writes `{ "error": "<sentence>" }` and exits with code 1.
 `settings` are the trigger's settings for the connector. `cursor` is the text the poll before gave
 back, or `null` on a trigger's first poll. sous keeps it, so a connector holds no state. A receive
 request has the webhook's headers with lower-case names, its address's query parameters as texts,
-and its raw body in base64. A report's
-`status` is `queued`, `started`, `waiting`, `done`, `failed` or `stopped`.
+and its raw body in base64. A report's `status` is `queued`, `started`, `waiting`, `done`, `failed`
+or `stopped`.
 
 A delivery is one event, in the same shape for every source:
 
