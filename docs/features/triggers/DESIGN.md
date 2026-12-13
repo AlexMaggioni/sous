@@ -769,7 +769,7 @@ ids and the engine on each machine begins them.
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |
 | `sous trigger fire <name> [--delivery <id> \| --file <path>]` | `POST /triggers/fire` | Takes a delivery now through every check. A clock trigger takes a tick. |
-| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. |
+| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. It gives 50 lines, or `limit`, and 500 at most: a larger `limit` gives 500. |
 | `sous connector check <path>` | `POST /triggers/check-connector` | Runs the conformance kit on a connector folder. |
 | `sous run ... --from <remote>[/<branch>]` | `POST /runs` with `from` | Starts from the remote. |
 
