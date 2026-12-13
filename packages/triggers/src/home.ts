@@ -25,11 +25,18 @@ export function homeFiles(home: string) {
     reports: join(dir, "reports.json"),
     /** The named secrets, one NAME=value per line. */
     secrets: join(home, "secrets.env"),
+    /** The folder of the installed npm connectors. */
+    connectors: join(home, "connectors"),
+    /**
+     * The folder of the npm connector `name` at `version`: `<name>@<version>` under the connectors
+     * folder. A scoped name keeps its scope, with a plus in place of its slash.
+     */
+    connector: (name: string, version: string) => join(home, "connectors", `${name.replace("/", "+")}@${version}`),
   };
 }
 
-/** The server's environment, which a connector program's own is built from. */
-export function machineEnv(): Record<string, string | undefined> {
+/** The server's environment, which a connector program's environment starts from (design 6.1). */
+export function serverEnv(): Record<string, string | undefined> {
   return process.env;
 }
 

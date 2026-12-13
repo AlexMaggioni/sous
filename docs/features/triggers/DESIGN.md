@@ -778,7 +778,7 @@ ids and the engine on each machine begins them.
 
 | Command | Call | What it does |
 |---|---|---|
-| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. |
+| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. The call refuses a file that has problems and names no trigger, such as one that does not read as YAML, and gives its problems. A missing file lists none. |
 | `sous trigger on <name> \| --all` | `POST /triggers/on` | Turns triggers on for this machine. Installs an npm connector. |
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |

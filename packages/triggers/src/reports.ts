@@ -125,6 +125,8 @@ function masked(sentence: string, values: string[]): string {
 export interface ReportsOptions {
   client: Client;
   store: Store;
+  /** The sous home, where the installed npm connectors are. */
+  home: string;
   now: () => Date;
   /** Runs a connector call of a trigger, by its key, after the trigger's other calls. */
   lane: <T>(key: string, call: () => Promise<T>) => Promise<T>;
@@ -135,7 +137,7 @@ export interface ReportsOptions {
 }
 
 /** The reports of a part. */
-export function createReports({ client, store, now, lane, secrets, base }: ReportsOptions) {
+export function createReports({ client, store, home, now, lane, secrets, base }: ReportsOptions) {
   let runs: Followed[] | undefined;
   /** The text reports.json was last written with. */
   let written: string | undefined;
@@ -285,7 +287,7 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
    * hidden, `undefined` once sent, or SKIPPED when the part stopped before its turn came.
    */
   async function deliver(one: Followed, report: Pending): Promise<string | undefined | typeof SKIPPED> {
-    const found = connectorEntry(one.target.connector, one.project);
+    const found = connectorEntry(one.target.connector, one.project, home, one.trigger);
     if ("problem" in found) return found.problem;
     const read = secrets();
     if ("problem" in read) return read.problem;
