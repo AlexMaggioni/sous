@@ -1335,9 +1335,13 @@ triggers:
     when:
       kind: labeled
       fields.label: sous
-    workflow: implement-ticket
+    workflow: fix-issue
     inputs:
       ticket: "{{ item }}"
+      title: "{{ title }}"
+    report:
+      to: source
+      link: pr_url
     concurrency: 2
 ```
 

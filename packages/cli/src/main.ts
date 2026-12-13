@@ -34,8 +34,8 @@ Commands:
   sous init                                    Writes a working example workflow into the project.
   sous doctor                                  Says whether this machine is ready to run.
   sous trigger list [--json]                   Lists the project's triggers, on or off, with each webhook's address and last delivery.
-  sous trigger on <name> | --all               Turns the named triggers on for this machine, and installs their npm connectors.
-  sous trigger off <name> | --all              Turns the named triggers off on this machine.
+  sous trigger on <name>... | --all            Turns the named triggers on for this machine, and installs their npm connectors.
+  sous trigger off <name>... | --all           Turns the named triggers off on this machine.
   sous trigger test <name> [--delivery <id> | --file <path>] [--json]
                                                Shows what a delivery would do. It starts nothing and writes nothing.
   sous trigger fire <name> [--delivery <id> | --file <path>]

@@ -2,6 +2,7 @@
 // maps a webhook, and report comments on a task. It calls ClickUp's API v2 with fetch.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { createRequire } from "node:module";
 import type { ConnectorDefinition, Delivery, PollCall, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
 import { REPORT_MARK, deliveriesOfWebhook, deliveryOfTask, reportActorOf, updatedOf } from "./map.js";
 
@@ -272,7 +273,8 @@ async function report(request: ReportCall): Promise<void> {
 /** The ClickUp connector, for defineConnector. */
 export const clickup: ConnectorDefinition = {
   name: "clickup",
-  version: "0.2.0",
+  // The version of the package.json one folder up. src/ and dist/ both sit one folder below it.
+  version: (createRequire(import.meta.url)("../package.json") as { version: string }).version,
   secrets: { poll: ["CLICKUP_TOKEN"], receive: ["CLICKUP_WEBHOOK_SECRET"], report: ["CLICKUP_TOKEN"] },
   poll,
   receive,

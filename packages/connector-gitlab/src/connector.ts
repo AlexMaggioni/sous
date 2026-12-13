@@ -3,6 +3,7 @@
 // settings.api, and reads its secrets from the helper's call.
 
 import { timingSafeEqual } from "node:crypto";
+import { createRequire } from "node:module";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall } from "@sous-run/connector";
 import {
   eventDelivery,
@@ -559,7 +560,8 @@ async function report({ settings: given, item, text, link, secrets }: ReportCall
 /** The definition main.ts hands to defineConnector. */
 export const connector: ConnectorDefinition = {
   name: "gitlab",
-  version: "0.2.0",
+  // The version of the package.json one folder up. src/ and dist/ both sit one folder below it.
+  version: (createRequire(import.meta.url)("../package.json") as { version: string }).version,
   secrets: { poll: ["GITLAB_TOKEN"], receive: ["GITLAB_WEBHOOK_SECRET"], report: ["GITLAB_TOKEN"] },
   poll,
   receive,
