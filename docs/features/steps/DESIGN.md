@@ -1978,8 +1978,8 @@ Risks:
   After a kill, the engine cannot tell its own branch from one with the same name.
 - A step's Claude Code session runs in auto mode when the session offers it. Claude Code's
   classifier then decides each call, and in slice 5's try 5 it refused the implement step's
-  `git commit`. The agent file's `mode` picks another permission mode for a step that must
-  commit.
+  `git commit`. No key of a workflow or an agent file picks another permission mode, so a step
+  can only retry, or end with its work uncommitted.
 
 Left out, on purpose:
 
