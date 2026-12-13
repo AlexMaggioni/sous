@@ -122,6 +122,35 @@ function masked(sentence: string, values: string[]): string {
   return values.filter(Boolean).reduce((text, value) => text.split(value).join("***"), sentence);
 }
 
+/**
+ * The runs reports.json holds. A file that does not read is set aside as reports.json.damaged with
+ * one error line in the log, and the part follows the runs after it. When the rename fails, the
+ * line names its code, and the next save writes over the file.
+ */
+function readFollowed(store: Store, now: () => Date): Followed[] {
+  try {
+    const read = JSON.parse(store.reports() ?? '{ "runs": [] }') as { runs?: unknown };
+    if (!Array.isArray(read.runs)) throw new Error("it has no list of runs.");
+    return read.runs as Followed[];
+  } catch (error) {
+    let aside = "sous set it aside as reports.json.damaged";
+    try {
+      store.setReportsAside();
+    } catch (failure) {
+      const code = (failure as NodeJS.ErrnoException).code;
+      aside = `sous could not set it aside as reports.json.damaged${code ? ` (${code})` : ""}, and writes over it`;
+    }
+    store.log({
+      at: now().toISOString(),
+      project: "",
+      trigger: "",
+      outcome: "error",
+      why: `~/.sous/triggers/reports.json does not read: ${(error as Error).message} ${aside}, and sends no report of the runs it held.`,
+    });
+    return [];
+  }
+}
+
 export interface ReportsOptions {
   client: Client;
   store: Store;
@@ -147,34 +176,9 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
   const readAt = new Map<string, number>();
   let stopped = false;
 
-  /**
-   * The runs followed, read from reports.json once. A file that does not read is set aside as
-   * reports.json.damaged with one error line in the log, and the part follows the runs after it.
-   * When the rename fails, the line names its code, and the next save writes over the file.
-   */
+  /** The runs followed, read from reports.json once. */
   function followed(): Followed[] {
-    if (runs) return runs;
-    try {
-      const read = JSON.parse(store.reports() ?? '{ "runs": [] }') as { runs?: unknown };
-      if (!Array.isArray(read.runs)) throw new Error("it has no list of runs.");
-      runs = read.runs as Followed[];
-    } catch (error) {
-      runs = [];
-      let aside = "sous set it aside as reports.json.damaged";
-      try {
-        store.setReportsAside();
-      } catch (failure) {
-        const code = (failure as NodeJS.ErrnoException).code;
-        aside = `sous could not set it aside as reports.json.damaged${code ? ` (${code})` : ""}, and writes over it`;
-      }
-      store.log({
-        at: now().toISOString(),
-        project: "",
-        trigger: "",
-        outcome: "error",
-        why: `~/.sous/triggers/reports.json does not read: ${(error as Error).message} ${aside}, and sends no report of the runs it held.`,
-      });
-    }
+    runs ??= readFollowed(store, now);
     return runs;
   }
 
