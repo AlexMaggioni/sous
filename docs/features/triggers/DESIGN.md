@@ -597,9 +597,10 @@ the run's events it has read. Every three seconds it reads each unfinished run's
 | `failed` | `failed`, with the reason |
 | `stopped` | `stopped` |
 
-A run that began at once writes no `running` event, so `started` goes before any other report that
-is not `queued`. A short run then still reports started, then done. Since the count of events read
-is saved after each report is sent, a restart neither loses nor repeats one.
+A run that began at once writes no `running` event, so its start answer gives the `started` report:
+the part makes it when the answer has no `queued`, while the run works. Any other report but
+`queued` still has `started` before it, once, so a short run reports started, then done. Since the
+count of events read is saved after each report is sent, a restart neither loses nor repeats one.
 
 A run whose worker died shows `interrupted`, which is no event. Recovery resumes a run it saw
 running, up to three times a minute apart, and some runs it never resumes. A run that shows

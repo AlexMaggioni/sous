@@ -368,7 +368,10 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
         ended: false,
         reports: [],
       };
+      // A run that began at once writes no running event (design 7), so its start answer is
+      // what says it started.
       if (queued) add(one, "queued", TEXTS.queued);
+      else add(one, "started", TEXTS.started);
       followed().push(one);
       save();
     },
