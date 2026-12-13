@@ -1,0 +1,335 @@
+gate-7-webhook-pass-2, 2026-12-13 14:20:00 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa2 (5b9dc346)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ, port 49629
+--   triggers.yaml:
+       triggers:
+         signed:
+           webhook:
+             signature: QA_SIGNING
+             header: X-Signature-256
+             prefix: "sha256="
+           map:
+             id: "{{ raw.id }}"
+             item: "qa:{{ raw.item }}"
+             actor.name: "{{ raw.sender.login }}"
+             actor.bot: "{{ raw.sender.bot }}"
+             labels: "{{ raw.labels }}"
+           when:
+             labels: { contains: go }
+           workflow: echo-event
+       
+         bearer-hook:
+           webhook:
+             bearer: QA_BEARER
+           workflow: echo-event
+       
+         token-hook:
+           webhook:
+             token: QA_TOKEN
+           workflow: echo-event
+PASS [setup] server.json names the server this script started: 65378
+--   sous serve, pid 65378, at http://127.0.0.1:49629
+PASS [setup] sous check echo-event exits 0: 0
+       signed is on.
+       bearer-hook is on.
+       token-hook is on.
+PASS [setup] sous trigger on --all exits 0: 0
+PASS [setup] sous trigger list exits 0: 0
+       signed  on  webhook  workflow echo-event
+         address: http://127.0.0.1:49629/hooks/69e2f814/signed
+       bearer-hook  on  webhook  workflow echo-event
+         address: http://127.0.0.1:49629/hooks/69e2f814/bearer-hook
+       token-hook  on  webhook  workflow echo-event
+         address: http://127.0.0.1:49629/hooks/69e2f814/token-hook
+PASS [setup] sous trigger list --json exits 0: 0
+PASS [setup] sous trigger list prints the address http://127.0.0.1:49629/hooks/69e2f814/signed
+PASS [setup] sous trigger list prints the address http://127.0.0.1:49629/hooks/69e2f814/bearer-hook
+PASS [setup] sous trigger list prints the address http://127.0.0.1:49629/hooks/69e2f814/token-hook
+--   the body over 1 MB has 1048598 bytes
+
+== 1. a good signed delivery
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-142001-ad45"}
+PASS [5] 1. a good signed delivery: HTTP status: 202
+PASS [5] 1. a good signed delivery: outcome started
+PASS [5] 1. a good signed delivery: new runs: 1
+     log: [{"at":"2026-12-13T19:20:01.862Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"started","delivery":"qa-1","item":"qa:42","run":"20261213-142001-ad45","status":"running"}]
+PASS [7] 1. a good signed delivery: log lines added: 1
+PASS [7] 1. a good signed delivery: the line's trigger: signed
+PASS [7] 1. a good signed delivery: the line's outcome: started
+PASS [7] 1. a good signed delivery: the line's run: 20261213-142001-ad45
+PASS [7] 1. the line holds the delivery's id and item: qa-1 qa:42
+
+== 2. the same signed body again
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 202, body {"outcome":"duplicate"}
+PASS [5] 2. the same signed body again: HTTP status: 202
+PASS [5] 2. the same signed body again: outcome: duplicate
+PASS [5] 2. the same signed body again: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.021Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"duplicate","delivery":"qa-1","item":"qa:42","why":"The trigger saw qa-1 at 2026-12-13T19:20:01.701Z."}]
+PASS [7] 2. the same signed body again: log lines added: 1
+PASS [7] 2. the same signed body again: the line's trigger: signed
+PASS [7] 2. the same signed body again: the line's outcome: duplicate
+PASS [7] 2. the same signed body again: the line has no run: -
+
+== 3. a delivery whose actor.bot maps to true
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 202, body {"outcome":"bot"}
+PASS [5] 3. a delivery whose actor.bot maps to true: HTTP status: 202
+PASS [5] 3. a delivery whose actor.bot maps to true: outcome: bot
+PASS [5] 3. a delivery whose actor.bot maps to true: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.134Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"bot","delivery":"qa-2","item":"qa:43","why":"sous-bot is a bot."}]
+PASS [7] 3. a delivery whose actor.bot maps to true: log lines added: 1
+PASS [7] 3. a delivery whose actor.bot maps to true: the line's trigger: signed
+PASS [7] 3. a delivery whose actor.bot maps to true: the line's outcome: bot
+PASS [7] 3. a delivery whose actor.bot maps to true: the line has no run: -
+
+== 4. labels that fail when
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 202, body {"outcome":"filtered"}
+PASS [4.3] 4. labels that fail when: HTTP status: 202
+PASS [4.3] 4. labels that fail when: outcome: filtered
+PASS [4.3] 4. labels that fail when: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.243Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"filtered","delivery":"qa-3","item":"qa:44","why":"when labels does not hold."}]
+PASS [7] 4. labels that fail when: log lines added: 1
+PASS [7] 4. labels that fail when: the line's trigger: signed
+PASS [7] 4. labels that fail when: the line's outcome: filtered
+PASS [7] 4. labels that fail when: the line has no run: -
+--   4. the line's why: when labels does not hold.
+PASS [4.3] 4. the line's why names the failing path labels
+
+== 5. a bad signature
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 401, body {"outcome":"refused"}
+PASS [5] 5. a bad signature: HTTP status: 401
+PASS [5] 5. a bad signature: the body is only the outcome: {"outcome":"refused"}
+PASS [5] 5. a bad signature: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.351Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The X-Signature-256 header is not the signature of the body by the secret QA_SIGNING."}]
+PASS [7] 5. a bad signature: log lines added: 1
+PASS [7] 5. a bad signature: the line's trigger: signed
+PASS [7] 5. a bad signature: the line's outcome: refused
+PASS [7] 5. a bad signature: the line has no run: -
+
+== 6. no signature header
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 401, body {"outcome":"refused"}
+PASS [5] 6. no signature header: HTTP status: 401
+PASS [5] 6. no signature header: the body is only the outcome: {"outcome":"refused"}
+PASS [5] 6. no signature header: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.442Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The request has no X-Signature-256 header, which holds its signature."}]
+PASS [7] 6. no signature header: log lines added: 1
+PASS [7] 6. no signature header: the line's trigger: signed
+PASS [7] 6. no signature header: the line's outcome: refused
+PASS [7] 6. no signature header: the line has no run: -
+
+== 7a. a good bearer
+     POST http://127.0.0.1:49629/hooks/69e2f814/bearer-hook -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-142002-39df"}
+PASS [4.2] 7a. a good bearer: HTTP status: 202
+PASS [4.2] 7a. a good bearer: outcome started
+PASS [4.2] 7a. a good bearer: new runs: 1
+     log: [{"at":"2026-12-13T19:20:02.719Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"started","delivery":"750c34052f12fe33975eb6c6def7539a6f5274fee288af5e57feb95985a1a9e1","run":"20261213-142002-39df","status":"running"}]
+PASS [7] 7a. a good bearer: log lines added: 1
+PASS [7] 7a. a good bearer: the line's trigger: bearer-hook
+PASS [7] 7a. a good bearer: the line's outcome: started
+PASS [7] 7a. a good bearer: the line's run: 20261213-142002-39df
+
+== 7b. a wrong bearer
+     POST http://127.0.0.1:49629/hooks/69e2f814/bearer-hook -> curl exit 0, HTTP 401, body {"outcome":"refused"}
+PASS [4.2] 7b. a wrong bearer: HTTP status: 401
+PASS [4.2] 7b. a wrong bearer: the body is only the outcome: {"outcome":"refused"}
+PASS [4.2] 7b. a wrong bearer: new runs: 0
+     log: [{"at":"2026-12-13T19:20:02.821Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"refused","why":"The authorization header is not the bearer of the secret QA_BEARER."}]
+PASS [7] 7b. a wrong bearer: log lines added: 1
+PASS [7] 7b. a wrong bearer: the line's trigger: bearer-hook
+PASS [7] 7b. a wrong bearer: the line's outcome: refused
+PASS [7] 7b. a wrong bearer: the line has no run: -
+
+== 7c. a good token
+     POST http://127.0.0.1:49629/hooks/69e2f814/token-hook?token=<token> -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-142002-4ef2"}
+PASS [4.2] 7c. a good token: HTTP status: 202
+PASS [4.2] 7c. a good token: outcome started
+PASS [4.2] 7c. a good token: new runs: 1
+     log: [{"at":"2026-12-13T19:20:03.076Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"started","delivery":"9bf36127e39311d955e40a58870769ee38b0364125ec0b9ad81869a0ff8a85bc","run":"20261213-142002-4ef2","status":"running"}]
+PASS [7] 7c. a good token: log lines added: 1
+PASS [7] 7c. a good token: the line's trigger: token-hook
+PASS [7] 7c. a good token: the line's outcome: started
+PASS [7] 7c. a good token: the line's run: 20261213-142002-4ef2
+
+== 7d. a wrong token
+     POST http://127.0.0.1:49629/hooks/69e2f814/token-hook?token=wrong-<token> -> curl exit 0, HTTP 401, body {"outcome":"refused"}
+PASS [4.2] 7d. a wrong token: HTTP status: 401
+PASS [4.2] 7d. a wrong token: the body is only the outcome: {"outcome":"refused"}
+PASS [4.2] 7d. a wrong token: new runs: 0
+     log: [{"at":"2026-12-13T19:20:03.192Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"refused","why":"The token in the address is not the secret QA_TOKEN."}]
+PASS [7] 7d. a wrong token: log lines added: 1
+PASS [7] 7d. a wrong token: the line's trigger: token-hook
+PASS [7] 7d. a wrong token: the line's outcome: refused
+PASS [7] 7d. a wrong token: the line has no run: -
+
+== 8a. a body that is not JSON
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 400, body {"outcome":"refused"}
+PASS [4.2] 8a. a body that is not JSON: HTTP status: 400
+PASS [4.2] 8a. a body that is not JSON: the body is only the outcome: {"outcome":"refused"}
+PASS [4.2] 8a. a body that is not JSON: new runs: 0
+     log: [{"at":"2026-12-13T19:20:03.304Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The body is not JSON."}]
+PASS [7] 8a. a body that is not JSON: log lines added: 1
+PASS [7] 8a. a body that is not JSON: the line's trigger: signed
+PASS [7] 8a. a body that is not JSON: the line's outcome: refused
+PASS [7] 8a. a body that is not JSON: the line has no run: -
+
+== 8b. a body over 1 MB
+     POST http://127.0.0.1:49629/hooks/69e2f814/signed -> curl exit 0, HTTP 413, body {"error":"The body is longer than 1 MB."}
+PASS [4.2] 8b. a body over 1 MB: HTTP status: 413
+PASS [4.2] 8b. a body over 1 MB: new runs: 0
+     log: []
+FAIL [7] 8b. a body over 1 MB: log lines added: got '0', want '1'
+FAIL [7] 8b. a body over 1 MB: the line's trigger: got '-', want 'signed'
+FAIL [7] 8b. a body over 1 MB: the line's outcome: got '-', want 'refused'
+PASS [7] 8b. a body over 1 MB: the line has no run: -
+--   8b. the 413 answered: {"error":"The body is longer than 1 MB."}
+
+== 9a. an address of no project
+     POST http://127.0.0.1:49629/hooks/00000000/signed -> curl exit 0, HTTP 404, body {"error":"No part takes this hook."}
+PASS [4.2] 9a. an address of no project: HTTP status: 404
+PASS [4.2] 9a. an address of no project: new runs: 0
+     log: []
+PASS [7] 9a. an address of no project: no log line, since no trigger has the address: 0
+FAIL [4.2] 9a. the 404's body: got '{"error":"No part takes this hook."}', want '{"error":"No trigger takes this hook."}'
+
+== 9b. an address of the project with no such trigger
+     POST http://127.0.0.1:49629/hooks/69e2f814/no-such-trigger -> curl exit 0, HTTP 404, body {"error":"No part takes this hook."}
+PASS [4.2] 9b. an address of the project with no such trigger: HTTP status: 404
+PASS [4.2] 9b. an address of the project with no such trigger: new runs: 0
+     log: []
+PASS [7] 9b. an address of the project with no such trigger: no log line, since no trigger has the address: 0
+FAIL [4.2] 9b. the 404's body: got '{"error":"No part takes this hook."}', want '{"error":"No trigger takes this hook."}'
+PASS [setup] sous trigger off token-hook exits 0 (token-hook is off.): 0
+
+== 9c. a good token to a trigger that is off
+     POST http://127.0.0.1:49629/hooks/69e2f814/token-hook?token=<token> -> curl exit 0, HTTP 404, body {"error":"No part takes this hook."}
+PASS [4.2] 9c. a good token to a trigger that is off: HTTP status: 404
+PASS [4.2] 9c. a good token to a trigger that is off: new runs: 0
+     log: [{"at":"2026-12-13T19:20:03.856Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"refused","why":"token-hook is off on this machine, and sous trigger on token-hook turns it on."}]
+PASS [7] 9c. a good token to a trigger that is off: log lines added: 1
+PASS [7] 9c. a good token to a trigger that is off: the line's trigger: token-hook
+PASS [7] 9c. a good token to a trigger that is off: the line's outcome: refused
+PASS [7] 9c. a good token to a trigger that is off: the line has no run: -
+FAIL [4.2] 9c. the 404's body is the same as for no trigger: got '{"error":"No part takes this hook."}', want '{"error":"No trigger takes this hook."}'
+--   9c. the line's why: token-hook is off on this machine, and sous trigger on token-hook turns it on.
+
+== 10a. a delivery with X-Delivery-Id qa-delivery-77
+     POST http://127.0.0.1:49629/hooks/69e2f814/bearer-hook -> curl exit 0, HTTP 202, body {"outcome":"started","run":"20261213-142003-d7a6"}
+PASS [5] 10a. a delivery with X-Delivery-Id qa-delivery-77: HTTP status: 202
+PASS [5] 10a. a delivery with X-Delivery-Id qa-delivery-77: outcome started
+PASS [5] 10a. a delivery with X-Delivery-Id qa-delivery-77: new runs: 1
+     log: [{"at":"2026-12-13T19:20:04.080Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"started","delivery":"qa-delivery-77","run":"20261213-142003-d7a6","status":"running"}]
+PASS [7] 10a. a delivery with X-Delivery-Id qa-delivery-77: log lines added: 1
+PASS [7] 10a. a delivery with X-Delivery-Id qa-delivery-77: the line's trigger: bearer-hook
+PASS [7] 10a. a delivery with X-Delivery-Id qa-delivery-77: the line's outcome: started
+PASS [7] 10a. a delivery with X-Delivery-Id qa-delivery-77: the line's run: 20261213-142003-d7a6
+
+== 10b. the same X-Delivery-Id with another body
+     POST http://127.0.0.1:49629/hooks/69e2f814/bearer-hook -> curl exit 0, HTTP 202, body {"outcome":"duplicate"}
+PASS [5] 10b. the same X-Delivery-Id with another body: HTTP status: 202
+PASS [5] 10b. the same X-Delivery-Id with another body: outcome: duplicate
+PASS [5] 10b. the same X-Delivery-Id with another body: new runs: 0
+     log: [{"at":"2026-12-13T19:20:04.166Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"duplicate","delivery":"qa-delivery-77","why":"The trigger saw qa-delivery-77 at 2026-12-13T19:20:03.950Z."}]
+PASS [7] 10b. the same X-Delivery-Id with another body: log lines added: 1
+PASS [7] 10b. the same X-Delivery-Id with another body: the line's trigger: bearer-hook
+PASS [7] 10b. the same X-Delivery-Id with another body: the line's outcome: duplicate
+PASS [7] 10b. the same X-Delivery-Id with another body: the line has no run: -
+
+== the runs the deliveries started: 20261213-142001-ad45 20261213-142002-39df 20261213-142002-4ef2 20261213-142003-d7a6
+--   sous wait 20261213-142001-ad45 exited 0, status done
+--   sous wait 20261213-142002-39df exited 0, status done
+--   sous wait 20261213-142002-4ef2 exited 0, status done
+--   sous wait 20261213-142003-d7a6 exited 0, status done
+--   1. the run's output event.txt: {"id":"qa-1","source":"webhook","kind":"webhook","at":"2026-12-13T19:20:01.700Z","raw":{"id":"qa-1","item":"42","title":"first","sender":{"login":"ana","bot":false},"labels":["go","ship"]},"item":"qa:42","actor":{"name":"ana","bot":false},"labels":["go","ship"]}
+PASS [4.2] 1. the run's event.json holds the delivery map filled: {"id":"qa-1","source":"webhook","kind":"webhook","item":"qa:42","actor":{"name":"ana","bot":false},"labels":["go","ship"],"raw":"qa-1"}
+
+== sous trigger log --json
+PASS [7] sous trigger log --json exits 0: 0
+     {"at":"2026-12-13T19:20:01.862Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"started","delivery":"qa-1","item":"qa:42","run":"20261213-142001-ad45","status":"done"}
+     {"at":"2026-12-13T19:20:02.021Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"duplicate","delivery":"qa-1","item":"qa:42","why":"The trigger saw qa-1 at 2026-12-13T19:20:01.701Z."}
+     {"at":"2026-12-13T19:20:02.134Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"bot","delivery":"qa-2","item":"qa:43","why":"sous-bot is a bot."}
+     {"at":"2026-12-13T19:20:02.243Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"filtered","delivery":"qa-3","item":"qa:44","why":"when labels does not hold."}
+     {"at":"2026-12-13T19:20:02.351Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The X-Signature-256 header is not the signature of the body by the secret QA_SIGNING."}
+     {"at":"2026-12-13T19:20:02.442Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The request has no X-Signature-256 header, which holds its signature."}
+     {"at":"2026-12-13T19:20:02.719Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"started","delivery":"750c34052f12fe33975eb6c6def7539a6f5274fee288af5e57feb95985a1a9e1","run":"20261213-142002-39df","status":"done"}
+     {"at":"2026-12-13T19:20:02.821Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"refused","why":"The authorization header is not the bearer of the secret QA_BEARER."}
+     {"at":"2026-12-13T19:20:03.076Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"started","delivery":"9bf36127e39311d955e40a58870769ee38b0364125ec0b9ad81869a0ff8a85bc","run":"20261213-142002-4ef2","status":"done"}
+     {"at":"2026-12-13T19:20:03.192Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"refused","why":"The token in the address is not the secret QA_TOKEN."}
+     {"at":"2026-12-13T19:20:03.304Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"signed","outcome":"refused","why":"The body is not JSON."}
+     {"at":"2026-12-13T19:20:03.856Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"token-hook","outcome":"refused","why":"token-hook is off on this machine, and sous trigger on token-hook turns it on."}
+     {"at":"2026-12-13T19:20:04.080Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"started","delivery":"qa-delivery-77","run":"20261213-142003-d7a6","status":"done"}
+     {"at":"2026-12-13T19:20:04.166Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa2-gate5.tf5ugZ/project","trigger":"bearer-hook","outcome":"duplicate","delivery":"qa-delivery-77","why":"The trigger saw qa-delivery-77 at 2026-12-13T19:20:03.950Z."}
+FAIL [7] the log has one line per delivery sent, except the unknown addresses: got '14', want '15'
+FAIL [7] the log's lines differ from the deliveries sent
+--   want: [{"trigger":"signed","outcome":"started","run":"20261213-142001-ad45"},{"trigger":"signed","outcome":"duplicate","run":""},{"trigger":"signed","outcome":"bot","run":""},{"trigger":"signed","outcome":"filtered","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"bearer-hook","outcome":"started","run":"20261213-142002-39df"},{"trigger":"bearer-hook","outcome":"refused","run":""},{"trigger":"token-hook","outcome":"started","run":"20261213-142002-4ef2"},{"trigger":"token-hook","outcome":"refused","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"token-hook","outcome":"refused","run":""},{"trigger":"bearer-hook","outcome":"started","run":"20261213-142003-d7a6"},{"trigger":"bearer-hook","outcome":"duplicate","run":""}]
+--   got:  [{"trigger":"signed","outcome":"started","run":"20261213-142001-ad45"},{"trigger":"signed","outcome":"duplicate","run":""},{"trigger":"signed","outcome":"bot","run":""},{"trigger":"signed","outcome":"filtered","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"bearer-hook","outcome":"started","run":"20261213-142002-39df"},{"trigger":"bearer-hook","outcome":"refused","run":""},{"trigger":"token-hook","outcome":"started","run":"20261213-142002-4ef2"},{"trigger":"token-hook","outcome":"refused","run":""},{"trigger":"signed","outcome":"refused","run":""},{"trigger":"token-hook","outcome":"refused","run":""},{"trigger":"bearer-hook","outcome":"started","run":"20261213-142003-d7a6"},{"trigger":"bearer-hook","outcome":"duplicate","run":""}]
+--     1. a good signed delivery: signed started, lines of that trigger and outcome: 1
+--     2. the same signed body again: signed duplicate, lines of that trigger and outcome: 1
+--     3. a delivery whose actor.bot maps to true: signed bot, lines of that trigger and outcome: 1
+--     4. labels that fail when: signed filtered, lines of that trigger and outcome: 1
+--     5. a bad signature: signed refused, lines of that trigger and outcome: 3
+--     6. no signature header: signed refused, lines of that trigger and outcome: 3
+--     7a. a good bearer: bearer-hook started, lines of that trigger and outcome: 2
+--     7b. a wrong bearer: bearer-hook refused, lines of that trigger and outcome: 1
+--     7c. a good token: token-hook started, lines of that trigger and outcome: 1
+--     7d. a wrong token: token-hook refused, lines of that trigger and outcome: 2
+--     8a. a body that is not JSON: signed refused, lines of that trigger and outcome: 3
+--     8b. a body over 1 MB: signed refused, lines of that trigger and outcome: 3
+--     9c. a good token to a trigger that is off: token-hook refused, lines of that trigger and outcome: 2
+--     10a. a delivery with X-Delivery-Id qa-delivery-77: bearer-hook started, lines of that trigger and outcome: 2
+--     10b. the same X-Delivery-Id with another body: bearer-hook duplicate, lines of that trigger and outcome: 1
+PASS [7] the started line of 20261213-142001-ad45 carries its run's status now: done
+PASS [7] the started line of 20261213-142002-39df carries its run's status now: done
+PASS [7] the started line of 20261213-142002-4ef2 carries its run's status now: done
+PASS [7] the started line of 20261213-142003-d7a6 carries its run's status now: done
+PASS [5] the runs the API lists equal the started and queued lines: 4
+PASS [5] the runs sous status lists equal the started and queued lines: 4
+PASS [5] the deliveries started 4 runs: the good signed one, the good bearer, the good token, the first X-Delivery-Id: 4
+
+== sous trigger log
+PASS [7] sous trigger log exits 0: 0
+     2026-12-13T19:20:01.862Z  signed  qa-1  started  run 20261213-142001-ad45  done
+     2026-12-13T19:20:02.021Z  signed  qa-1  duplicate
+       The trigger saw qa-1 at 2026-12-13T19:20:01.701Z.
+     2026-12-13T19:20:02.134Z  signed  qa-2  bot
+       sous-bot is a bot.
+     2026-12-13T19:20:02.243Z  signed  qa-3  filtered
+       when labels does not hold.
+     2026-12-13T19:20:02.351Z  signed  refused
+       The X-Signature-256 header is not the signature of the body by the secret QA_SIGNING.
+     2026-12-13T19:20:02.442Z  signed  refused
+       The request has no X-Signature-256 header, which holds its signature.
+     2026-12-13T19:20:02.719Z  bearer-hook  750c34052f12fe33975eb6c6def7539a6f5274fee288af5e57feb95985a1a9e1  started  run 20261213-142002-39df  done
+     2026-12-13T19:20:02.821Z  bearer-hook  refused
+       The authorization header is not the bearer of the secret QA_BEARER.
+     2026-12-13T19:20:03.076Z  token-hook  9bf36127e39311d955e40a58870769ee38b0364125ec0b9ad81869a0ff8a85bc  started  run 20261213-142002-4ef2  done
+     2026-12-13T19:20:03.192Z  token-hook  refused
+       The token in the address is not the secret QA_TOKEN.
+     2026-12-13T19:20:03.304Z  signed  refused
+       The body is not JSON.
+     2026-12-13T19:20:03.856Z  token-hook  refused
+       token-hook is off on this machine, and sous trigger on token-hook turns it on.
+     2026-12-13T19:20:04.080Z  bearer-hook  qa-delivery-77  started  run 20261213-142003-d7a6  done
+     2026-12-13T19:20:04.166Z  bearer-hook  qa-delivery-77  duplicate
+       The trigger saw qa-delivery-77 at 2026-12-13T19:20:03.950Z.
+PASS [7] the plain log has as many deliveries as the JSON log: 14
+PASS [7] each plain line names the JSON line's time, trigger and outcome, in order
+
+== secrets
+PASS [4.2] the value of QA_SIGNING is in no answer, log line, server output, triggers file or run file
+PASS [4.2] the value of QA_BEARER is in no answer, log line, server output, triggers file or run file
+PASS [4.2] the value of QA_TOKEN is in no answer, log line, server output, triggers file or run file
+
+== outside the counted checks: every trigger of the project off
+--   a good signed delivery to signed, with every trigger off: {"error":"No part takes this hook."} HTTP 404, log lines added: 0
+
+== server output
+     Serving the page at http://127.0.0.1:49629
+     Ctrl-C stops it.
+
+== checks by tag (GATES: setup 7)
+     [setup] 9 passed, 0 failed, counted for the exit
+     [5] 24 passed, 0 failed
+     [7] 68 passed, 5 failed, counted for the exit
+     [4.2] 27 passed, 3 failed
+     [4.3] 4 passed, 0 failed
+gate-7-webhook-pass-2 FAILED: 5 checks of setup 7 failed (8 of 140 checks failed in all, in: 7 4.2)
+--   stopped the server 65378 on port 49629
