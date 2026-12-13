@@ -39,10 +39,11 @@ function topOf(dir: string): string | undefined {
 
 /**
  * The path of the folder `dir` from the repository's top folder `top`, as topOf gives it. git prints
- * the top folder as its real path, so both are compared by their real paths: a home or a project
- * reached through a symlink still gives the subfolder, or none.
+ * the top folder as its real path, in the disk's case, so both are compared by their real paths in
+ * the disk's case: a home or a project reached through a symlink, or typed in another case on a
+ * disk that ignores case, still gives the subfolder, or none (decision 124).
  */
-const fromTop = (top: string, dir: string): string => relative(realpathSync(top), realpathSync(dir));
+const fromTop = (top: string, dir: string): string => relative(realpathSync.native(top), realpathSync.native(dir));
 
 /** True when the folder is in a git repository with a commit, so a worktree can branch from its HEAD. */
 export function hasCommit(dir: string): boolean {
@@ -115,10 +116,10 @@ export function makePlace(id: string, projectDir: string, worktrees: string, wan
   return { folder: join(dir, fromTop(top, projectDir)), place: "worktree", branch };
 }
 
-/** True when the repository at `top` has the branch `branch`. */
-function hasBranch(top: string, branch: string): boolean {
+/** True when the repository of the folder `dir` has the branch `branch`. */
+export function hasBranch(dir: string, branch: string): boolean {
   try {
-    git(top, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
+    git(dir, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`);
     return true;
   } catch {
     return false;
@@ -137,17 +138,44 @@ function checkouts(top: string, branch: string): string[] {
 }
 
 /**
- * Makes the worktree `id` from the last commit of `from`, as makePlace does, or takes up what a
- * worker killed while it made one left (decision 122): the folder, already a worktree on the
- * branch sous/<id>, or that branch with no folder, which gets its folder again. A branch that
- * another worktree has checked out, such as the person's own, fails as a plain `git worktree add`
- * does.
+ * Makes the worktree `id` on the new branch sous/<id>, from the last commit of `from`, as makePlace
+ * does. git makes the branch first, and refuses a branch that exists, so a branch made a moment
+ * before, which the run did not make, stops the make. It then gives undefined and makes nothing,
+ * since that branch holds its name (decision 124). Outside a repository it gives the folder `from`.
  */
-export function takeWorktree(id: string, from: string, worktrees: string): Place {
+export function newWorktree(id: string, from: string, worktrees: string): Place | undefined {
+  const top = topOf(from);
+  if (top === undefined) return { folder: from, place: "folder" };
+  const branch = `sous/${id}`;
+  const dir = join(worktrees, id);
+  try {
+    git(top, "branch", branch, "HEAD");
+  } catch (error) {
+    if (hasBranch(top, branch)) return undefined;
+    const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
+    throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
+  }
+  try {
+    git(top, "worktree", "add", "--quiet", dir, branch);
+  } catch (error) {
+    const said = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
+    throw new Error(`Could not make the run's worktree in ${dir}: ${said}`);
+  }
+  return { folder: join(dir, fromTop(top, from)), place: "worktree", branch };
+}
+
+/**
+ * Takes up what a worker killed while it made the worktree `id` left (decision 122): the folder,
+ * already a worktree on the branch sous/<id>, or that branch with no folder, which gets its folder
+ * again. With no such branch, it makes the worktree as newWorktree does, and gives undefined as it
+ * does. A branch that another worktree has checked out, such as the person's own, fails as a plain
+ * `git worktree add` does.
+ */
+export function takeWorktree(id: string, from: string, worktrees: string): Place | undefined {
   const top = topOf(from);
   const branch = `sous/${id}`;
   const dir = join(worktrees, id);
-  if (top === undefined || !hasBranch(top, branch)) return makePlace(id, from, worktrees, "worktree");
+  if (top === undefined || !hasBranch(top, branch)) return newWorktree(id, from, worktrees);
   const place: Place = { folder: join(dir, fromTop(top, from)), place: "worktree", branch };
   if (gitPlace(dir)?.branch === branch) return place;
   const [other] = checkouts(top, branch);

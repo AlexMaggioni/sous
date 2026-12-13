@@ -11,7 +11,8 @@
 // start waits for the person's approval, with the exits approve and refuse. With `place: worktree`,
 // a helper works in a worktree of its own, made from the starter's last commit, where the project's
 // setup runs first (script-runs.ts). The worktree is made outside the run's lock: at the start, or
-// by the worker once the person approves.
+// by the worker once the person approves. Under ask, the record's line holds the worktree's name
+// from the moment the approval is asked.
 
 import type { EventView } from "@sous-run/sdk";
 import { isAbsolute, join } from "node:path";
@@ -19,7 +20,7 @@ import { findAgent } from "./agents.js";
 import { joined } from "./errors.js";
 import { appendEvents, type Emit } from "./events.js";
 import { agentStep, type Ctx } from "./machine.js";
-import { copyInto, createNotes, hasCommit, makePlace, takeWorktree } from "./place.js";
+import { copyInto, createNotes, hasBranch, hasCommit, newWorktree, takeWorktree } from "./place.js";
 import type { AgentStep, Plan } from "./plan.js";
 import { offersOf } from "./programs.js";
 import { findWorkflow, isFile, isPath, workflowNames } from "./project.js";
@@ -211,41 +212,60 @@ function freeName(state: RunState, key: string, name: string): string {
   return free;
 }
 
+/** A line of the record's worktrees. */
+type Line = RunRecord["worktrees"][number];
+
 /**
- * The name of the worktree of the helper or the parallel step's branch whose frame is `path`, and of
- * its git branch after `sous/` (8.2, 8.3, decision 122). It is the name the record's line of that
- * frame has, with `held` true. Otherwise it is the run, the entry that starts the frame and the
- * helper's name or the branch's id, or the first of that name with -2, -3 and on that no line of
- * the record holds, since ids may hold dashes and two frames can get one name.
+ * A free name for the worktree of the helper or the parallel step's branch whose frame is `path`, and
+ * for its git branch after `sous/` (8.2, 8.3, decisions 122 and 124): the run, the entry that starts
+ * the frame and the helper's name or the branch's id. It takes the first of that name with -2, -3
+ * and on that no line of `lines` holds and no git branch of the repository of `from` has, since ids
+ * may hold dashes, so two frames can get one name, and a branch the run did not make holds its name.
  */
-function worktreeName(ctx: Ctx, worktrees: RunRecord["worktrees"], path: string): { id: string; held: boolean } {
-  const own = worktrees.find((one) => one.frame === path);
-  if (own) return { id: own.branch.slice("sous/".length), held: true };
+function freeWorktree(ctx: Ctx, lines: Line[], path: string, from: string): string {
   const base = `${ctx.record.id}-${frameOf(path).replace(/[^A-Za-z0-9_-]/g, "-")}-${path.slice(path.lastIndexOf("/") + 1).replace(/^~/, "")}`;
   let id = base;
-  for (let n = 2; worktrees.some((one) => one.branch === `sous/${id}`); n++) id = `${base}-${n}`;
-  return { id, held: false };
+  for (let n = 2; lines.some((one) => one.branch === `sous/${id}`) || hasBranch(from, `sous/${id}`); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** Puts the line in place of the line of the same frame, or at the end when there is none. */
+function setLine(lines: Line[], line: Line): void {
+  const at = lines.findIndex((one) => one.frame === line.frame);
+  if (at >= 0) lines[at] = line;
+  else lines.push(line);
+}
+
+/**
+ * Writes the record's line of the frame `path`, so discard finds its worktree and no other frame
+ * takes its name, and gives the name. The frame keeps the name of the line it has while no git
+ * branch of that name is there, as when a helper's approval named it (decision 124), or takes a free
+ * name. With `unmade`, the line holds the name only, and nothing is made until a line without the
+ * mark takes its place.
+ */
+function holdName(ctx: Ctx, path: string, from: string, unmade: boolean): string {
+  const own = ctx.record.worktrees.find((one) => one.frame === path);
+  const id = own && !hasBranch(from, own.branch) ? own.branch.slice("sous/".length) : freeWorktree(ctx, ctx.record.worktrees.filter((one) => one !== own), path, from);
+  const line: Line = { folder: join(ctx.home.worktrees, id), branch: `sous/${id}`, frame: path, ...(unmade ? { unmade: true as const } : {}) };
+  setLine(ctx.record.worktrees, line);
+  updateRecord(ctx.run, (record) => setLine(record.worktrees, line));
+  return id;
 }
 
 /**
  * Makes the worktree of a helper or a parallel step's branch, `owner` as an error names it, from the
  * last commit of the folder of the entry that starts its frame, with the project's copied files and
- * a notes file. It first adds the record's line, which names the frame, so discard finds the
- * worktree and no other frame takes its name. A frame whose line is there already takes up what a
- * worker killed while it made the worktree left, the git branch and the folder (decision 122).
+ * a notes file. It first writes the record's line, which names the frame, so discard finds the
+ * worktree and no other frame takes its name. A frame whose line says the make began takes up what
+ * a worker killed while it made the worktree left, the git branch and the folder (decision 122). A
+ * new make never takes up a git branch: when one of its name is there first, which the run did not
+ * make, the make takes the next free name (decision 124).
  */
 export function makeWorktree(ctx: Ctx, path: string, owner: string): { folder: string; branch: string } {
-  const { id, held } = worktreeName(ctx, ctx.record.worktrees, path);
-  if (!held) {
-    const line = { folder: join(ctx.home.worktrees, id), branch: `sous/${id}`, frame: path };
-    ctx.record.worktrees.push(line);
-    updateRecord(ctx.run, (record) => {
-      if (!record.worktrees.some((one) => one.branch === line.branch)) record.worktrees.push(line);
-    });
-  }
   const from = folderOf(ctx.record.folder, ctx.state, frameOf(path));
-  // A new line never takes up a git branch of its name, which no frame of the run made.
-  const made = held ? takeWorktree(id, from, ctx.home.worktrees) : makePlace(id, from, ctx.home.worktrees, "worktree");
+  const own = ctx.record.worktrees.find((one) => one.frame === path);
+  let made = own && !own.unmade ? takeWorktree(own.branch.slice("sous/".length), from, ctx.home.worktrees) : undefined;
+  while (made === undefined) made = newWorktree(holdName(ctx, path, from, false), from, ctx.home.worktrees);
   if (made.place !== "worktree" || made.branch === undefined) throw new Error(`Could not make a worktree for ${owner}.`);
   copyInto(ctx.record.projectDir, made.folder, ctx.record.copy ?? []);
   createNotes(made.folder);
@@ -343,7 +363,9 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
     ...(shaped.received ? { received: shaped.received } : {}),
     ...(args.place === "worktree" ? { wantsWorktree: true as const } : {}),
   };
-  // Under ask, the worktree is made once the person approves.
+  // Under ask, the worktree is made once the person approves. Its line holds its name from the ask,
+  // so the approval names the worktree the helper gets (decision 124).
+  const held = ask && helper.wantsWorktree ? holdName(ctx, path, starterFolder, true) : undefined;
   if (!ask && helper.wantsWorktree) {
     try {
       helper.worktree = makeWorktree(ctx, path, `the helper ${name}`);
@@ -355,8 +377,7 @@ export async function startHelper(ctx: Ctx, key: string | undefined, input: Reco
     (state.helpers ??= {})[path] = helper;
     if (ask) {
       helper.waits = "approval";
-      // The name the worktree would take now. The make, once the person approves, picks it again.
-      const worktree = helper.wantsWorktree ? { branch: `sous/${worktreeName(ctx, ctx.record.worktrees, path).id}`, from: starterFolder, setup: ctx.record.setup !== undefined } : undefined;
+      const worktree = held === undefined ? undefined : { branch: `sous/${held}`, from: starterFolder, setup: ctx.record.setup !== undefined };
       const text = helperWords.approval(seat, name, shaped.shape, args.why, args.prompt, worktree);
       emit({ kind: "approval", frame: frameOf(seat), entry: seat, text, exits: ["approve", "refuse"], inputs: [], helper: path });
       return helperReplies.askedApproval(name);

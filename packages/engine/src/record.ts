@@ -58,7 +58,9 @@ export interface RunRecord {
   /**
    * Every worktree sous made for the run, its branches and its helpers, so discard finds them. A
    * branch's or a helper's line names the frame that holds it, written before git makes the
-   * worktree (decision 122). The run's own line names none.
+   * worktree (decision 122). The run's own line names none. A helper that waits for the person's
+   * approval holds its name with a line marked `unmade`, which discard passes over, since its folder
+   * and branch were never made (decision 124).
    */
-  worktrees: { folder: string; branch: string; frame?: string }[];
+  worktrees: { folder: string; branch: string; frame?: string; unmade?: true }[];
 }

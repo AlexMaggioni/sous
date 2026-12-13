@@ -2125,9 +2125,11 @@ interface RunRecord {
   /**
    * Every worktree sous made for the run, its branches and its helpers, so discard finds them.
    * `frame` is the branch's or the helper's frame path, written before git makes the worktree
-   * (decision 122). The run's own worktree has none.
+   * (decision 122). The run's own worktree has none. `unmade` marks the line of a helper that
+   * waits for the person's approval, or was refused: it holds the name, and discard passes over it
+   * (decision 124).
    */
-  worktrees: { folder: string; branch: string; frame?: string }[];
+  worktrees: { folder: string; branch: string; frame?: string; unmade?: true }[];
 }
 ```
 

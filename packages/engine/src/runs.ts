@@ -200,7 +200,7 @@ export async function endLeftovers(home: HomePaths, id: string, worker: number |
 
 /**
  * Runs the project's teardown from its copy in each worktree of the run that is still there, and
- * gives a note for each one that failed (6.9).
+ * gives a note for each one that failed (6.9). A line marked unmade has no worktree (decision 124).
  */
 async function tearDown(home: HomePaths, record: RunRecord): Promise<string[]> {
   const run = runPaths(home, record.id);
@@ -208,7 +208,7 @@ async function tearDown(home: HomePaths, record: RunRecord): Promise<string[]> {
   const script = { script: record.teardown, args: [] };
   const notes: string[] = [];
   for (const one of record.worktrees) {
-    if (!isFolder(one.folder)) continue;
+    if (one.unmade || !isFolder(one.folder)) continue;
     const ran = await runScript(scriptLine(run.scripts, script), { cwd: one.folder, stdin: "", env: placeEnv(record, one.folder, one.branch) });
     appendEvents(run, [{ kind: "script", frame: "", phase: "teardown", command: record.teardown, code: ran.code, ms: ran.ms }]);
     if (ran.code !== 0) notes.push(setupFailed("teardown", record.teardown, ran.code, ran.output));
@@ -230,7 +230,8 @@ export async function discardRun(home: HomePaths, id: string): Promise<Discarded
   if (status === "interrupted") await endLeftovers(home, id, record.pid);
   const torn = await tearDown(home, record);
   endOut(record.folder, id);
-  for (const one of record.worktrees) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
+  // A line marked unmade holds a name only: the run made no folder or branch for it (decision 124).
+  for (const one of record.worktrees) if (!one.unmade) removePlace(record.projectDir, home.worktrees, basename(one.folder), one.branch);
   rmSync(run.dir, { recursive: true, force: true });
   return { notes: torn };
 }
