@@ -74,7 +74,7 @@ test("a webhook the stand-in's receive refuses answers 401 with only its outcome
   }
 });
 
-test("receive gets the headers, the query and the raw body, and each of its deliveries goes through the pipeline in order", async () => {
+test("receive gets the headers, the query and the raw body, and each of its deliveries goes through the pipeline in order, a seen id as a duplicate", async () => {
   const dir = tempFolder();
   const file = `triggers:
   hooked:
@@ -87,29 +87,27 @@ test("receive gets the headers, the query and the raw body, and each of its deli
   await s.secrets("RECEIVER_SECRET=receiver-secret-1\n");
   try {
     await turnOn(s, "hooked");
-    const answer = await s.hook([s.hash, "hooked"], {
-      query: { q: "From the query" },
-      headers: { "X-Note": "From a header" },
-      body: JSON.stringify({ ids: ["a", "b", "a"] }),
-    });
+    const options = { query: { q: "From the query" }, headers: { "X-Note": "From a header" } };
+    const answer = await s.hook([s.hash, "hooked"], { ...options, body: JSON.stringify({ ids: ["a", "b"] }) });
     assert.deepEqual(answer, {
       status: 202,
       json: {
         deliveries: [
           { id: "a", outcome: "started", run: "run-1" },
           { id: "b", outcome: "started", run: "run-2" },
-          { id: "a", outcome: "duplicate" },
         ],
       },
     });
+    const again = await s.hook([s.hash, "hooked"], { ...options, body: JSON.stringify({ ids: ["b"] }) });
+    assert.deepEqual(again, { status: 202, json: { deliveries: [{ id: "b", outcome: "duplicate" }] } });
     const lines = await s.log();
     assert.deepEqual(lines.map((line) => [line.delivery, line.outcome, line.title]), [
       ["a", "started", "From the query"],
       ["b", "started", "From the query"],
-      ["a", "duplicate", "From the query"],
+      ["b", "duplicate", "From the query"],
     ]);
     const saved = (await readFile(join(s.home, "triggers", "saved", `${s.hash}-hooked.jsonl`), "utf8")).split("\n").filter(Boolean);
-    assert.equal((JSON.parse(saved[0]!) as { delivery: { body?: string } }).delivery.body, "From a header");
+    assert.equal((JSON.parse(saved[0]!) as { body?: string }).body, "From a header");
   } finally {
     await s.close();
   }

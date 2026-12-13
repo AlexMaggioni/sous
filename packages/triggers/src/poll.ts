@@ -8,10 +8,10 @@ import { createHash } from "node:crypto";
 import type { Client, TriggerLogLine, TriggerOutcome } from "@sous-run/sdk";
 import { connectorEntry } from "./connector-entry.js";
 import type { Trigger } from "./file.js";
-import { homeFiles, serverEnv, triggerKey } from "./home.js";
+import { homeFiles, namedSecrets, serverEnv, triggerKey } from "./home.js";
 import type { Pipeline } from "./pipeline.js";
 import type { Place } from "./request.js";
-import { callConnector, connectorEnv, Lanes, masked } from "./runner.js";
+import { callConnector, connectorEnv, type Lanes, masked } from "./runner.js";
 import type { Store } from "./store.js";
 
 /** The wait after a first failure, and the most a wait grows to, in milliseconds. */
@@ -60,6 +60,8 @@ function noteOf(at: Date, place: Place, trigger: Trigger, outcome: TriggerOutcom
 const deliveries = (count: number) => (count === 1 ? "1 delivery" : `${count} deliveries`);
 
 export interface PollerInputs {
+  /** The lanes of the part, one call at a time per trigger key, which receive shares. */
+  lanes: Lanes;
   client: Client;
   store: Store;
   pipeline: Pipeline;
@@ -71,35 +73,17 @@ export interface PollerInputs {
 }
 
 /** The poller of a part. */
-export function createPoller({ client, store, pipeline, now, home, secrets }: PollerInputs) {
-  const lanes = new Lanes();
+export function createPoller({ lanes, client, store, pipeline, now, home, secrets }: PollerInputs) {
   /** When each trigger polls next, in milliseconds, for the time it turned on. */
   const plans = new Map<string, { on: string; next: number }>();
   /** The polls under way. */
   const polls = new Set<Promise<void>>();
-  const secretsFile = homeFiles(home).secrets;
   let stopped = false;
 
   const plan = (key: string, on: string, wait: number) => plans.set(key, { on, next: now().getTime() + wait });
 
-  /**
-   * The secrets the trigger names, with their values. A secrets.env that does not read throws the
-   * reader's sentence, and a name the file lacks throws a sentence too, so the poll fails.
-   */
-  function secretsOf(trigger: Trigger): Record<string, string> {
-    const names = trigger.secrets ?? [];
-    if (!names.length) return {};
-    const read = secrets();
-    if ("problem" in read) throw new Error(read.problem);
-    const all = read.secrets;
-    const given: Record<string, string> = {};
-    for (const name of names) {
-      const value = all[name];
-      if (value === undefined) throw new Error(`The trigger names the secret ${name}, and ${secretsFile} has no ${name}.`);
-      given[name] = value;
-    }
-    return given;
-  }
+  /** The secrets the trigger names, with their values. A secrets.env that does not read, or lacks a name, throws. */
+  const secretsOf = (trigger: Trigger) => (trigger.secrets?.length ? namedSecrets(home, secrets(), trigger.secrets) : {});
 
   /** Whether the trigger is still on, since the time `on`. */
   const stillOn = (place: Place, trigger: Trigger, on: string) =>

@@ -1,7 +1,8 @@
 // The part's hook for /hooks/<project>/<trigger> (triggers design 4.2), where <project> is the
 // first 8 hex characters of the SHA-256 of the project's real path. The project is one of those
 // on.json names, and the trigger one of its file. Each answer of the table in 4.2 comes with its
-// log line or none, and a delivery taken answers 202 once the pipeline knows its outcome.
+// log line or none, and a delivery taken answers 202 once the pipeline knows its outcome. A
+// connector trigger without poll hands the request to its connector's receive (receive.ts).
 
 import type { TriggerOutcome } from "@sous-run/sdk";
 import type { Context } from "./calls.js";
@@ -40,13 +41,19 @@ export async function hook(context: Context, call: HookCall): Promise<Answer> {
     return { status, json: outcome === "refused" ? { outcome } : { outcome, why: told } };
   };
   if (file.problems.length) return answer(404, "refused", `${name} does not run, since .sous/triggers.yaml has a problem: ${file.problems.join(" ")}`);
-  if (!context.store.on().some((entry) => entry.project === project && entry.trigger === name)) {
-    return answer(404, "refused", `${name} is off on this machine, and sous trigger on ${name} turns it on.`);
-  }
+  const on = context.store.on().find((entry) => entry.project === project && entry.trigger === name);
+  if (!on) return answer(404, "refused", `${name} is off on this machine, and sous trigger on ${name} turns it on.`);
   if (trigger.source === "clock") return answer(404, "refused", `${name} is a clock trigger, and a clock takes no webhook.`);
   if (trigger.poll !== undefined) return answer(404, "refused", `${name} is a connector trigger with poll, and a trigger that polls takes no webhook.`);
-  if (!trigger.webhook) return answer(503, "error", `${name} is a connector trigger that receives webhooks, and this sous cannot hand them to a connector yet.`);
   if (call.method !== "POST") return answer(405, "refused", `A webhook takes POST, not ${call.method}.`);
+  if (!trigger.webhook) {
+    const received = await context.receive({ project, hash }, trigger, call, on.at);
+    if ("taken" in received) {
+      const deliveries = received.taken.map((line) => (line.run === undefined ? { id: line.delivery, outcome: line.outcome } : { id: line.delivery, outcome: line.outcome, run: line.run }));
+      return { status: 202, json: { deliveries } };
+    }
+    return answer(received.status, received.outcome, received.why, received.told);
+  }
   const secrets = context.secrets();
   if ("problem" in secrets) return answer(503, "error", secrets.problem, "The server cannot check this hook's proof now.");
   const problem = proofProblem(trigger.webhook, call, secrets.secrets);

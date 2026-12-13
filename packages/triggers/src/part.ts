@@ -11,6 +11,8 @@ import { projectHash, readSecrets, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { createPoller } from "./poll.js";
 import { projectFiles } from "./projects.js";
+import { createReceiver } from "./receive.js";
+import { Lanes } from "./runner.js";
 import { openStore, type OnEntry } from "./store.js";
 
 /** What the part takes besides the server's context. */
@@ -37,8 +39,11 @@ export function makePart({ url, token, home }: PartContext, { now, limit }: Part
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
   const pipeline = createPipeline({ client, store, now, limit });
-  const context: Context = { client, store, files: projectFiles(), pipeline, now, url, secrets: () => readSecrets(home) };
-  const poller = createPoller({ client, store, pipeline, now, home, secrets: context.secrets });
+  const secrets = () => readSecrets(home);
+  const lanes = new Lanes();
+  const receiver = createReceiver({ lanes, store, pipeline, home, secrets });
+  const context: Context = { client, store, files: projectFiles(), pipeline, now, url, secrets, receive: receiver.receive };
+  const poller = createPoller({ lanes, client, store, pipeline, now, home, secrets });
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -117,6 +122,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit }: Part
     async stop() {
       stopped = true;
       await poller.stop();
+      await receiver.stop();
       await pipeline.idle();
     },
   };
