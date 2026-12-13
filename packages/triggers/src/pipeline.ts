@@ -41,6 +41,9 @@ function lineOf(at: Date, place: Place, trigger: Trigger, delivery: Delivery, ou
   return line;
 }
 
+/** What the pipeline calls once a run request answers started or queued. */
+export type OnRun = (place: Place, trigger: Trigger, delivery: Delivery, run: string, queued: boolean) => void;
+
 /**
  * Why a run request got no answer: the time limit of `limit` ms passed, or the call failed. After
  * the limit the server may still start the run, and the id is already seen, so the sentence says
@@ -57,8 +60,21 @@ function unanswered(error: unknown, limit: number): string {
 /**
  * The pipeline of the part: it takes each delivery of a trigger after the ones before it. `limit`
  * is the time limit of the client's calls, in ms, for the log's sentence. Left out, 2 minutes.
+ * `onRun` hears of each run a request started or queued.
  */
-export function createPipeline({ client, store, now, limit = 120_000 }: { client: Client; store: Store; now: () => Date; limit?: number }) {
+export function createPipeline({
+  client,
+  store,
+  now,
+  limit = 120_000,
+  onRun,
+}: {
+  client: Client;
+  store: Store;
+  now: () => Date;
+  limit?: number;
+  onRun?: OnRun;
+}) {
   /** The last delivery taken of each trigger, by its key, which the next one waits for. */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -78,15 +94,18 @@ export function createPipeline({ client, store, now, limit = 120_000 }: { client
       });
     }
     let line: TriggerLogLine;
+    let started: { run: string; queued: boolean } | undefined;
     try {
       const answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
       const queued = (answer as { status?: unknown }).status === "queued";
+      started = { run: answer.id, queued };
       line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     } catch (error) {
       const why = error instanceof SousError ? error.message : unanswered(error, limit);
       line = lineOf(now(), place, trigger, delivery, "failed", { why });
     }
     store.log(line);
+    if (started) onRun?.(place, trigger, delivery, started.run, started.queued);
     return line;
   }
 

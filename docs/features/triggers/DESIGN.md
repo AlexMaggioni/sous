@@ -581,7 +581,9 @@ waits at an approval while another works, the report comes when the whole run wa
 
 The reports of one run go in order: each waits for the one before it to be sent or dropped. A
 failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then dropped. Each failure
-goes into the delivery log as `error`. A report never changes the run.
+goes into the delivery log as `error`. A report never changes the run. A run keeps the report
+target, settings included, that its trigger had when the run started, so a retry after the file
+changes still uses them.
 
 The base already raises a desktop notification when a run waits, so an approval in a triggered
 run gives both the `waiting` report and the notification.
@@ -789,7 +791,9 @@ The SDK's client gets these calls, with their types in `sdk/src/triggers.ts`. `s
 the trigger calls as tools.
 
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
-trigger, the delivery's id, item and title, the outcome, the run when one was made, and why.
+trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
+about the whole part, such as a reports.json that does not read, has an empty project and
+trigger, so only the unfiltered log shows it.
 
 ## 11. Files under the home
 

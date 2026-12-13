@@ -1,16 +1,18 @@
 // The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
 // second and its doctor checks (8.8). The tick reads on.json and each project's trigger file again
 // when they change, fires the clock triggers whose minute came, and starts their run requests
-// without waiting.
+// without waiting. It also starts the reports' work of each run they follow (reports.ts).
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
 import { triggerChecks } from "./doctor.js";
 import { hook } from "./hook.js";
-import { projectHash, readSecrets, triggerKey } from "./home.js";
+import { projectHash, readSecrets, serverEnv, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
+import { createReports } from "./reports.js";
+import type { Lanes } from "./runner.js";
 import { openStore, type OnEntry } from "./store.js";
 
 /** What the part takes besides the server's context. */
@@ -20,6 +22,8 @@ export interface PartOptions {
   limit: number;
   /** How long the doctor waits for a connector's describe, in milliseconds. */
   describeLimitMs?: number;
+  /** The lanes of the connector calls, one per trigger key. */
+  lanes: Lanes;
 }
 
 /**
@@ -31,15 +35,19 @@ function limitedFetch(limit: number): Fetch {
   return (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(limit) });
 }
 
+/** What the part takes besides the server: the clock, the time limit of a call to the server and the lanes of the triggers. */
+
 /**
  * The triggers part, on the server at `url` and the sous home `home`. Each call to the server
  * fails after `limit` ms.
  */
-export function makePart({ url, token, home }: PartContext, { now, limit, describeLimitMs }: PartOptions): Part {
+export function makePart({ url, token, home }: PartContext, { now, limit, describeLimitMs, lanes }: PartOptions): Part {
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
-  const pipeline = createPipeline({ client, store, now, limit });
-  const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets: () => readSecrets(home) };
+  const secrets = () => readSecrets(home);
+  const reports = createReports({ client, store, home, now, secrets, base: serverEnv, lane: (key, call) => lanes.run(key, call) });
+  const pipeline = createPipeline({ client, store, now, limit, onRun: reports.follow });
+  const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets };
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -99,6 +107,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
         if (problems.length) noteProblem(project, entries, problems.join(" "));
         else fireClocks(project, entries);
       }
+      reports.tick();
     },
     async checks(): Promise<DoctorCheck[]> {
       const checks: Array<DoctorCheck | Promise<DoctorCheck[]>> = [];
@@ -118,6 +127,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
     async stop() {
       stopped = true;
       await context.pipeline.idle();
+      await reports.stop();
     },
   };
 }
