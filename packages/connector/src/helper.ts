@@ -14,7 +14,8 @@ import { answerCall, sentenceOf, type ConnectorDefinition } from "./answer.js";
  * - A verb whose promise never settles, so node runs out of work, answers
  *   `{ "error": "The connector's <verb> ended without an answer." }` and exits with 1.
  * - An error thrown later, from a timer or a rejection nobody handles, answers its sentence and
- *   exits with 1, unless the answer was written already.
+ *   exits with 1. Once the answer is written, such an error writes its message and stack to
+ *   stderr instead, and the program exits with the code of the answer it wrote.
  */
 export function defineConnector(definition: ConnectorDefinition): void {
   Object.assign(console, new Console({ stdout: process.stderr, stderr: process.stderr }));
@@ -28,9 +29,14 @@ export function defineConnector(definition: ConnectorDefinition): void {
     process.stdout.write(`${line}\n`, () => process.exit(code));
   };
   const fail = (sentence: string) => write(JSON.stringify({ error: sentence }), 1);
+  const thrown = (error: unknown) => {
+    if (!written) return fail(sentenceOf(error));
+    const trace = error instanceof Error && error.stack ? error.stack : sentenceOf(error);
+    process.stderr.write(`The connector's ${verb} failed after its answer was written: ${trace}\n`);
+  };
   process.once("beforeExit", () => fail(`The connector's ${verb} ended without an answer.`));
-  process.on("uncaughtException", (error) => fail(sentenceOf(error)));
-  process.on("unhandledRejection", (reason) => fail(sentenceOf(reason)));
+  process.on("uncaughtException", thrown);
+  process.on("unhandledRejection", thrown);
   void answerLine(definition).then(({ line, code }) => write(line, code));
 }
 
