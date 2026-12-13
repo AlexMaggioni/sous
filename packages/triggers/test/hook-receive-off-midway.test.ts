@@ -27,7 +27,7 @@ test("a trigger turned off during the first run request of a receive takes none 
   const gate = new Promise<void>((resolve) => (open = resolve));
   s.engine.answer = async (_start, index) => {
     await gate;
-    return { status: 201, json: { id: `run-${index + 1}` } };
+    return { status: 200, json: { id: `run-${index + 1}` } };
   };
   try {
     await s.call("POST", ["on"], { body: { project: s.project, names: ["hooked"] } });

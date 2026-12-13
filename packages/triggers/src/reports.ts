@@ -61,10 +61,7 @@ interface Followed {
   approvals: Record<string, string>;
   /** Whether the run ended: no event is read after it. */
   ended: boolean;
-  /**
-   * Since when the run is interrupted, while it stays so, as an ISO time: its interrupted status
-   * event's time when the events give one, else the time of the first status check that saw it.
-   */
+  /** Since when the run is interrupted, while it stays so: the ISO time of the first status check that saw it. */
   interrupted?: string;
   /** Whether the run gave its waiting report for being interrupted. */
   stalled?: boolean;
@@ -217,13 +214,8 @@ export function createReports({ client, store, home, now, lane, secrets, base }:
     if (event.kind === "approval") one.approvals[event.entry] = event.text;
     if (event.kind === "approved") delete one.approvals[event.entry];
     if (event.kind !== "status" || event.frame !== "") return true;
-    // The queued status comes with design 8.6, and an interrupted one is no event yet, so the sdk's type lacks both.
-    const status = event.status as string;
-    const reason = event.reason;
-    if (status === "interrupted") {
-      one.interrupted = event.at;
-      return true;
-    }
+    // Interrupted is no event (design 7): check() reads it from the run's status.
+    const { status, reason } = event;
     one.interrupted = undefined;
     one.stalled = undefined;
     if (status === "queued") add(one, "queued", TEXTS.queued);

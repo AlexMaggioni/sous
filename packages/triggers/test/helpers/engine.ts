@@ -16,7 +16,7 @@ export type StartAnswer = { status: number; json: unknown } | Promise<{ status: 
  * Started, with `queued` set. The engine sends no `status` field.
  */
 export function queuedAnswer(id: string, ahead = 0): { status: number; json: Started } {
-  return { status: 201, json: { id, queued: { ahead } } };
+  return { status: 200, json: { id, queued: { ahead } } };
 }
 
 export interface FakeEngine {
@@ -36,7 +36,7 @@ export interface FakeEngine {
    * The events of a run, each with its seq. GET /runs/<id>/events?after=<n> gives those whose seq
    * is above n. A run with no status here is gone, a 404, as for GET /runs/<id>.
    */
-  events: Map<string, Array<EventView | { seq: number; at: string; frame: string; kind: "status"; status: string; reason?: string }>>;
+  events: Map<string, EventView[]>;
   /** Each call the stand-in took, as "<method> <path and query>", in order. */
   calls: string[];
   /** Left out, GET /runs/<id> answers at once. Set, it answers once this promise settles. */
@@ -64,7 +64,7 @@ export async function fakeEngine(): Promise<FakeEngine> {
     url: "",
     token: "test-token",
     starts: [],
-    answer: (_start, index) => ({ status: 201, json: { id: `run-${index + 1}` } }),
+    answer: (_start, index) => ({ status: 200, json: { id: `run-${index + 1}` } }),
     statuses: new Map(),
     notifications: [],
     unreadable: new Set(),

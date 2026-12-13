@@ -59,7 +59,7 @@ async function setup() {
   const home = await mkdtemp(join(tmpdir(), "sous-triggers-pipeline-"));
   homes.push(home);
   engine.starts = [];
-  engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}` } });
+  engine.answer = (_start, index) => ({ status: 200, json: { id: `run-${index + 1}` } });
   const clock = { now: new Date("2027-01-04T10:00:00.000Z") };
   const pipeline = createPipeline({ client: createClient({ url: engine.url, token: engine.token }), store: openStore(home), now: () => clock.now });
   const take = (d: Delivery) => pipeline.take(PLACE, TRIGGER, d);
@@ -140,7 +140,7 @@ test("the id is saved as seen before the run is asked for", async () => {
   let seen: unknown;
   engine.answer = () => {
     seen = JSON.parse(readFileSync(join(home, "triggers", "state", "0a1b2c3d-ticket.json"), "utf8"));
-    return { status: 201, json: { id: "run-1" } };
+    return { status: 200, json: { id: "run-1" } };
   };
   await take(delivery("d-1"));
   assert.ok(Object.keys((seen as { seen: Record<string, string> }).seen).includes("d-1"), JSON.stringify(seen));
@@ -158,7 +158,7 @@ test("a trigger's deliveries go one at a time, in the order they came", async ()
     if (index === 0) firstAsked();
     if (index === 0) await held;
     order.push(`answered ${start.tags!["sous.delivery"]}`);
-    return { status: 201, json: { id: `run-${index + 1}` } };
+    return { status: 200, json: { id: `run-${index + 1}` } };
   };
   const first = take(delivery("d-1"));
   const second = take(delivery("d-2"));

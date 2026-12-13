@@ -22,7 +22,7 @@ test("a trigger turned off during its first run request takes none of the poll's
   const gate = new Promise<void>((resolve) => (open = resolve));
   s.engine.answer = async (_start, index) => {
     await gate;
-    return { status: 201, json: { id: `run-${index + 1}` } };
+    return { status: 200, json: { id: `run-${index + 1}` } };
   };
   try {
     await turnOn(s, ["midway"]);

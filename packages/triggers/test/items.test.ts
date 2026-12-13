@@ -97,7 +97,7 @@ test("deliveries for different items and deliveries with no item are never busy"
   await within(triggersPart, async (s) => {
     s.engine.answer = (_start, index) => {
       s.engine.statuses.set(`run-${index + 1}`, "running");
-      return { status: 201, json: { id: `run-${index + 1}` } };
+      return { status: 200, json: { id: `run-${index + 1}` } };
     };
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     assert.equal((await send(s, "d-2", "tracker:B")).outcome, "started");
