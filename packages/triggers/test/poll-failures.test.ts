@@ -14,7 +14,7 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 /** The seconds a poll waits after its n-th failure in a row, n from 1: 30 s doubled each time, at most 30 minutes. */
 const retryAfter = (n: number) => Math.min(30 * 2 ** (n - 1), 30 * 60);
@@ -35,7 +35,8 @@ async function pollAt(s: Setup, dir: string, second: number): Promise<Record<str
 
 test("a failed poll is tried again after 30 s, then 1, 2, 4 and up to 30 minutes, with one notification per three failures in a row", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "flaky" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "flaky" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["flaky"]);
     await writeFile(join(dir, "fail-flaky"), "The service refused the token {token}.");
@@ -80,7 +81,8 @@ test("a failed poll is tried again after 30 s, then 1, 2, 4 and up to 30 minutes
 
 test("a connector's sentence that holds a secret value reaches the log with *** in its place", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "flaky" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "flaky" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["flaky"]);
     await writeFile(join(dir, "fail-flaky"), "The service refused the token {token}, and {token} again.");
@@ -98,7 +100,8 @@ test("a connector's sentence that holds a secret value reaches the log with *** 
 test("a secret the secrets file lacks fails the poll with its name and the file, and no value", async () => {
   const dir = tempFolder();
   const yaml = scriptedFile(dir, [{ name: "flaky", secrets: ["SCRIPTED_TOKEN", "MISSING_TOKEN"] }]);
-  const s = await setup(triggersPart, yaml, T0, { secrets });
+  const s = await setup(triggersPart, yaml, T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["flaky"]);
     await tickAt(s, at(0));

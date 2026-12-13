@@ -1,6 +1,7 @@
 // What the part's tests share: a project folder with a .sous/triggers.yaml, a sous home, the
 // stand-in engine, and the part made by triggersPart with a clock the test moves.
 
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +24,13 @@ export interface Setup {
   write(yaml: string): Promise<void>;
   /** Calls the part's answer, as the server does: the parts of the path after /triggers, the query, the body. */
   call(method: string, path: string[], options?: { query?: Record<string, string>; body?: unknown }): Promise<{ status: number; json: unknown }>;
+  /**
+   * Calls the part's hook, as the server does for /hooks/<path>: the method (POST when left out),
+   * the query, the headers by lower-case names, and the raw body (none when left out).
+   */
+  hook(path: string[], options?: { method?: string; query?: Record<string, string>; headers?: Record<string, string>; body?: string | Buffer }): Promise<{ status: number; json: unknown }>;
+  /** Writes the home's secrets.env. */
+  secrets(text: string): Promise<void>;
   /** The lines of the delivery log, as JSON, or none before the first. */
   log(): Promise<Array<Record<string, unknown>>>;
   /** Stops the part, the stand-in and removes the folders. */
@@ -57,6 +65,16 @@ export async function setup(make: typeof triggersPart, yaml: string, at: Date, o
     clock,
     write,
     call: (method, path, options = {}) => part.answer({ method, parts: path, query: new URLSearchParams(options.query ?? {}), body: options.body ?? {} }),
+    hook(path, options = {}) {
+      assert.ok(part.hook, "the part takes hooks");
+      const headers = Object.fromEntries(Object.entries(options.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]));
+      const body = typeof options.body === "string" ? Buffer.from(options.body) : (options.body ?? Buffer.alloc(0));
+      return part.hook({ method: options.method ?? "POST", path, query: new URLSearchParams(options.query ?? {}), headers, body });
+    },
+    async secrets(text) {
+      await mkdir(home, { recursive: true });
+      await writeFile(join(home, "secrets.env"), text);
+    },
     async log() {
       const text = await readFile(join(home, "triggers", "log.jsonl"), "utf8").catch(() => "");
       return text

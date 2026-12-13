@@ -12,12 +12,13 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 test("a trigger that polls every hour checks its fixed connector folder again within a minute", async () => {
   const dir = tempFolder();
   const folder = join(dir, "connector");
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "hourly", connector: folder, poll: "1h" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "hourly", connector: folder, poll: "1h" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["hourly"]);
     await tickAt(s, at(0));

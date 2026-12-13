@@ -12,7 +12,7 @@ import { STAND_IN, api, startService, tempFolder, type Service } from "./helpers
 const TOKEN = "stand-in-token-81d3";
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ STAND_IN_TOKEN: TOKEN });
+const secrets = `STAND_IN_TOKEN=${TOKEN}\n`;
 
 const running: Service[] = [];
 after(async () => {
@@ -58,7 +58,8 @@ async function labeled(url: string, title: string): Promise<number> {
 test("the first poll is a baseline, and a later poll's delivery asks the engine for a run", async () => {
   const { url } = await service();
   await labeled(url, "Before the trigger");
-  const s = await setup(triggersPart, FILE(url), T0, { secrets });
+  const s = await setup(triggersPart, FILE(url), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["labeled"]);
     const first = await pollTo(s, 0, 1);
@@ -82,7 +83,8 @@ test("the first poll is a baseline, and a later poll's delivery asks the engine 
 
 test("a change of the trigger's settings starts a new baseline", async () => {
   const { url } = await service();
-  const s = await setup(triggersPart, FILE(url), T0, { secrets });
+  const s = await setup(triggersPart, FILE(url), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["labeled"]);
     await pollTo(s, 0, 1);
@@ -106,7 +108,8 @@ test("a change of the trigger's settings starts a new baseline", async () => {
 
 test("the cursor is saved after the deliveries, so a poll repeated after a crash gives duplicate", async () => {
   const { url } = await service();
-  const s = await setup(triggersPart, FILE(url), T0, { secrets });
+  const s = await setup(triggersPart, FILE(url), T0);
+  await s.secrets(secrets);
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   let again: Awaited<ReturnType<ReturnType<typeof triggersPart>>> | undefined;
@@ -120,7 +123,7 @@ test("the cursor is saved after the deliveries, so a poll repeated after a crash
     await until(() => s.engine.starts.length === 1, "the run request");
 
     // A second part on the same home, as after a crash, polls again from the saved cursor.
-    again = await triggersPart({ now: () => at(61), secrets })({ url: s.engine.url, token: s.engine.token, home: s.home });
+    again = await triggersPart({ now: () => at(61) })({ url: s.engine.url, token: s.engine.token, home: s.home });
     await again.tick!();
     await until(async () => (await s.log()).length === 4, "the second part's poll");
     const lines = await s.log();

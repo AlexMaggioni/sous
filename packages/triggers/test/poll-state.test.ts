@@ -12,11 +12,12 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 test("a state file that does not read logs one error, and the trigger tries again after 30 s", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "broken" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "broken" }]), T0);
+  await s.secrets(secrets);
   const state = join(s.home, "triggers", "state", `${s.hash}-broken.json`);
   try {
     await turnOn(s, ["broken"]);

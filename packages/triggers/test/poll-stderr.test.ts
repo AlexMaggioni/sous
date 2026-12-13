@@ -12,14 +12,15 @@ import { scriptedFile, tickAt, TOKEN, turnOn, until } from "./helpers/poll.js";
 import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 /** How much of the end of stderr a failure keeps, as the runner's docstring gives it: 2 KB. */
 const TAIL = 2048;
 
 test("a secret across the cut of stderr's end reaches the log as no part of its value", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "noisy" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "noisy" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["noisy"]);
     // The kept end starts after the token's first 6 characters.

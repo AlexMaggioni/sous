@@ -1,12 +1,13 @@
-// The triggers part of the server (triggers design 2.1): its calls, its tick every second and its
-// doctor checks. The tick reads on.json and each project's trigger file again when they change,
-// fires the clock triggers whose minute came, starts the polls that came due, and waits for
-// neither their run requests nor their connector calls.
+// The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
+// second and its doctor checks. The tick reads on.json and each project's trigger file again when
+// they change, fires the clock triggers whose minute came, starts the polls that came due, and
+// waits for neither their run requests nor their connector calls.
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
-import { projectHash, triggerKey } from "./home.js";
+import { hook } from "./hook.js";
+import { projectHash, readSecrets, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { createPoller } from "./poll.js";
 import { projectFiles } from "./projects.js";
@@ -17,8 +18,6 @@ export interface PartOptions {
   now: () => Date;
   /** The time limit of each call the part makes to the server, in milliseconds. */
   limit: number;
-  /** The named secrets, by name, which a connector trigger's secrets key picks from. */
-  secrets: () => Record<string, string>;
 }
 
 /**
@@ -31,15 +30,15 @@ function limitedFetch(limit: number): Fetch {
 }
 
 /**
- * The triggers part, on the server at `url` and the sous home `home`, with the named secrets
- * `secrets` gives. Each call to the server fails after `limit` ms.
+ * The triggers part, on the server at `url` and the sous home `home`, whose secrets.env gives the
+ * named secrets. Each call to the server fails after `limit` ms.
  */
-export function makePart({ url, token, home }: PartContext, { now, limit, secrets }: PartOptions): Part {
+export function makePart({ url, token, home }: PartContext, { now, limit }: PartOptions): Part {
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
   const pipeline = createPipeline({ client, store, now, limit });
-  const context: Context = { client, store, files: projectFiles(), pipeline, now };
-  const poller = createPoller({ client, store, pipeline, now, home, secrets });
+  const context: Context = { client, store, files: projectFiles(), pipeline, now, url, secrets: () => readSecrets(home) };
+  const poller = createPoller({ client, store, pipeline, now, home, secrets: context.secrets });
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -97,6 +96,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit, secret
   return {
     prefix: "triggers",
     answer: (call) => answer(context, call),
+    hook: (call) => hook(context, call),
     async tick() {
       if (stopped) return;
       for (const [project, entries] of byProject()) {

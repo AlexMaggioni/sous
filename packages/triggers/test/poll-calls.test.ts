@@ -14,14 +14,15 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 /** The outcomes of the log's lines for one trigger, in order. */
 const outcomes = (lines: Array<Record<string, unknown>>, name: string) => lines.filter((line) => line.trigger === name).map((line) => line.outcome);
 
 test("two triggers poll at once, and each has one connector call at a time", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "alpha" }, { name: "beta" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "alpha" }, { name: "beta" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["alpha", "beta"]);
     await writeFile(join(dir, "hold-alpha"), "");
@@ -53,7 +54,8 @@ test("two triggers poll at once, and each has one connector call at a time", asy
 
 test("a hung connector holds back only its own trigger", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "stuck" }, { name: "fine" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "stuck" }, { name: "fine" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["stuck", "fine"]);
     await writeFile(join(dir, "hold-stuck"), "");
@@ -75,7 +77,8 @@ test("a hung connector holds back only its own trigger", async () => {
 
 test("stop() waits for a connector call under way, and a tick after it starts nothing", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "slow" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "slow" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["slow"]);
     await writeFile(join(dir, "hold-slow"), "");
@@ -102,7 +105,8 @@ test("stop() waits for a connector call under way, and a tick after it starts no
 
 test("the first poll is a baseline: its deliveries start nothing, none is saved, and the log gets one baseline line", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "fresh" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "fresh" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["fresh"]);
     const delivery = (id: string) => ({ id, source: "scripted", kind: "opened", at: T0.toISOString(), raw: null });
@@ -133,7 +137,8 @@ test("the first poll is a baseline: its deliveries start nothing, none is saved,
 test("a connector folder with a problem is logged once, and the trigger polls once it reads", async () => {
   const dir = tempFolder();
   const folder = join(dir, "connector");
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "later", connector: folder }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "later", connector: folder }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["later"]);
     for (const second of [0, 10, 20, 30]) await tickAt(s, at(second));

@@ -11,14 +11,11 @@ export interface TriggersOptions {
   now?: () => Date;
   /** The time limit of each call the part makes to the server, such as a run request, in ms. Left out, 2 minutes. */
   requestLimit?: number;
-  /** The named secrets of ~/.sous/secrets.env, by name, which a connector trigger's secrets key picks from. Left out, none. */
-  secrets?: () => Record<string, string>;
 }
 
 /** The triggers part that `sous serve` gives the server. */
 export function triggersPart(options: TriggersOptions = {}): PartFactory {
   const now = options.now ?? (() => new Date());
   const limit = options.requestLimit ?? 120_000;
-  const secrets = options.secrets ?? (() => ({}));
-  return (context) => makePart(context, { now, limit, secrets });
+  return (context) => makePart(context, { now, limit });
 }

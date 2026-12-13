@@ -13,7 +13,7 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 const delivery = { id: "new-1", source: "scripted", kind: "opened", at: T0.toISOString(), raw: null };
 
 /** Turns the trigger on, lets its baseline end, and holds its second call with a delivery to give. */
@@ -42,7 +42,8 @@ async function cursorOf(s: Setup): Promise<unknown> {
 
 test("a trigger turned off during its poll starts no run from the poll's answer and saves no cursor", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "gone" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "gone" }]), T0);
+  await s.secrets(secrets);
   try {
     await holdSecondCall(s, dir);
     assert.deepEqual(await s.call("POST", ["off"], { body: { project: s.project, names: ["gone"] } }), { status: 200, json: { names: ["gone"] } });
@@ -58,7 +59,8 @@ test("a trigger turned off during its poll starts no run from the poll's answer 
 
 test("a trigger turned off and on again during its poll starts no run from the old poll's answer", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "gone" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "gone" }]), T0);
+  await s.secrets(secrets);
   try {
     await holdSecondCall(s, dir);
     await s.call("POST", ["off"], { body: { project: s.project, names: ["gone"] } });

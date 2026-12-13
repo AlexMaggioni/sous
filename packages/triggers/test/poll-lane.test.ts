@@ -12,11 +12,12 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 test("a held call, once released, leaves no extra start behind it", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "held" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "held" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["held"]);
     await writeFile(join(dir, "hold-held"), "");

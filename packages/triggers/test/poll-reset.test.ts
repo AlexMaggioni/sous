@@ -12,7 +12,7 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 /** Ticks at `second` and waits for the poll's line, the log's `count`-th. */
 async function failAt(s: Setup, second: number, count: number): Promise<void> {
@@ -22,7 +22,8 @@ async function failAt(s: Setup, second: number, count: number): Promise<void> {
 
 test("a trigger turned off and on again counts its failures from none", async () => {
   const dir = tempFolder();
-  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "shaky" }]), T0, { secrets });
+  const s = await setup(triggersPart, scriptedFile(dir, [{ name: "shaky" }]), T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["shaky"]);
     await writeFile(join(dir, "fail-shaky"), "The service is down.");

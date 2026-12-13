@@ -1,14 +1,19 @@
 // The variables a run adds to its turns. `--env-file <path>` saves the file's path with the run,
-// and each turn reads the file when it starts. A program that a turn keeps open for the session's
-// next turns keeps the variables it started with, so a changed file reaches the programs started
-// after the change, such as after a resume.
+// and each turn reads the file when it starts. A program that a turn keeps open runs the session's
+// next turn only when that turn's variables are the same, so a changed file, other secrets or
+// another entry's SOUS_ENTRY start a new program that has them.
 //
 // The file takes NAME=value lines. A line may start with `export`, a value may be in quotes, and a
 // line that is empty or starts with # is skipped. Carried from sous 0.2.0's packages/cli/src/env.ts. The
 // project's .sous/secrets.env, in the same form, reaches only scripts, never a session.
 //
 // `${NAME}` in an MCP server's env or headers is read from the run's environment at the turn's
-// start: the person's variables, then those of the env file (design 4.1).
+// start: the person's variables, then those of the env file (design 4.1), then the named secrets.
+//
+// The person's named secrets are in ~/.sous/secrets.env, in the same form (triggers design 8.4).
+// A step gets those its `secrets` setting names: a session's process and its MCP servers' `${NAME}`,
+// and a script's process. Each turn and each script reads the values when it starts, and sous
+// writes them nowhere. The project's .sous/secrets.env and this file are not merged.
 
 import type { McpServer } from "@sous-run/harnesses";
 import { existsSync, readFileSync } from "node:fs";
@@ -41,6 +46,43 @@ export function runEnv(record: Pick<RunRecord, "envFile">): Record<string, strin
 export function secretsEnv(projectDir: string): Record<string, string> {
   const file = join(projectDir, ".sous", "secrets.env");
   return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+/**
+ * The variables of the person's secrets file, or none when there is no file. A file sous cannot
+ * read throws one sentence that names it, and no value.
+ */
+function readSecrets(file: string): Record<string, string> {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return {};
+    if (code === "EACCES" || code === "EPERM") throw new Error(`sous cannot read ${file}: permission denied. Run chmod 600 ${file}.`);
+    throw new Error(`sous cannot read ${file}: ${code ?? "unknown error"}.`);
+  }
+  return parseEnv(text);
+}
+
+/** The names of the person's secrets file, ~/.sous/secrets.env, or none when there is no file. It keeps no value. */
+export function secretNames(file: string): Set<string> {
+  return new Set(Object.keys(readSecrets(file)));
+}
+
+/**
+ * The values of the secrets `names` lists, read from the person's secrets file now, in the order of
+ * `names`. A name the file lacks throws a sentence that names it and the file, and no value.
+ */
+export function namedSecrets(file: string, names: readonly string[]): Record<string, string> {
+  if (names.length === 0) return {};
+  const values = readSecrets(file);
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    if (!Object.hasOwn(values, name)) throw new Error(`The secret ${name} is not in ${file}.`);
+    out[name] = values[name]!;
+  }
+  return out;
 }
 
 /** `text` with each `${NAME}` read from `env`. A name `env` lacks reads as empty. */

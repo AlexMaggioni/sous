@@ -12,14 +12,15 @@ import { tempFolder } from "./helpers/stand-in.js";
 
 const T0 = new Date("2027-01-04T10:00:00.000Z");
 const at = (seconds: number) => new Date(T0.getTime() + seconds * 1000);
-const secrets = () => ({ SCRIPTED_TOKEN: TOKEN });
+const secrets = `SCRIPTED_TOKEN=${TOKEN}\n`;
 
 test("settings whose keys only change order keep the cursor, and the next poll's delivery starts a run", async () => {
   const dir = tempFolder();
   const before = scriptedFile(dir, [{ name: "steady", settings: { labels: { first: "a", second: "b" }, limit: 5 } }]);
   const after = scriptedFile(dir, [{ name: "steady", settings: { limit: 5, labels: { second: "b", first: "a" } } }]);
   assert.notEqual(after, before);
-  const s = await setup(triggersPart, before, T0, { secrets });
+  const s = await setup(triggersPart, before, T0);
+  await s.secrets(secrets);
   try {
     await turnOn(s, ["steady"]);
     await tickAt(s, at(0));

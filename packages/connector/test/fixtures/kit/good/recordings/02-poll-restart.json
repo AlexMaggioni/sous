@@ -1,0 +1,22 @@
+{
+  "verb": "poll",
+  "settings": { "project": "app" },
+  "secrets": { "TRACKER_TOKEN": "test-token" },
+  "cursor": { "from": "01-poll-first.json" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/projects/app/events?since=2" },
+      "response": {
+        "status": 200,
+        "body": [
+          { "id": 2, "type": "labeled", "ticket": 3, "label": "sous", "user": "ana", "at": "2026-12-13T10:01:00Z" },
+          { "id": 3, "type": "commented", "ticket": 3, "user": "bo", "at": "2026-12-13T10:02:00Z" }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [{ "id": "3", "kind": "commented", "item": "tracker:3", "actor": { "name": "bo", "bot": false } }],
+    "cursor": "3"
+  }
+}
