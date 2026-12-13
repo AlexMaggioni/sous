@@ -245,6 +245,7 @@ const GOOD = [
   EXAMPLE,
   "triggers: {}\n",
   connector("report: source", "remote: upstream", 'branch: "release/{{ fields.label }}"', "concurrency: 1"),
+  clock("report: none", "remote: upstream", 'branch: "release/{{ fields.label }}"', "concurrency: 1"),
   webhook("report: { to: none, queued: true }"),
   clock("inputs: { a: text, b: 3, c: true }"),
   clock("when: { kind: tick, fields.n: [1, 2], labels: { contains: sous }, title: { starts: Fix }, body: { matches: ^a }, item: { exists: false }, raw.x: { not: { not: 3 } } }"),

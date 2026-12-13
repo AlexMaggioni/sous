@@ -5,168 +5,46 @@
 // is sent; the stand-in connector posts each report as a comment on its service's ticket.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { test } from "node:test";
 import type { Part } from "@sous-run/sdk";
-import { Lanes, triggersPart, type TriggersOptions } from "../src/index.js";
-import { setup, type Setup } from "./helpers/part.js";
+import { Lanes } from "../src/index.js";
+import {
+  approval,
+  approved,
+  blocked,
+  dropped,
+  fire,
+  followed,
+  followedRun,
+  iso,
+  maker,
+  open,
+  quiet,
+  recorderFiles,
+  recorderTrigger,
+  runIs,
+  SECRETS,
+  sent,
+  settled,
+  status,
+  T0,
+  tickAt,
+  TOKEN,
+  until,
+} from "./helpers/reports.js";
 import { api, STAND_IN, startService } from "./helpers/stand-in.js";
-
-const RECORDER = fileURLToPath(new URL("./fixtures/recorder", import.meta.url));
-const T0 = new Date("2027-01-04T10:00:00.000Z");
-const TOKEN = "tok-3141";
-const SECRETS = { RECORDER_TOKEN: TOKEN, STAND_IN_TOKEN: "stand-in-token" };
-
-const folders: string[] = [];
-after(() => {
-  for (const folder of folders) rmSync(folder, { recursive: true, force: true });
-});
-
-/** The files the recorder works with: where it writes, and the two files that make it fail or wait. */
-function recorderFiles() {
-  const dir = mkdtempSync(join(tmpdir(), "sous-reports-"));
-  folders.push(dir);
-  return { record: join(dir, "record.jsonl"), fail: join(dir, "fail"), hold: join(dir, "hold") };
-}
-
-type Files = ReturnType<typeof recorderFiles>;
-
-/** A connector trigger named `name` on the recorder, with its files as settings and more lines. */
-function recorderTrigger(name: string, files: Files, ...more: string[]): string {
-  return [
-    `  ${name}:`,
-    `    connector: ${RECORDER}`,
-    `    settings: { record: "${files.record}", fail: "${files.fail}", hold: "${files.hold}" }`,
-    "    secrets: [RECORDER_TOKEN]",
-    "    workflow: w",
-    ...more.map((line) => `    ${line}`),
-  ].join("\n");
-}
-
-/** The part's factory, with the test's secrets and any other option. */
-const maker =
-  (more: TriggersOptions = {}) =>
-  (options: TriggersOptions = {}) =>
-    triggersPart({ secrets: () => SECRETS, ...more, ...options });
-
-/** The part on a project whose file has these triggers. */
-function open(triggers: string[], more: TriggersOptions = {}): Promise<Setup> {
-  return setup(maker(more), `triggers:\n${triggers.join("\n")}\n`, T0);
-}
-
-/** A delivery given whole to a fire. */
-const delivery = (id: string, item = `tracker:${id}`) => ({
-  id,
-  source: "tracker",
-  kind: "labeled",
-  item,
-  title: `Ticket ${id}`,
-  at: "2027-01-04T09:59:00.000Z",
-  fields: { label: "sous" },
-  raw: { id },
-});
-
-/** Fires the trigger with a delivery, and gives the run it started. */
-async function fire(s: Setup, name: string, id: string, item?: string): Promise<string> {
-  const answer = await s.call("POST", ["fire"], { body: { project: s.project, name, delivery: delivery(id, item) } });
-  assert.equal(answer.status, 200, JSON.stringify(answer.json));
-  const line = answer.json as { outcome: string; run?: string };
-  assert.ok(line.run, `the fire started no run: ${JSON.stringify(line)}`);
-  return line.run;
-}
-
-/** The root status event `seq` of a run. */
-const status = (seq: number, value: string, reason?: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "status" as const, status: value, ...(reason ? { reason } : {}) });
-const approval = (seq: number, entry: string, text: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "approval" as const, entry, text, exits: ["yes", "no"], inputs: [] });
-const approved = (seq: number, entry: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "approved" as const, entry, exit: "yes" });
-const blocked = (seq: number, reason: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "blocked" as const, entry: "implement", reason });
-
-/** Sets a run's status and adds events to it on the stand-in engine. */
-function runIs(s: Setup, run: string, now: string, ...events: Array<{ seq: number }>): void {
-  s.engine.statuses.set(run, now);
-  s.engine.events.set(run, [...(s.engine.events.get(run) ?? []), ...(events as never[])]);
-}
-
-interface Sent {
-  status: string;
-  text: string;
-  run: string;
-  item?: string;
-  link?: string;
-  results: Record<string, string>;
-  settings: Record<string, unknown>;
-  delivery: { id: string };
-  token?: string;
-  failed: boolean;
-}
-
-/** The reports the recorder was sent, in order. */
-function sent(files: Files): Sent[] {
-  if (!existsSync(files.record)) return [];
-  return readFileSync(files.record, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as Sent);
-}
-
-interface Followed {
-  run: string;
-  read: number;
-  readAt?: string;
-  checked?: string;
-  reports: Array<{ status: string; tries: number; next?: string }>;
-}
-
-/** The runs reports.json follows. */
-function followed(s: Setup): Followed[] {
-  const path = join(s.home, "triggers", "reports.json");
-  return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { runs: Followed[] }).runs : [];
-}
-
-const followedRun = (s: Setup, run: string) => followed(s).find((one) => one.run === run);
-
-/** Waits until `check` gives a value that is not false or undefined, and gives it. */
-async function until<T>(what: string, check: () => T | false | undefined | Promise<T | false | undefined>, ms = 8000): Promise<T> {
-  const end = Date.now() + ms;
-  for (;;) {
-    const value = await check();
-    if (value !== false && value !== undefined) return value;
-    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
-    await new Promise((done) => setTimeout(done, 15));
-  }
-}
-
-/** Waits a little in real time, so work the part should not do has had the time to show. */
-const quiet = () => new Promise((done) => setTimeout(done, 300));
-
-/** Moves the clock to `ms` after T0 and ticks. */
-async function tickAt(s: Setup, ms: number): Promise<void> {
-  s.clock.now = new Date(T0.getTime() + ms);
-  await s.part.tick!();
-}
-
-/** Waits until the part has read the run's events up to `seq` and sent or dropped every report. */
-async function settled(s: Setup, run: string, seq: number): Promise<void> {
-  await until(`run ${run} read to ${seq} with nothing to send`, () => {
-    const one = followedRun(s, run);
-    return one === undefined || (one.read >= seq && one.reports.length === 0);
-  });
-}
-
-/** Waits until the run is no longer in reports.json. */
-const dropped = (s: Setup, run: string) => until(`run ${run} out of reports.json`, () => followedRun(s, run) === undefined);
-
-const iso = (ms: number) => new Date(T0.getTime() + ms).toISOString();
 
 test("a run that begins at once and ends reports started, then done with the link and the results", async () => {
   const files = recorderFiles();
   const s = await open([recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
-    s.engine.results.set(run, { link: "https://tracker.example/pr/7", notes: "All green." });
+    s.engine.results.set(run, [
+      { name: "link", value: "https://tracker.example/pr/7" },
+      { name: "notes", value: "All green." },
+    ]);
     runIs(s, run, "done", status(1, "done"));
     await tickAt(s, 0);
     await until("two reports", () => sent(files).length === 2);
@@ -442,7 +320,7 @@ test("a report to a connector of its own goes there, with that connector's setti
     const ticket = await api(service, SECRETS.STAND_IN_TOKEN, "POST", "/tickets", { title: "Fix the login page" });
     assert.equal(ticket.status, 201);
     const run = await fire(s, "ticket", "d-1", `stand-in:${ticket.json.id}`);
-    s.engine.results.set(run, { pr_url: "https://tracker.example/pr/9" });
+    s.engine.results.set(run, [{ name: "pr_url", value: "https://tracker.example/pr/9" }]);
     runIs(s, run, "done", status(1, "done"));
     await tickAt(s, 0);
     await until("the run followed", () => followedRun(s, run));

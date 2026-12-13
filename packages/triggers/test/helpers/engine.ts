@@ -5,7 +5,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { EventView, WorkflowStart } from "@sous-run/sdk";
+import type { EventView, ResultView, WorkflowStart } from "@sous-run/sdk";
 
 /** How the stand-in answers one start: a status and a JSON body, now or after a promise. */
 export type StartAnswer = { status: number; json: unknown } | Promise<{ status: number; json: unknown }>;
@@ -19,8 +19,8 @@ export interface FakeEngine {
   answer: (start: WorkflowStart, index: number) => StartAnswer;
   /** The status GET /runs/<id> gives for a run. A run not here is gone, a 404. */
   statuses: Map<string, string>;
-  /** The named results GET /runs/<id> gives for a run (design 8.5). A run not here gives none. */
-  results: Map<string, Record<string, string>>;
+  /** The named results GET /runs/<id> gives for a run (design 8.5), as a list. A run not here gives none. */
+  results: Map<string, ResultView[]>;
   /**
    * The events of a run, each with its seq. GET /runs/<id>/events?after=<n> gives those whose seq
    * is above n. A run with no status here is gone, a 404, as for GET /runs/<id>.
