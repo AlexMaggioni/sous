@@ -15,7 +15,11 @@ from `sous doctor`.
 |---|---|
 | `src/index.ts` | `triggersPart(options)`, the part's factory. A test may give it a clock. |
 | `src/part.ts` | The part: its tick, its doctor checks and its stop. |
-| `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. |
+| `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. `on` installs the npm connectors its triggers run. |
+| `src/doctor.ts` | The doctor's check of each connector a trigger that is on runs: it answers `describe` within 10 seconds. |
+| `src/connector-entry.ts` | The entry of a connector: a local folder's, or an installed npm package's. |
+| `src/install.ts` | The install of an npm connector, with `npm install --ignore-scripts` into a temporary folder renamed into place. |
+| `src/runner.ts` | One call of a connector program, and one call at a time per key. |
 | `src/file.ts` | The reader of `.sous/triggers.yaml`, with one sentence per problem. |
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
 | `src/clock.ts` | The minute a clock trigger fires at, and its `tick` delivery. |
@@ -39,3 +43,4 @@ and its name.
 | `triggers/state/<key>.json` | The delivery ids the trigger saw in the last 30 days, the clock's last minute, and the file's problem once logged. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, and one per problem. |
+| `connectors/<name>@<version>/` | An npm connector that `sous trigger on` installed, in its `node_modules`. A scoped name keeps its scope, with a `+` for its slash: `@acme+example@1.2.3`. |
