@@ -6,7 +6,8 @@
 // The last test packs for real and needs the npm registry, so it runs only with SOUS_PACK=1, after
 // `pnpm build`. It packs sdk, harnesses, engine and cli2 with `pnpm pack` into a temporary folder,
 // as slice 3's gate 8 does, installs the tarballs there with `npm install`, starts the installed
-// sous2 serve on a free port with a SOUS_HOME of its own, and gets the page. The pack writes the
+// sous2 serve on a free port with a SOUS_HOME of its own, gets the page, and checks that the
+// installed sous2 init writes .sous/scripts/tests.sh with its execute bit. The pack writes the
 // page into packages/cli2/view while it runs, and the test checks that the postpack removed it.
 // Run it alone, since another test of this package that starts a server would serve that copy:
 //
@@ -17,7 +18,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +140,7 @@ function notAlone(): string | undefined {
 }
 
 test(
-  "the packed sous2, installed with npm into an empty folder, serves the page with the token's meta tag",
+  "the packed sous2, installed with npm into an empty folder, serves the page with the token's meta tag, and its init writes a test script that can run",
   { skip: ON ? false : "set SOUS_PACK=1 to pack and install sous2, which needs the npm registry", timeout: 300_000 },
   async (t) => {
     const why = notAlone();
@@ -182,5 +183,15 @@ test(
     assert.equal(page.status, 200);
     const html = await page.text();
     assert.ok(html.includes(`<meta name="sous-token" content="${token}">`), html.slice(0, 400));
+
+    // The installed sous2 init writes the test script with its execute bit, whatever mode the pack
+    // gave the template (decision 126).
+    const project = join(dir, "project");
+    mkdirSync(project);
+    const wrote = execFileSync(join(install, "node_modules", ".bin", "sous2"), ["init"], { cwd: project, env: plainEnv({ SOUS_HOME: home }), encoding: "utf8", stdio: "pipe" });
+    assert.ok(wrote.includes("  .sous/scripts/tests.sh\n"), wrote);
+    const template = (statSync(join(installed, "engine", "templates", "scripts", "tests.sh")).mode & 0o777).toString(8);
+    const script = (statSync(join(project, ".sous", "scripts", "tests.sh")).mode & 0o777).toString(8);
+    assert.equal(script, "755", `sous2 init wrote .sous/scripts/tests.sh with mode ${script}, from the installed template's mode ${template}`);
   },
 );

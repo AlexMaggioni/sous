@@ -1,13 +1,16 @@
 // POST /init, POST /check and GET /doctor through the server (design 11.1 and 11.2). init writes
 // the example's files and never overwrites one, check passes what it wrote, and doctor checks git,
-// Node.js, each program, the home, the server and the skill.
+// Node.js, each program, the home, the server and the skill. init writes its scripts with mode 755
+// whatever its templates' modes are (decision 126).
 
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { SousError, type Doctor } from "@sous-run/sdk";
 import { VERSION } from "../src/home.js";
+import { initProject } from "../src/init.js";
 import { harnessOf } from "../src/programs.js";
 import { server } from "./helpers/server.js";
 import { world, type World } from "./helpers/world.js";
@@ -37,6 +40,20 @@ test("POST /init writes the workflows, the agents and the test script, never ove
 
   await assert.rejects(client.init({ project: join(w.dir, "nowhere") }), (thrown: unknown) => thrown instanceof SousError && thrown.status === 400);
   assert.ok(!existsSync(join(w.dir, "nowhere")));
+});
+
+test("init writes each script under .sous/scripts with mode 755, from a template whose mode is 644 as a packed install gives it (decision 126)", (t) => {
+  const w = world(t);
+  const templates = join(w.dir, "templates");
+  cpSync(fileURLToPath(new URL("../templates/", import.meta.url)), templates, { recursive: true });
+  chmodSync(join(templates, "scripts", "tests.sh"), 0o644);
+  chmodSync(join(templates, "workflows", "ticket.yaml"), 0o644);
+
+  assert.deepEqual(initProject(w.projectDir, templates), { files: FILES });
+  const mode = (path: string) => statSync(join(w.projectDir, path)).mode & 0o777;
+  assert.equal(mode(".sous/scripts/tests.sh").toString(8), "755", "the test script can run, for its owner, its group and others");
+  assert.equal(mode(".sous/workflows/ticket.yaml").toString(8), "644", "a file that is no script keeps its template's mode");
+  assert.equal(readFileSync(join(w.projectDir, ".sous", "scripts", "tests.sh"), "utf8"), readFileSync(join(templates, "scripts", "tests.sh"), "utf8"));
 });
 
 /** Marks the sous2 skill installed at this version for both programs, as sous2 skill install does (decision 106). */
