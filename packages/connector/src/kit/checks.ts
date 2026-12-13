@@ -3,6 +3,7 @@
 
 import { createHmac } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { BODY_METHODS } from "./cases.js";
 import type { Exchange, ExpectedDelivery, ReceiveCase } from "./cases.js";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -62,15 +63,25 @@ export function firstDifference(a: unknown, b: unknown, path = ""): string | und
   return `${path || "the answer"}: ${shown(a)} and ${shown(b)}`;
 }
 
+/** A sent body as the kit shows it: its JSON value, or its text when it is not JSON. */
+function shownBody(sent: string): string {
+  try {
+    return JSON.stringify(JSON.parse(sent));
+  } catch {
+    return JSON.stringify(sent);
+  }
+}
+
 /**
  * The problem of a request body against its exchange's, as the end of a sentence, or undefined
- * when it matches or the exchange gives no body. A JSON body compares as values, so spaces and
- * key order do not count. A bodyText compares as text.
+ * when it matches. A JSON body compares as values, so spaces and key order do not count. A
+ * bodyText compares as text. An exchange that gives no body takes any body from a POST, PUT or
+ * PATCH, and none from a request of another method.
  */
 export function bodyProblem(exchange: Exchange, sent: string): string | undefined {
-  const { body, bodyText } = exchange.request;
+  const { method, body, bodyText } = exchange.request;
   if (bodyText !== undefined) return sent === bodyText ? undefined : `${JSON.stringify(sent)}, and the recording expects ${JSON.stringify(bodyText)}`;
-  if (body === undefined) return undefined;
+  if (body === undefined) return sent === "" || BODY_METHODS.includes(method) ? undefined : `${shownBody(sent)}, and the recording expects none`;
   let value: unknown;
   try {
     value = JSON.parse(sent);
@@ -86,17 +97,24 @@ function changeOneByte(proof: string): string {
   return `${proof.slice(0, -1)}${proof.endsWith("0") ? "1" : "0"}`;
 }
 
+/** How a receive case's proof goes: as prove makes it, with one byte changed, or left out. */
+export type ProofForm = "good" | "changed" | "missing";
+
 /**
  * The headers and query a receive case sends, with its proof filled in from prove: the HMAC of
  * the raw body in hex after the prefix, or the secret itself, in the header or query parameter
- * prove names. With changed, one byte of the proof is changed.
+ * prove names. With "changed", one byte of the proof is changed. With "missing", that header or
+ * query parameter is left out, even when the case gives one.
  */
-export function withProof(kase: ReceiveCase, changed: boolean): { headers: Record<string, string>; query: Record<string, string> } {
+export function withProof(kase: ReceiveCase, form: ProofForm): { headers: Record<string, string>; query: Record<string, string> } {
   const { prove } = kase;
   if (!prove) return { headers: kase.headers, query: kase.query };
   const secret = kase.secrets[prove.secret] ?? "";
   const made = prove.hmac ? `${prove.prefix}${createHmac(prove.hmac, secret).update(kase.body).digest("hex")}` : secret;
-  const proof = changed ? changeOneByte(made) : made;
-  if (prove.header) return { headers: { ...kase.headers, [prove.header]: proof }, query: kase.query };
-  return { headers: kase.headers, query: { ...kase.query, [prove.query ?? ""]: proof } };
+  const proof = form === "changed" ? changeOneByte(made) : made;
+  const place = prove.header ? "headers" : "query";
+  const name = prove.header ?? prove.query ?? "";
+  const { [name]: _given, ...without } = kase[place];
+  const filled = form === "missing" ? without : { ...without, [name]: proof };
+  return place === "headers" ? { headers: filled, query: kase.query } : { headers: kase.headers, query: filled };
 }

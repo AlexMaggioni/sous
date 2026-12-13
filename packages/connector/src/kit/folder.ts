@@ -32,11 +32,11 @@ export function readFolder(folder: string): Folder {
   return { entry };
 }
 
-/** Reads each .json file of the recordings folder, in the order of their names. */
+/** Reads each .json file of the recordings folder, in the order of their names. A folder named .json is not a case. */
 export function readRecordings(folder: string): Recordings {
   if (!isDirectory(folder)) return { failure: `The recordings folder ${folder} does not exist.` };
   const names = readdirSync(folder)
-    .filter((name) => name.endsWith(".json"))
+    .filter((name) => name.endsWith(".json") && statSync(join(folder, name), { throwIfNoEntry: false })?.isFile())
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return { files: names.map((file) => ({ file, text: readFileSync(join(folder, file), "utf8") })) };
 }

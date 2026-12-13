@@ -182,11 +182,15 @@ async function nextFrame(program: ClaudeProgram, wait?: number): Promise<Iterato
   return undefined;
 }
 
-/** The settings a turn must share with a kept program to run in it. The stop reason is the running turn's, so it stays out. */
+/**
+ * The settings a turn must share with a kept program to run in it. The stop reason is the running
+ * turn's, so it stays out. The env is the program's environment, so a turn with another env, such
+ * as other secrets, starts a program of its own. The key stays in memory and is never written.
+ */
 function claudeFits(path: string, step: Step): string {
-  const { cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask, sandbox } = step;
+  const { cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask, sandbox, env } = step;
   const protocol = step.protocol && { ...step.protocol, stopHook: undefined };
-  return JSON.stringify({ path, cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask: ask === true, protocol, sandbox });
+  return JSON.stringify({ path, cwd, account, model, effort, instructions, tools, skills, mcpServers, mode, ask: ask === true, protocol, sandbox, env });
 }
 
 /** Starts Claude Code for a step's session. Its first turn still has to send. */
