@@ -508,8 +508,10 @@ it lists `report`. `sous connector check <path>` runs the kit on a connector fol
 
 Each is a package of the repository, with recorded events and its live story. All give the same
 kinds where the service has them: `opened`, `labeled`, `unlabeled`, `commented`, `assigned`,
-`closed`, `reopened` and `updated`. Fields: `label` on `labeled` and `unlabeled`, `comment` on
-`commented`, `assignee` on `assigned`, and `state`, the service's own word for the item's state.
+`unassigned`, `closed`, `reopened` and `updated`. Fields: `label` on `labeled` and `unlabeled`,
+`comment` on `commented`, `assignee` on `assigned` and `unassigned`, and `state`, the service's
+own word for the item's state. A change the list does not name passes through with the service's
+own word as its kind, such as GitHub's `milestoned`.
 
 | Connector | Poll | Webhook | Report | Item |
 |---|---|---|---|---|
