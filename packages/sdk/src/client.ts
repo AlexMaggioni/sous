@@ -37,7 +37,7 @@ import type {
   TranscriptLine,
   TranscriptQuery,
 } from "./contract.js";
-import type { TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
+import type { ConnectorCheckRequest, ConnectorReport, TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
 
 /** What the client gives fetch. */
 export interface FetchInit {
@@ -119,6 +119,8 @@ export interface TriggerCalls {
   fire(request: TriggerTestRequest): Promise<TriggerLogLine>;
   /** The delivery log, newest last, with each run's status now. */
   log(query?: TriggerLogQuery): Promise<TriggerLogView[]>;
+  /** Runs the conformance kit on a connector folder and gives its report. A run of a slow connector can take minutes. */
+  checkConnector(request: ConnectorCheckRequest): Promise<ConnectorReport>;
 }
 
 /** The client: one method per call of design 9.3. */
@@ -269,6 +271,7 @@ export function createClient(options: ClientOptions): Client {
       test: (request) => post("/triggers/test", request),
       fire: (request) => post("/triggers/fire", request),
       log: (query) => get(`/triggers/log${queryOf(query)}`),
+      checkConnector: (request) => post("/triggers/check-connector", request),
     },
   };
 }

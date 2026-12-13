@@ -35,3 +35,18 @@ test("each trigger call sends its method, path, query and body with the token", 
   ]);
   for (const call of sent) assert.equal(call.headers.authorization, "Bearer tok");
 });
+
+test("checkConnector posts the folder to /triggers/check-connector and gives the report", async () => {
+  const sent: Sent[] = [];
+  const report = { ok: true, checks: [], cases: [], failures: [] };
+  const fetch: Fetch = async (url, init) => {
+    sent.push({ url, ...init });
+    return { status: 200, ok: true, headers: { get: () => "application/json" }, text: async () => JSON.stringify(report), arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  const client = createClient({ url: "http://127.0.0.1:4318", token: "tok", fetch });
+  assert.deepEqual(await client.triggers.checkConnector({ path: "/c/stand-in" }), report);
+  assert.deepEqual(
+    sent.map((call) => [call.method, call.url, JSON.parse(call.body!)]),
+    [["POST", "http://127.0.0.1:4318/api/v1/triggers/check-connector", { path: "/c/stand-in" }]],
+  );
+});
