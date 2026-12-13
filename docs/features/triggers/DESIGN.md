@@ -540,6 +540,14 @@ Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
 `recordings/`. Each first-party connector runs it in its tests.
 
+The server answers check-connector once the kit is done, and the kit can take longer than five
+minutes. It gives each connector call 60 seconds, and calls the connector once for `describe` and
+at most four times a case. The cli and `sous mcp` call the server through httpFetch, a fetch on
+`node:http` in `@sous-run/sdk/node`. No call through it waits forever. It gives up when the whole
+answer has not come by the call's limit, and its error says that the server did not answer in
+time. The limit is 300 seconds by default and 60 minutes for check-connector (choice 44). The
+page calls through the browser's own fetch.
+
 ### 6.5 The first-party connectors
 
 Each is a package of the repository, with recorded events and its live story. All give the same
@@ -974,6 +982,13 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     after the trigger turned off does no harm. The cursor belongs to the time the trigger turned
     on, so a trigger turned on again starts with a new baseline. A call that fails after the
     trigger turned off logs nothing and counts no failure.
+44. **check-connector waits up to 60 minutes, and every other call of the cli and `sous mcp`
+    up to 300 seconds.** The global fetch of Node.js gave up after 300 seconds with no headers, which cut a
+    slow kit run short, and a fetch with no limit would hold the cli forever on a server that never
+    answers. So httpFetch gives every call a limit on its whole answer. The kit's worst case on the
+    largest folder of recordings, 14 cases, is 57 connector calls of 60 seconds, so 57 minutes, and
+    60 minutes leaves a margin. A body that keeps the connection alive would need the server to
+    stream an answer, which no part of it does, so the longer limit is the smaller change.
 
 ## 13. Build
 
