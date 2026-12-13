@@ -111,6 +111,25 @@ test("a start answer that says the run waits gives the queued report before any 
   }
 });
 
+test("a run that begins at once reports started while it works, before any event, and once", async () => {
+  const files = recorderFiles();
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
+  try {
+    const run = await fire(s, "ticket", "d-1");
+    runIs(s, run, "running");
+    await tickAt(s, 0);
+    await until("the started report", () => sent(files).length === 1);
+    assert.deepEqual(sent(files).map((one) => one.status), ["started"]);
+    runIs(s, run, "done", status(1, "done"));
+    await tickAt(s, 3000);
+    await until("the done report", () => sent(files).length === 2);
+    assert.deepEqual(sent(files).map((one) => one.status), ["started", "done"]);
+    await dropped(s, run);
+  } finally {
+    await s.close();
+  }
+});
+
 test("waiting reports carry the approval's text, and the reason of a blocked run", async () => {
   const files = recorderFiles();
   const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
