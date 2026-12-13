@@ -43,9 +43,15 @@ export interface Claim {
 }
 
 export interface Dispatcher {
-  /** Holds a slot in each group when every one is free and no queued entry shares one. */
+  /**
+   * Holds a slot in each group when the request would begin if it were put at the back of the
+   * queue and a look walked it now.
+   */
   claim(groups: Group[]): Claim | undefined;
-  /** Queues the entry, at the front when `front` is true. An id already queued is not added again. */
+  /**
+   * Queues the entry, at the front when `front` is true. An id already queued or being begun is not
+   * added again, though its groups' caps still change.
+   */
   enqueue(entry: Entry, front: boolean): void;
   /** Takes the entry out of the queue. False when it was not there. */
   remove(id: string): boolean;
@@ -65,7 +71,8 @@ export interface Dispatcher {
  * A look walks the queue in order and begins each entry whose groups all have a free slot. An entry
  * that waits holds back the later entries of the groups it waits for, so first in, first out holds
  * within a group, and holds back nothing in its other groups. A look asked for while one runs, even
- * from inside a begin, runs once more after it.
+ * from inside a begin, runs once more after it. A claim walks the queue the same way, with its
+ * request at the back. A begin that fails frees a slot, so a look follows it.
  */
 export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const { queue, working, begin, onFailure } = options;
@@ -73,14 +80,37 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   const caps = new Map<string, number>();
   /** The slots this dispatcher holds in each group. */
   const held = new Map<string, number>();
+  /** The ids whose begin has not settled. */
+  const beginning = new Set<string>();
   /** The look that walks now. A look asked for meanwhile, from inside a begin, waits on it. */
   let running: Promise<void> | undefined;
   /** Whether a look was asked for during the walk, so the walk runs once more. */
   let again = false;
 
   const capOf = (group: Group) => atLeastOne(caps.get(group.name) ?? group.cap);
-  const free = (group: Group) => working(group.name) + (held.get(group.name) ?? 0) < capOf(group);
   const note = (groups: Group[]) => groups.forEach((group) => caps.set(group.name, group.cap));
+
+  /**
+   * Walks `entries` in order as a look does, on a copy of the slots held, and gives the ones that
+   * would begin. An entry begins when each of its groups has a free slot, counting the entries
+   * before it that would begin, and no earlier entry waits for one of its groups.
+   */
+  function walk(entries: Entry[]): Entry[] {
+    const taken = new Map(held);
+    const waitedFor = new Set<string>();
+    const ready: Entry[] = [];
+    for (const entry of entries) {
+      const free = (group: Group) => working(group.name) + (taken.get(group.name) ?? 0) < capOf(group);
+      const blocked = entry.groups.filter((group) => waitedFor.has(group.name) || !free(group));
+      if (blocked.length) {
+        for (const group of blocked) waitedFor.add(group.name);
+        continue;
+      }
+      for (const name of unique(entry.groups)) taken.set(name, (taken.get(name) ?? 0) + 1);
+      ready.push(entry);
+    }
+    return ready;
+  }
 
   /** Holds one slot in each group, and gives the function that frees them, once. */
   function hold(groups: Group[]): () => void {
@@ -95,10 +125,18 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
   }
 
   /** Begins the entry on slots already held, and frees them when the begin settles. */
-  function start(id: string, release: () => void): void {
-    const fail = (error: unknown) => {
+  function start(id: string, groups: Group[]): void {
+    const release = hold(groups);
+    beginning.add(id);
+    const done = () => {
       release();
+      beginning.delete(id);
+    };
+    const fail = (error: unknown) => {
+      done();
       onFailure?.(id, error);
+      // A queue that fails rejects this look. The timer's next look meets the same error.
+      dispatcher.look().catch(() => {});
     };
     let begun: Promise<void>;
     try {
@@ -107,34 +145,30 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       fail(error);
       return;
     }
-    Promise.resolve(begun).then(release, fail);
+    Promise.resolve(begun).then(done, fail);
   }
 
-  /** One walk of the queue. */
-  function walk(): void {
-    const waitedFor = new Set<string>();
-    for (const entry of queue.list()) {
-      const blocked = entry.groups.filter((group) => waitedFor.has(group.name) || !free(group));
-      if (blocked.length) {
-        for (const group of blocked) waitedFor.add(group.name);
-        continue;
-      }
+  /** The queued entries a walk sees. An entry still being begun stays queued and is passed over. */
+  const waiting = () => queue.list().filter((queued) => !beginning.has(queued.id));
+
+  /** Begins each queued entry a walk finds ready. */
+  function begins(): void {
+    for (const entry of walk(waiting())) {
       if (!queue.remove(entry.id)) continue;
-      start(entry.id, hold(entry.groups));
+      start(entry.id, entry.groups);
     }
   }
 
-  return {
+  const dispatcher: Dispatcher = {
     claim(groups) {
       note(groups);
-      if (!groups.every(free)) return undefined;
-      const names = new Set(unique(groups));
-      if (queue.list().some((entry) => entry.groups.some((group) => names.has(group.name)))) return undefined;
+      const request: Entry = { id: "", groups, at: "" };
+      if (!walk([...waiting(), request]).includes(request)) return undefined;
       return { release: hold(groups) };
     },
     enqueue(entry, front) {
       note(entry.groups);
-      if (queue.list().some((queued) => queued.id === entry.id)) return;
+      if (beginning.has(entry.id) || queue.list().some((queued) => queued.id === entry.id)) return;
       queue.add(entry, front);
     },
     remove: (id) => queue.remove(id),
@@ -153,7 +187,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       try {
         do {
           again = false;
-          walk();
+          begins();
         } while (again);
         resolve();
       } catch (error) {
@@ -165,6 +199,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
     },
     queued: () => queue.list(),
   };
+  return dispatcher;
 }
 
 /** A cap below 1 counts as 1. */
