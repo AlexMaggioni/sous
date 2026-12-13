@@ -107,17 +107,25 @@ the newest comment the token may see, and the newest issue update. Each later po
    list. With more than 1000 new events of one type since the poll before, the older ones are
    skipped.
 2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc&per_page=40`, one page.
-3. `GET /projects/:id/issues/:iid/resource_label_events` for each of those issues.
-4. `GET /projects/:id/issues?iids[]=...` for an event's issue that step 2 did not list.
+3. `GET /projects/:id/issues?iids[]=...` for the issues of new events that step 2 did not list, in
+   lists of 100, two lists at most. An event whose issue is still unread then waits, with the
+   events after it in its list, for the next poll.
+4. `GET /projects/:id/issues/:iid/resource_label_events` for the issues of step 2, oldest update
+   first, while the poll has made fewer than 50 requests. The first issue's label events are read
+   whole, up to 10 pages.
 
-A poll makes about 45 requests. GitLab.com's Free plan allows 100 API requests a minute, so keep
-`poll` at `1m` or longer there. When more than 40 issues changed since the poll before, the next
-poll goes on from the last issue read, and the label events of the rest come a poll or more later.
+A poll makes 50 requests at most: 20 pages of events, the issue list, 2 lists of issues and the
+label reads. GitLab.com's Free plan allows 100 API requests a minute, so keep `poll` at `1m` or
+longer there. A poll that has more to read goes on from there the next time.
 
 The deliveries come oldest first. The cursor is a small JSON text: the mark of each event list,
 where the next issue list starts, the time after which a label event is new, and the label events
-after that time a poll gave already. GitLab's issue list takes `updated_after` on or after that
-time, so an issue can come twice. Its label events then give no second delivery.
+the polls gave whose issues the next list can give again. The next issue list starts 5 seconds
+before the newest update read, so a label event that GitLab shows a moment after the label read
+still comes. GitLab's issue list takes `updated_after` on or after that time, so an issue comes
+again. Its label events then give no second delivery. A label event can come twice in one case: a
+poll does not reach every changed issue, and an issue it read changes again before the polls
+reach the last one. sous drops a repeated delivery id.
 
 When the baseline finds no event the token may see, that list's mark is the newest issue update,
 and a later poll gives the events after that time.

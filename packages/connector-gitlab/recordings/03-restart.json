@@ -95,7 +95,7 @@
     {
       "request": {
         "method": "GET",
-        "path": "/projects/acme%2Fapp/issues?updated_after=2026-12-11T10%3A08%3A00.000Z&order_by=updated_at&sort=asc&per_page=40&page=1"
+        "path": "/projects/acme%2Fapp/issues?updated_after=2026-12-11T10%3A07%3A55.000Z&order_by=updated_at&sort=asc&per_page=40&page=1"
       },
       "response": {
         "status": 200,
@@ -167,6 +167,6 @@
       { "id": "label-64", "kind": "labeled", "item": "gitlab:acme/app#3" },
       { "id": "event-211", "kind": "closed", "item": "gitlab:acme/app#3" }
     ],
-    "cursor": "{\"issue\":211,\"note\":210,\"issues\":\"2026-12-11T11:00:00.000Z\",\"page\":1,\"labels\":\"2026-12-11T11:00:00.000Z\",\"seen\":[]}"
+    "cursor": "{\"issue\":211,\"note\":210,\"issues\":\"2026-12-11T10:59:55.000Z\",\"skip\":0,\"labels\":\"2026-12-11T10:59:55.000Z\",\"seen\":[[64,\"2026-12-11T11:00:00.000Z\"]]}"
   }
 }
