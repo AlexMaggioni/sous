@@ -1,0 +1,596 @@
+kit, 2026-12-13 17:04:09 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5 (768521d0)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.0s60TD, server port 63772
+--   the stand-in's files hash to d268abc71296691f3c19481390818456fb400ef1ed391836c566a14d813b3e64
+PASS [setup] sous serve, pid 6245, answers at http://127.0.0.1:63772
+PASS [setup] the server's address is on the world's port: 63772
+
+== Part A: the stand-in and the first-party connectors pass the kit
+--   sous connector check test/connectors/stand-in
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+PASS [A] stand-in: sous connector check exits: 0
+PASS [A] stand-in: sous connector check --json exits: 0
+PASS [A] stand-in: the report is ok: true
+PASS [A] stand-in: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] stand-in: check 1 passed (JSON): passed
+PASS [A] stand-in: the text prints check 1 passed
+PASS [A] stand-in: check 2 passed (JSON): passed
+PASS [A] stand-in: the text prints check 2 passed
+PASS [A] stand-in: check 3 passed (JSON): passed
+PASS [A] stand-in: the text prints check 3 passed
+PASS [A] stand-in: check 4 passed (JSON): passed
+PASS [A] stand-in: the text prints check 4 passed
+PASS [A] stand-in: check 5 passed (JSON): passed
+PASS [A] stand-in: the text prints check 5 passed
+PASS [A] stand-in: check 6 passed (JSON): passed
+PASS [A] stand-in: the text prints check 6 passed
+PASS [A] stand-in: check 7 passed (JSON): passed
+PASS [A] stand-in: the text prints check 7 passed
+PASS [A] stand-in: a case for each of its 14 recordings: ["01-poll-baseline.json","02-poll-kinds.json","03-poll-restart.json","10-receive-opened.json","11-receive-labeled.json","12-receive-unlabeled.json","13-receive-commented.json","14-receive-assigned.json","15-receive-closed.json","16-receive-reopened.json","17-receive-opened-bot.json","18-receive-labeled.json","19-receive-wrong-signature.json","30-report-comment.json"]
+PASS [A] stand-in: every case passed: 
+PASS [A] stand-in: no failure: 0
+--   sous connector check packages/connector-github
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-assigned.json  passed
+     | case 14-receive-unassigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-edited.json  passed
+     | case 18-receive-commented.json  passed
+     | case 19-receive-ping.json  passed
+     | case 30-report-comment.json  passed
+PASS [A] github: sous connector check exits: 0
+PASS [A] github: sous connector check --json exits: 0
+PASS [A] github: the report is ok: true
+PASS [A] github: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] github: check 1 passed (JSON): passed
+PASS [A] github: the text prints check 1 passed
+PASS [A] github: check 2 passed (JSON): passed
+PASS [A] github: the text prints check 2 passed
+PASS [A] github: check 3 passed (JSON): passed
+PASS [A] github: the text prints check 3 passed
+PASS [A] github: check 4 passed (JSON): passed
+PASS [A] github: the text prints check 4 passed
+PASS [A] github: check 5 passed (JSON): passed
+PASS [A] github: the text prints check 5 passed
+PASS [A] github: check 6 passed (JSON): passed
+PASS [A] github: the text prints check 6 passed
+PASS [A] github: check 7 passed (JSON): passed
+PASS [A] github: the text prints check 7 passed
+PASS [A] github: a case for each of its 14 recordings: ["01-poll-baseline.json","02-poll-kinds.json","03-poll-restart.json","10-receive-opened.json","11-receive-labeled.json","12-receive-unlabeled.json","13-receive-assigned.json","14-receive-unassigned.json","15-receive-closed.json","16-receive-reopened.json","17-receive-edited.json","18-receive-commented.json","19-receive-ping.json","30-report-comment.json"]
+PASS [A] github: every case passed: 
+PASS [A] github: no failure: 0
+--   sous connector check packages/connector-gitlab
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-baseline.json  passed
+     | case 02-poll.json  passed
+     | case 03-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-closed.json  passed
+     | case 12-receive-reopened.json  passed
+     | case 13-receive-labels.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-updated.json  passed
+     | case 16-receive-commented.json  passed
+     | case 17-receive-merge-request-note.json  passed
+     | case 18-receive-wrong-token.json  passed
+     | case 20-report.json  passed
+PASS [A] gitlab: sous connector check exits: 0
+PASS [A] gitlab: sous connector check --json exits: 0
+PASS [A] gitlab: the report is ok: true
+PASS [A] gitlab: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] gitlab: check 1 passed (JSON): passed
+PASS [A] gitlab: the text prints check 1 passed
+PASS [A] gitlab: check 2 passed (JSON): passed
+PASS [A] gitlab: the text prints check 2 passed
+PASS [A] gitlab: check 3 passed (JSON): passed
+PASS [A] gitlab: the text prints check 3 passed
+PASS [A] gitlab: check 4 passed (JSON): passed
+PASS [A] gitlab: the text prints check 4 passed
+PASS [A] gitlab: check 5 passed (JSON): passed
+PASS [A] gitlab: the text prints check 5 passed
+PASS [A] gitlab: check 6 passed (JSON): passed
+PASS [A] gitlab: the text prints check 6 passed
+PASS [A] gitlab: check 7 passed (JSON): passed
+PASS [A] gitlab: the text prints check 7 passed
+PASS [A] gitlab: a case for each of its 13 recordings: ["01-baseline.json","02-poll.json","03-restart.json","10-receive-opened.json","11-receive-closed.json","12-receive-reopened.json","13-receive-labels.json","14-receive-assigned.json","15-receive-updated.json","16-receive-commented.json","17-receive-merge-request-note.json","18-receive-wrong-token.json","20-report.json"]
+PASS [A] gitlab: every case passed: 
+PASS [A] gitlab: no failure: 0
+--   sous connector check packages/connector-jira
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-baseline.json  passed
+     | case 02-events.json  passed
+     | case 03-restart.json  passed
+     | case 04-receive-created.json  passed
+     | case 05-receive-updated.json  passed
+     | case 06-receive-comment.json  passed
+     | case 07-receive-ignored.json  passed
+     | case 08-report.json  passed
+     | case 09-receive-report-comment.json  passed
+PASS [A] jira: sous connector check exits: 0
+PASS [A] jira: sous connector check --json exits: 0
+PASS [A] jira: the report is ok: true
+PASS [A] jira: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] jira: check 1 passed (JSON): passed
+PASS [A] jira: the text prints check 1 passed
+PASS [A] jira: check 2 passed (JSON): passed
+PASS [A] jira: the text prints check 2 passed
+PASS [A] jira: check 3 passed (JSON): passed
+PASS [A] jira: the text prints check 3 passed
+PASS [A] jira: check 4 passed (JSON): passed
+PASS [A] jira: the text prints check 4 passed
+PASS [A] jira: check 5 passed (JSON): passed
+PASS [A] jira: the text prints check 5 passed
+PASS [A] jira: check 6 passed (JSON): passed
+PASS [A] jira: the text prints check 6 passed
+PASS [A] jira: check 7 passed (JSON): passed
+PASS [A] jira: the text prints check 7 passed
+PASS [A] jira: a case for each of its 9 recordings: ["01-baseline.json","02-events.json","03-restart.json","04-receive-created.json","05-receive-updated.json","06-receive-comment.json","07-receive-ignored.json","08-report.json","09-receive-report-comment.json"]
+PASS [A] jira: every case passed: 
+PASS [A] jira: no failure: 0
+--   sous connector check packages/connector-linear
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-baseline.json  passed
+     | case 02-poll.json  passed
+     | case 03-restart.json  passed
+     | case 04-receive-opened.json  passed
+     | case 05-receive-labeled.json  passed
+     | case 06-receive-unlabeled.json  passed
+     | case 07-receive-assigned.json  passed
+     | case 08-receive-closed.json  passed
+     | case 09-receive-reopened.json  passed
+     | case 10-receive-updated.json  passed
+     | case 11-receive-commented.json  passed
+     | case 12-report.json  passed
+PASS [A] linear: sous connector check exits: 0
+PASS [A] linear: sous connector check --json exits: 0
+PASS [A] linear: the report is ok: true
+PASS [A] linear: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] linear: check 1 passed (JSON): passed
+PASS [A] linear: the text prints check 1 passed
+PASS [A] linear: check 2 passed (JSON): passed
+PASS [A] linear: the text prints check 2 passed
+PASS [A] linear: check 3 passed (JSON): passed
+PASS [A] linear: the text prints check 3 passed
+PASS [A] linear: check 4 passed (JSON): passed
+PASS [A] linear: the text prints check 4 passed
+PASS [A] linear: check 5 passed (JSON): passed
+PASS [A] linear: the text prints check 5 passed
+PASS [A] linear: check 6 passed (JSON): passed
+PASS [A] linear: the text prints check 6 passed
+PASS [A] linear: check 7 passed (JSON): passed
+PASS [A] linear: the text prints check 7 passed
+PASS [A] linear: a case for each of its 12 recordings: ["01-baseline.json","02-poll.json","03-restart.json","04-receive-opened.json","05-receive-labeled.json","06-receive-unlabeled.json","07-receive-assigned.json","08-receive-closed.json","09-receive-reopened.json","10-receive-updated.json","11-receive-commented.json","12-report.json"]
+PASS [A] linear: every case passed: 
+PASS [A] linear: no failure: 0
+--   sous connector check packages/connector-clickup
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-task-created.json  passed
+     | case 11-receive-status-closed.json  passed
+     | case 12-receive-status-reopened.json  passed
+     | case 13-receive-status-updated.json  passed
+     | case 14-receive-tag-added.json  passed
+     | case 15-receive-assignee-added.json  passed
+     | case 16-receive-comment-posted.json  passed
+     | case 17-receive-due-date-updated.json  passed
+     | case 18-receive-task-deleted.json  passed
+     | case 20-report-done.json  passed
+PASS [A] clickup: sous connector check exits: 0
+PASS [A] clickup: sous connector check --json exits: 0
+PASS [A] clickup: the report is ok: true
+PASS [A] clickup: the report lists checks: [1,2,3,4,5,6,7]
+PASS [A] clickup: check 1 passed (JSON): passed
+PASS [A] clickup: the text prints check 1 passed
+PASS [A] clickup: check 2 passed (JSON): passed
+PASS [A] clickup: the text prints check 2 passed
+PASS [A] clickup: check 3 passed (JSON): passed
+PASS [A] clickup: the text prints check 3 passed
+PASS [A] clickup: check 4 passed (JSON): passed
+PASS [A] clickup: the text prints check 4 passed
+PASS [A] clickup: check 5 passed (JSON): passed
+PASS [A] clickup: the text prints check 5 passed
+PASS [A] clickup: check 6 passed (JSON): passed
+PASS [A] clickup: the text prints check 6 passed
+PASS [A] clickup: check 7 passed (JSON): passed
+PASS [A] clickup: the text prints check 7 passed
+PASS [A] clickup: a case for each of its 13 recordings: ["01-poll-baseline.json","02-poll-kinds.json","03-poll-restart.json","10-receive-task-created.json","11-receive-status-closed.json","12-receive-status-reopened.json","13-receive-status-updated.json","14-receive-tag-added.json","15-receive-assignee-added.json","16-receive-comment-posted.json","17-receive-due-date-updated.json","18-receive-task-deleted.json","20-report-done.json"]
+PASS [A] clickup: every case passed: 
+PASS [A] clickup: no failure: 0
+
+== Part B: each check fails on a copy of the stand-in broken in what it covers
+--   sous connector check /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-kit.0s60TD/copies/as-is
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+PASS [B] as-is: sous connector check exits: 0
+PASS [B] as-is: sous connector check --json exits: 0
+PASS [B] as-is: the report is ok: true
+PASS [B] as-is: the report lists checks: [1,2,3,4,5,6,7]
+PASS [B] as-is: check 1 passed (JSON): passed
+PASS [B] as-is: the text prints check 1 passed
+PASS [B] as-is: check 2 passed (JSON): passed
+PASS [B] as-is: the text prints check 2 passed
+PASS [B] as-is: check 3 passed (JSON): passed
+PASS [B] as-is: the text prints check 3 passed
+PASS [B] as-is: check 4 passed (JSON): passed
+PASS [B] as-is: the text prints check 4 passed
+PASS [B] as-is: check 5 passed (JSON): passed
+PASS [B] as-is: the text prints check 5 passed
+PASS [B] as-is: check 6 passed (JSON): passed
+PASS [B] as-is: the text prints check 6 passed
+PASS [B] as-is: check 7 passed (JSON): passed
+PASS [B] as-is: the text prints check 7 passed
+PASS [B] as-is: a case for each of its 14 recordings: ["01-poll-baseline.json","02-poll-kinds.json","03-poll-restart.json","10-receive-opened.json","11-receive-labeled.json","12-receive-unlabeled.json","13-receive-commented.json","14-receive-assigned.json","15-receive-closed.json","16-receive-reopened.json","17-receive-opened-bot.json","18-receive-labeled.json","19-receive-wrong-signature.json","30-report-comment.json"]
+PASS [B] as-is: every case passed: 
+PASS [B] as-is: no failure: 0
+--   break-1: 11-receive-labeled.json gives the secret EXTRA_SECRET, which describe does not list
+     | check 1  failed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  failed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+     | failure: 11-receive-labeled.json, check 1: The case gives the secret EXTRA_SECRET, which describe does not list.
+PASS [B] break-1: sous connector check exits non-zero (1)
+PASS [B] break-1: sous connector check --json exits non-zero (1)
+PASS [B] break-1: the report is not ok: false
+PASS [B] break-1: check 1 failed (JSON): failed
+PASS [B] break-1: the text prints check 1 failed
+PASS [B] break-1: a failure names check 1
+--   break-2: 03-poll-restart.json expects the kind unlabeled where the connector answers labeled
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  failed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  failed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+     | failure: 03-poll-restart.json, check 2: Delivery 1: expect gives the kind "unlabeled", and the connector answered "labeled".
+PASS [B] break-2: sous connector check exits non-zero (1)
+PASS [B] break-2: sous connector check --json exits non-zero (1)
+PASS [B] break-2: the report is not ok: false
+PASS [B] break-2: check 2 failed (JSON): failed
+PASS [B] break-2: the text prints check 2 failed
+PASS [B] break-2: a failure names check 2
+PASS [B] break-3: the copy's connector adds a random field: 1
+--   break-3: the connector adds a random fields.nonce to each delivery
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  failed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  failed
+     | case 03-poll-restart.json  failed
+     | case 10-receive-opened.json  failed
+     | case 11-receive-labeled.json  failed
+     | case 12-receive-unlabeled.json  failed
+     | case 13-receive-commented.json  failed
+     | case 14-receive-assigned.json  failed
+     | case 15-receive-closed.json  failed
+     | case 16-receive-reopened.json  failed
+     | case 17-receive-opened-bot.json  failed
+     | case 18-receive-labeled.json  failed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+     | failure: 02-poll-kinds.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.21452524373123394" and "0.354661062938447".
+     | failure: 03-poll-restart.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.3475287817596242" and "0.3706442333664792".
+     | failure: 10-receive-opened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.5668991176543219" and "0.9119589848675201".
+     | failure: 11-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.022911551772672012" and "0.13683192899803698".
+     | failure: 12-receive-unlabeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.36648118785382877" and "0.6740956365514577".
+     | failure: 13-receive-commented.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.20053807944549618" and "0.3940448466735459".
+     | failure: 14-receive-assigned.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.30159863409825205" and "0.39194271875282405".
+     | failure: 15-receive-closed.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8865887466794256" and "0.07517610943083919".
+     | failure: 16-receive-reopened.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.347672120055582" and "0.34635609552934166".
+     | failure: 17-receive-opened-bot.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.07221072686387531" and "0.06935150569799364".
+     | failure: 18-receive-labeled.json, check 3: The case gave two different answers when run twice. They differ at deliveries[0].fields.nonce: "0.8513560709834986" and "0.6431442431990424".
+PASS [B] break-3: sous connector check exits non-zero (1)
+PASS [B] break-3: sous connector check --json exits non-zero (1)
+PASS [B] break-3: the report is not ok: false
+PASS [B] break-3: check 3 failed (JSON): failed
+PASS [B] break-3: the text prints check 3 failed
+PASS [B] break-3: a failure names check 3
+--   break-4: 01-poll-baseline.json expects the cursor 7 where the connector answers 1
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  failed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  failed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+     | failure: 01-poll-baseline.json, check 4: expect gives the cursor "7", and the connector answered "1".
+PASS [B] break-4: sous connector check exits non-zero (1)
+PASS [B] break-4: sous connector check --json exits non-zero (1)
+PASS [B] break-4: the report is not ok: false
+PASS [B] break-4: check 4 failed (JSON): failed
+PASS [B] break-4: the text prints check 4 failed
+PASS [B] break-4: a failure names check 4
+PASS [B] break-5: 03-poll-restart.json now gives the ids: ["8","9"]
+--   break-5: 03-poll-restart.json, from 02's cursor, gives again event 8, which 02-poll-kinds.json gave
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  failed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  failed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  passed
+     | failure: 03-poll-restart.json, check 5: The poll from the cursor of 02-poll-kinds.json gave the id "8" again, which that case gave before.
+PASS [B] break-5: sous connector check exits non-zero (1)
+PASS [B] break-5: sous connector check --json exits non-zero (1)
+PASS [B] break-5: the report is not ok: false
+PASS [B] break-5: check 5 failed (JSON): failed
+PASS [B] break-5: the text prints check 5 failed
+PASS [B] break-5: a failure names check 5
+PASS [B] break-6: the copy's receive accepts any proof: 1
+--   break-6: the connector's receive accepts any signature
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  failed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  failed
+     | case 11-receive-labeled.json  failed
+     | case 12-receive-unlabeled.json  failed
+     | case 13-receive-commented.json  failed
+     | case 14-receive-assigned.json  failed
+     | case 15-receive-closed.json  failed
+     | case 16-receive-reopened.json  failed
+     | case 17-receive-opened-bot.json  failed
+     | case 18-receive-labeled.json  failed
+     | case 19-receive-wrong-signature.json  failed
+     | case 30-report-comment.json  passed
+     | failure: 10-receive-opened.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 10-receive-opened.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 11-receive-labeled.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 11-receive-labeled.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 12-receive-unlabeled.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 12-receive-unlabeled.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 13-receive-commented.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 13-receive-commented.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 14-receive-assigned.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 14-receive-assigned.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 15-receive-closed.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 15-receive-closed.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 16-receive-reopened.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 16-receive-reopened.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 17-receive-opened-bot.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 17-receive-opened-bot.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 18-receive-labeled.json, check 6: The connector accepted the case with one byte of its proof changed.
+     | failure: 18-receive-labeled.json, check 6: The connector accepted the case with its proof left out.
+     | failure: 19-receive-wrong-signature.json, check 6: expect gives accept false, and the connector accepted the case.
+PASS [B] break-6: sous connector check exits non-zero (1)
+PASS [B] break-6: sous connector check --json exits non-zero (1)
+PASS [B] break-6: the report is not ok: false
+PASS [B] break-6: check 6 failed (JSON): failed
+PASS [B] break-6: the text prints check 6 failed
+PASS [B] break-6: a failure names check 6
+--   break-7: 30-report-comment.json expects another comment text than the connector sends
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  failed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  failed
+     | failure: 30-report-comment.json, check 7: The connector sent POST /tickets/1/comments with the body {"text":"The run finished.\n\nhttp://127.0.0.1:4318/runs/r-20270104-0001","actor":"sous[bot]"}, and the recording expects {"text":"The run is done.","actor":"sous[bot]"}.
+PASS [B] break-7: sous connector check exits non-zero (1)
+PASS [B] break-7: sous connector check --json exits non-zero (1)
+PASS [B] break-7: the report is not ok: false
+PASS [B] break-7: check 7 failed (JSON): failed
+PASS [B] break-7: the text prints check 7 failed
+PASS [B] break-7: a failure names check 7
+
+== Part C: the body rule of check 7 holds for the exchanges of every case, poll cases too
+--   report-no-body: 30-report-comment.json's POST exchange gives no body
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  failed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-poll-baseline.json  passed
+     | case 02-poll-kinds.json  passed
+     | case 03-poll-restart.json  passed
+     | case 10-receive-opened.json  passed
+     | case 11-receive-labeled.json  passed
+     | case 12-receive-unlabeled.json  passed
+     | case 13-receive-commented.json  passed
+     | case 14-receive-assigned.json  passed
+     | case 15-receive-closed.json  passed
+     | case 16-receive-reopened.json  passed
+     | case 17-receive-opened-bot.json  passed
+     | case 18-receive-labeled.json  passed
+     | case 19-receive-wrong-signature.json  passed
+     | case 30-report-comment.json  failed
+     | failure: 30-report-comment.json: The key "exchanges[0].request.body" is missing. A report case gives the body of each POST, PUT or PATCH.
+     | failure: Check 7: The connector reports, and no case of the recordings is a report case.
+PASS [C] report-no-body: sous connector check exits non-zero (1)
+PASS [C] report-no-body: the report is not ok: false
+PASS [C] report-no-body: a failure names 30-report-comment.json
+PASS [C] linear-poll-no-body: 02-poll.json's exchange 2 is a POST with a body before the break: POST /graphql true
+--   linear-poll-no-body: 02-poll.json's second exchange, a POST /graphql, gives no body
+     | check 1  passed  describe answers, and lists every verb the recordings use and every secret a case gives.
+     | check 2  passed  Each delivery has the protocol's shape, and the deliveries match those expect lists by id, kind, item and each other key expect gives, in order and count.
+     | check 3  passed  Each case run twice gives the same answer.
+     | check 4  passed  A poll with no cursor answers a cursor, the one expect gives when it gives one.
+     | check 5  passed  A poll from the cursor of an earlier case gives no delivery id that case gave.
+     | check 6  passed  A receive case that expects acceptance is accepted with its proof and refused with one byte of the proof changed, and again with the proof left out, and each receive case gets the accept it expects.
+     | check 7  passed  A report makes every exchange of its case, with the body the exchange gives, and answers ok.
+     | case 01-baseline.json  passed
+     | case 02-poll.json  passed
+     | case 03-restart.json  passed
+     | case 04-receive-opened.json  passed
+     | case 05-receive-labeled.json  passed
+     | case 06-receive-unlabeled.json  passed
+     | case 07-receive-assigned.json  passed
+     | case 08-receive-closed.json  passed
+     | case 09-receive-reopened.json  passed
+     | case 10-receive-updated.json  passed
+     | case 11-receive-commented.json  passed
+     | case 12-report.json  passed
+FAIL [C] linear-poll-no-body: sous connector check exits non-zero (got 0): a poll case whose POST exchange gives no body passes the kit
+FAIL [C] linear-poll-no-body: the report is not ok: got 'true', want 'false'
+FAIL [C] linear-poll-no-body: a failure names 02-poll.json
+
+PASS [setup] the real stand-in's files hash as before: d268abc71296691f3c19481390818456fb400ef1ed391836c566a14d813b3e64
+PASS [setup] git sees no change in the real stand-in: 0
+
+kit FAILED: 3 of 203 checks failed, in: C
+--   stopped the server 6245
+--   no process the script started is left

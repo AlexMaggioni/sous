@@ -1,0 +1,6 @@
+description: An approval, then a script.
+steps:
+  - id: gate
+    approval: Check the ticket before the script runs.
+  - id: after
+    run: echo "after the approval"

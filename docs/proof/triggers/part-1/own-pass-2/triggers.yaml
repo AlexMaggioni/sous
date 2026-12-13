@@ -1,0 +1,32 @@
+triggers:
+  hook:
+    webhook:
+      signature: HOOK_SECRET
+    map:
+      id: "{{ raw.id }}"
+      item: "qa:{{ raw.item }}"
+      actor.name: "{{ raw.who }}"
+      actor.bot: "{{ raw.bot }}"
+    workflow: save
+    report: none
+  standin-hook:
+    connector: <code>/test/connectors/stand-in
+    settings:
+      api: http://127.0.0.1:56964
+    secrets: [STAND_IN_WEBHOOK_SECRET]
+    when:
+      kind: labeled
+      fields.label: go
+    workflow: save
+    report: none
+  standin-poll:
+    connector: <code>/test/connectors/stand-in
+    settings:
+      api: http://127.0.0.1:56956
+    secrets: [STAND_IN_TOKEN]
+    poll: 10s
+    when:
+      kind: labeled
+      fields.label: go
+    workflow: save
+    report: none

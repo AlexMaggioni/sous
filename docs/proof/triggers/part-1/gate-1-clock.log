@@ -1,0 +1,101 @@
+gate-1-clock, 2026-12-13 17:06:37 EST
+sous: node /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5/packages/cli/dist/cli.js
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj, port 51052
+--   remote /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/remote.git, default branch trunk, trunk at 9d61502b27bcc37f73937362c1d55db9e90d01df
+--   project /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/project at 72baddcb0d0bfa8fe32f1a65fa9c63b3625556fc, its origin/trunk at 72baddcb0d0bfa8fe32f1a65fa9c63b3625556fc
+PASS the remote's default branch: trunk
+PASS the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/remote.git
+PASS the project is one commit behind trunk: 72baddcb0d0bfa8fe32f1a65fa9c63b3625556fc
+--   sous serve, process 38210, at http://127.0.0.1:51052
+PASS the server answers on its own port: http://127.0.0.1:51052
+
+== sous trigger list
+tick  off  clock * * * * *  workflow clock-check
+
+== sous trigger on tick
+tick is on.
+PASS trigger on exit code: 0
+--   turned on at 2026-12-13T22:06:38Z
+PASS runs of the trigger right after on: 0
+
+== the next minute (75 s at most)
+--   first log line: {"at":"2026-12-13T22:07:01.181Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/project","trigger":"tick","outcome":"started","delivery":"tick@2026-12-13T22:07:00.000Z","run":"20261213-170700-73b9","status":"done"}
+--   delivery tick@2026-12-13T22:07:00.000Z, run 20261213-170700-73b9
+== sous wait 20261213-170700-73b9
+{"id":"20261213-170700-73b9","status":"done","result":"event: {\n  \"id\": \"tick@2026-12-13T22:07:00.000Z\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:07:00.000Z\",\n  \"raw\": null\n}\nhead: 9d61502b27bcc37f73937362c1d55db9e90d01df","reason":null}
+PASS gate 1: the clock's run ends done (wait exit code): 0
+
+== gate 1 checks
+PASS gate 1: the delivery's outcome: started
+PASS gate 1: the delivery's trigger: tick
+PASS gate 1: runs of the trigger after the minute: 20261213-170700-73b9
+PASS gate 1: the run's startCommit is trunk of the remote: 9d61502b27bcc37f73937362c1d55db9e90d01df
+PASS gate 1: the run's startCommit is not the project folder's HEAD: '9d61502b27bcc37f73937362c1d55db9e90d01df' is not '72baddcb0d0bfa8fe32f1a65fa9c63b3625556fc'
+PASS gate 1: the project folder's HEAD did not move: 72baddcb0d0bfa8fe32f1a65fa9c63b3625556fc
+--   the run's from: {"remote":"origin","branch":"trunk"}, handsOff: true
+--   the step's outputs: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock.RGClWj/sous-home/runs/20261213-170700-73b9/steps/record/1/out
+PASS gate 1: the step saw trunk at HEAD: 9d61502b27bcc37f73937362c1d55db9e90d01df
+PASS gate 1: event.json kind: tick
+PASS gate 1: event.json source: clock
+PASS gate 1: event.json id: tick@2026-12-13T22:07:00.000Z
+PASS gate 1: the id is <trigger>@<minute in ISO>: tick@2026-12-13T22:07:00.000Z
+PASS gate 1: event.json at is that minute: 2026-12-13T22:07:00.000Z
+PASS gate 1: event.json has no item: none
+PASS gate 1: the minute 2026-12-13T22:07:00.000Z is after on at 2026-12-13T22:06:38Z
+PASS gate 1: tag sous.trigger: 7ad616f4#tick
+PASS gate 1: tag sous.delivery: tick@2026-12-13T22:07:00.000Z
+PASS gate 1: no tag sous.item for a tick: none
+PASS gate 1: the run's title is the trigger's name (sous status --json): tick
+PASS gate 1: the run's tags as the API shows them: {"sous.trigger":"7ad616f4#tick","sous.delivery":"tick@2026-12-13T22:07:00.000Z"}
+
+== gate 7: the log of the clock's delivery
+PASS gate 7: lines for the clock's delivery: 1
+PASS gate 7: that line's trigger, outcome and run: tick started 20261213-170700-73b9
+PASS gate 7: that line's status now: done
+-- sous trigger log
+2026-12-13T22:07:01.181Z  tick  tick@2026-12-13T22:07:00.000Z  started  run 20261213-170700-73b9  done
+PASS gate 7: the plain log shows the delivery, started, the run and done
+
+== sous trigger test tick
+tick  started: a fire would ask for a run. A test starts nothing.
+delivery: tick@2026-12-13T22:07:00.000Z
+workflow: clock-check
+inputs: none
+from: origin at its default branch
+title: tick
+PASS test exit code: 0
+PASS gate 7: a test starts no run: 1
+PASS gate 7: a test adds no log line: 1
+PASS a test starts nothing: run folders: 1
+
+== sous trigger fire tick
+tick  started  run 20261213-170706-41a2
+PASS fire exit code: 0
+--   fire started run 20261213-170706-41a2
+PASS gate 7: the fire's run is a second run: '20261213-170706-41a2' is not '20261213-170700-73b9'
+{"id":"20261213-170706-41a2","status":"done","result":"event: {\n  \"id\": \"tick@2026-12-13T22:07:00.000Z~fire-1797199626242\",\n  \"source\": \"clock\",\n  \"kind\": \"tick\",\n  \"at\": \"2026-12-13T22:07:00.000Z\",\n  \"raw\": null\n}\nhead: 9d61502b27bcc37f73937362c1d55db9e90d01df","reason":null}
+PASS the fire's run ends done (wait exit code): 0
+--   the fire's delivery tick@2026-12-13T22:07:00.000Z~fire-1797199626242
+PASS gate 7: the fire's delivery has its own id: 'tick@2026-12-13T22:07:00.000Z~fire-1797199626242' is not 'tick@2026-12-13T22:07:00.000Z'
+PASS the fire's run starts from trunk too: 9d61502b27bcc37f73937362c1d55db9e90d01df
+PASS gate 7: lines for the fire's delivery: 1
+PASS gate 7: the fire's line: trigger, outcome, run, status: tick started 20261213-170706-41a2 done
+PASS runs of the trigger after the fire: 2
+
+== sous trigger off tick, then the next minute
+tick is off.
+PASS trigger off exit code: 0
+--   off at 2026-12-13T22:07:07Z; waiting 58 s, past the next minute
+--   now 2026-12-13T22:08:05Z
+PASS gate 7: a trigger turned off fires nothing in the next minute: log lines: 2
+PASS a trigger turned off fires nothing in the next minute: runs: 2
+PASS gate 1: one run of the clock's minute, at the end: 20261213-170700-73b9
+
+== the delivery log at the end
+2026-12-13T22:07:01.181Z  tick  tick@2026-12-13T22:07:00.000Z  started  run 20261213-170700-73b9  done
+2026-12-13T22:07:06.381Z  tick  tick@2026-12-13T22:07:00.000Z~fire-1797199626242  started  run 20261213-170706-41a2  done
+PASS gate 7: the log names exactly the proof's deliveries: tick@2026-12-13T22:07:00.000Z tick@2026-12-13T22:07:00.000Z~fire-1797199626242
+PASS gate 7: no problem lines: 0
+
+gate-1-clock passed: 48 checks
+--   stopped the server 38210 on port 51052
