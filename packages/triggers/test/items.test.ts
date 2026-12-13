@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TriggerLogLine, TriggerTest } from "@sous-run/sdk";
 import { triggersPart } from "../src/index.js";
+import { queuedAnswer } from "./helpers/engine.js";
 import { AT, BEARER, DAY, items, keyOf, lastLine, send, within } from "./helpers/items.js";
 
 test("a second delivery for an item whose run has not ended is busy, names the run, and starts nothing", async () => {
@@ -84,7 +85,7 @@ test("two deliveries for one item that arrive together never both start a run", 
   await within(triggersPart, async (s) => {
     s.engine.answer = (_start, index) => {
       s.engine.statuses.set(`run-${index + 1}`, "queued");
-      return { status: 201, json: { id: `run-${index + 1}`, status: "queued" } };
+      return queuedAnswer(`run-${index + 1}`);
     };
     const answers = await Promise.all([send(s, "d-1", "tracker:A"), send(s, "d-2", "tracker:A")]);
     assert.deepEqual(answers.map((answer) => answer.outcome).sort(), ["busy", "queued"]);
@@ -96,7 +97,7 @@ test("deliveries for different items and deliveries with no item are never busy"
   await within(triggersPart, async (s) => {
     s.engine.answer = (_start, index) => {
       s.engine.statuses.set(`run-${index + 1}`, "running");
-      return { status: 201, json: { id: `run-${index + 1}` } };
+      return { status: 200, json: { id: `run-${index + 1}` } };
     };
     assert.equal((await send(s, "d-1", "tracker:A")).outcome, "started");
     assert.equal((await send(s, "d-2", "tracker:B")).outcome, "started");

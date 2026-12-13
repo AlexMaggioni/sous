@@ -12,6 +12,7 @@ import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { triggersPart } from "../src/index.js";
+import { queuedAnswer } from "./helpers/engine.js";
 import { itemsPath, send, within } from "./helpers/items.js";
 
 test("a write of items.json that fails after the run started keeps the line started, and logs an error naming the file", async () => {
@@ -50,7 +51,7 @@ test("a write of items.json that fails after the run was queued keeps the line q
   await within(triggersPart, async (s) => {
     assert.deepEqual(await send(s, "d-1", "tracker:A"), { outcome: "started", run: "run-1" });
     const before = await readFile(itemsPath(s), "utf8");
-    s.engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}`, status: "queued" } });
+    s.engine.answer = (_start, index) => queuedAnswer(`run-${index + 1}`);
     await mkdir(`${itemsPath(s)}.${process.pid}.tmp`);
     assert.deepEqual(await send(s, "d-2", "tracker:B"), { outcome: "queued", run: "run-2" });
     const [queued, error] = (await s.log()).slice(-2);
