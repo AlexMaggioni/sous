@@ -1,7 +1,7 @@
 // The webhooks of connector triggers without poll (triggers design 4.2, last paragraph, and 6.1).
-// The hook hands the request to the receiver, which runs the connector's describe and receive in
-// the trigger's lane, one call at a time per trigger, and sends each delivery receive accepts
-// through the pipeline.
+// The hook hands the request to the receiver, which runs the connector's receive in the trigger's
+// lane, one call at a time per trigger, and sends each delivery receive accepts through the
+// pipeline, in that lane too.
 
 import type { TriggerLogLine, TriggerOutcome } from "@sous-run/sdk";
 import { connectorEntry } from "./connector-entry.js";
@@ -43,23 +43,14 @@ export function createReceiver({ lanes, store, pipeline, home, secrets }: Receiv
     store.on().some((entry) => entry.project === place.project && entry.trigger === trigger.name && entry.at === on);
 
   /**
-   * The calls of one webhook, in the trigger's lane. It gives the pipeline's promises of the
-   * accepted deliveries, taken in order before the lane frees, or the answer to give.
+   * The call of one webhook and the deliveries it gives, in the trigger's lane. A trigger turned
+   * off while they are taken takes no more of them.
    */
-  async function inLane(place: Place, trigger: Trigger, call: HookCall, on: string): Promise<{ takes: Promise<TriggerLogLine>[] } | Exclude<Received, { taken: unknown }>> {
+  async function inLane(place: Place, trigger: Trigger, call: HookCall, on: string): Promise<Received> {
     const connector = trigger.connector!;
     const error = (why: string, told = NOT_NOW) => ({ status: 503, outcome: "error" as const, why, told });
     const found = connectorEntry(connector, place.project);
     if ("problem" in found) return error(found.problem);
-    let described;
-    try {
-      described = await callConnector({ entry: found.entry, verb: "describe", name: connector, request: {}, env: connectorEnv(serverEnv(), {}) });
-    } catch (failure) {
-      return error((failure as Error).message);
-    }
-    if (!described.verbs.includes("receive")) {
-      return { status: 404, outcome: "refused", why: `${trigger.name}'s connector ${connector} lists no receive in its describe, so it takes no webhook.` };
-    }
     let given: Record<string, string>;
     try {
       given = trigger.secrets?.length ? namedSecrets(home, secrets(), trigger.secrets) : {};
@@ -76,7 +67,12 @@ export function createReceiver({ lanes, store, pipeline, home, secrets }: Receiv
     }
     if (!stillOn(place, trigger, on)) return { status: 404, outcome: "refused", why: `${trigger.name} was turned off while its connector took the hook.` };
     if (!answer.accept) return { status: 401, outcome: "refused", why: masked(`The connector ${connector} refused the hook: ${answer.why}`, values) };
-    return { takes: answer.deliveries.map((delivery) => pipeline.take(place, trigger, delivery)) };
+    const taken: TriggerLogLine[] = [];
+    for (const delivery of answer.deliveries) {
+      if (!stillOn(place, trigger, on)) break;
+      taken.push(await pipeline.take(place, trigger, delivery));
+    }
+    return { taken };
   }
 
   return {
@@ -84,27 +80,22 @@ export function createReceiver({ lanes, store, pipeline, home, secrets }: Receiv
      * Hands a webhook of a connector trigger turned on at `on` to its connector, in the trigger's
      * lane, after any call of the trigger under way. The answers:
      *
-     * - A connector folder with a problem, a describe that fails, a secrets.env that does not read,
-     *   a secret the file lacks, or a receive that fails: 503 with `error` (choice 29). The log
-     *   gets the sentence, with each secret value as ***, and the sender a sentence of its own.
-     * - A connector whose describe lists no receive: 404 with `refused`.
+     * - A connector folder with a problem, a secrets.env that does not read, a secret the file
+     *   lacks, or a receive that fails, as one with no receive does: 503 with `error` (choice 29).
+     *   The log gets the sentence, with each secret value as ***, and the sender a sentence of its
+     *   own.
      * - A trigger turned off while receive ran: 404 with `refused`, and no delivery is taken.
      * - `accept: false`: 401 with `refused`, and the log gets the connector's why, masked.
-     * - `accept: true`: each delivery through the pipeline, in the order receive gave them.
+     * - `accept: true`: each delivery through the pipeline, one at a time in the order receive gave
+     *   them, until the trigger is off (choice 43). The answer has the lines of those taken.
      */
     async receive(place: Place, trigger: Trigger, call: HookCall, on: string): Promise<Received> {
-      const key = triggerKey(place.hash, trigger.name);
-      const done = lanes.run(key, () => inLane(place, trigger, call, on));
-      under.add(done);
-      try {
-        const result = await done;
-        if (!("takes" in result)) return result;
-        return { taken: await Promise.all(result.takes) };
-      } finally {
-        under.delete(done);
-      }
+      const whole = lanes.run(triggerKey(place.hash, trigger.name), () => inLane(place, trigger, call, on));
+      under.add(whole);
+      void whole.catch(() => undefined).finally(() => under.delete(whole));
+      return whole;
     },
-    /** Waits for the receives under way. */
+    /** Waits for the receives under way, and for the run requests of their deliveries. */
     async stop(): Promise<void> {
       while (under.size) await Promise.allSettled([...under]);
     },

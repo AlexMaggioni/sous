@@ -24,7 +24,7 @@ triggers.
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
 | `src/clock.ts` | The minute a clock trigger fires at, and its `tick` delivery. |
 | `src/poll.ts` | A connector trigger's polls: when they come due, the baseline, the cursor, retries and the notification. |
-| `src/receive.ts` | A connector trigger's webhooks: describe and receive in the trigger's lane, and each answer. |
+| `src/receive.ts` | A connector trigger's webhooks: receive and its deliveries in the trigger's lane, and each answer. |
 | `src/runner.ts` | One call of a connector program, its environment, and one call at a time per trigger. |
 | `src/connector-entry.ts` | The entry file of the connector a trigger names. |
 | `src/cron.ts` | The five-field cron reader, in the machine's time zone. |

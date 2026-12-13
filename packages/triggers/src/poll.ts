@@ -136,9 +136,9 @@ export function createPoller({ lanes, client, store, pipeline, now, home, secret
    * poll's deliveries go through the pipeline in order, and the cursor is saved after them, so a
    * poll repeated after a crash meets the ids it saw. An answer that comes after the trigger
    * turned off, or off and on again, is dropped: it takes no delivery and saves no cursor. A
-   * trigger turned off while the deliveries are taken takes none after it, and saves no cursor
-   * (choice 42). A call that fails after the trigger turned off is dropped in silence. A state
-   * that does not read or write logs one error line.
+   * trigger turned off while the deliveries are taken takes none after it (choice 43). A call that
+   * fails after the trigger turned off is dropped in silence. A state that does not read or write
+   * logs one error line.
    */
   async function poll(place: Place, trigger: Trigger, entry: string, on: string): Promise<void> {
     const key = triggerKey(place.hash, trigger.name);
@@ -159,7 +159,6 @@ export function createPoller({ lanes, client, store, pipeline, now, home, secret
             if (!stillOn(place, trigger, on)) return;
             await pipeline.take(place, trigger, delivery);
           }
-          if (!stillOn(place, trigger, on)) return;
         }
         store.changeState(key, now(), (changed) => {
           changed.cursor = answer.cursor;
