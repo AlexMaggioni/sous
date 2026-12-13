@@ -662,8 +662,8 @@ Every start of a worker goes through `dispatch.ts`:
 - `sous resume`;
 - recovery of an interrupted run, to the front.
 
-A request begins now when each of its groups has a free slot and no queued entry shares one of its
-groups. Otherwise it is queued.
+A request begins now when it would begin at the back of the queue: a look that walked the queue
+with the request last would begin it. Otherwise it is queued (choice 33).
 
 A new run that begins now works as in the base. sous checks the start, fetches the remote when
 `from` is given, reads the copies, makes the place, writes the record and starts the worker. A
@@ -701,7 +701,7 @@ function createDispatcher(options: {
   /** Begins the run. A rejection is the run's failure, which dispatch.ts records. */
   begin(id: string): Promise<void>;
 }): {
-  /** Holds a slot in each group when every one is free and no queued entry shares one. */
+  /** Holds a slot in each group when a look would begin the request at the back of the queue. */
   claim(groups: Group[]): { release(): void } | undefined;
   enqueue(entry: Entry, front: boolean): void;
   remove(id: string): boolean;
@@ -835,6 +835,11 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     as the scope asks, with no file to keep by hand.
 31. **The doctor does not check a trigger's remote.** That needs git, which the triggers part does
     not run. A run that cannot fetch fails with the reason, and its report says so.
+33. **A claim follows the rule of a look.** A request begins now only when a look would begin it
+    at the back of the queue. A queued entry that waits for its own trigger's full group then does
+    not send a `sous run` in the same project to the queue, and an entry ahead in a group the
+    request needs still goes first. The claim and the look share one walk, so the two rules
+    cannot drift apart.
 
 ## 13. Build
 
