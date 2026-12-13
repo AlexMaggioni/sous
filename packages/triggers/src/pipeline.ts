@@ -6,7 +6,7 @@
 // delivery appends one line to the delivery log.
 
 import type { Delivery } from "@sous-run/connector";
-import { type Client, SousError, type TriggerLogLine, type TriggerOutcome } from "@sous-run/sdk";
+import { type Client, SousError, type Started, type TriggerLogLine, type TriggerOutcome } from "@sous-run/sdk";
 import type { Trigger } from "./file.js";
 import { failingPath } from "./filter.js";
 import { addRun, busy } from "./items.js";
@@ -95,7 +95,7 @@ export function createPipeline({
         state.seen[delivery.id] = now().toISOString();
       });
     }
-    let answer: { id: string; status?: unknown };
+    let answer: Started;
     try {
       answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);
     } catch (error) {
@@ -104,7 +104,8 @@ export function createPipeline({
       store.log(line);
       return line;
     }
-    const queued = answer.status === "queued";
+    // The engine sets `queued` on a run that waits for a slot (dispatcher, design 9).
+    const queued = answer.queued !== undefined;
     const line = lineOf(now(), place, trigger, delivery, queued ? "queued" : "started", { run: answer.id });
     let unwritten: string | undefined;
     if (delivery.item) {
