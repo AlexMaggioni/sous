@@ -29,8 +29,14 @@ sous is developed on macOS, and CI runs the tests on Linux.
 | [`packages/sdk`](packages/sdk) | the types of the API, the client that calls it, and `connect`, which finds or starts the server |
 | [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
-| [`packages/connector`](packages/connector) | the protocol a connector program speaks, and `defineConnector` to write one |
 | [`packages/dispatcher`](packages/dispatcher) | the queue and the caps: which run begins when. The engine keeps its queue in a file and starts each run it says |
+| [`packages/triggers`](packages/triggers) | the part `sous serve` runs for triggers: it reads `.sous/triggers.yaml`, turns clocks, polls and webhooks into run requests and sends reports back. It reaches the engine only through the API |
+| [`packages/connector`](packages/connector) | the protocol a connector program speaks, `defineConnector` to write one, and the kit `sous connector check` runs |
+| [`packages/connector-clickup`](packages/connector-clickup) | the connector for ClickUp tasks |
+| [`packages/connector-github`](packages/connector-github) | the connector for GitHub issues |
+| [`packages/connector-gitlab`](packages/connector-gitlab) | the connector for GitLab issues |
+| [`packages/connector-jira`](packages/connector-jira) | the connector for Jira issues |
+| [`packages/connector-linear`](packages/connector-linear) | the connector for Linear issues |
 
 An architecture test keeps the packages in line: what each may import, which outside libraries it
 uses and what it exports.
@@ -77,26 +83,19 @@ GitHub release. It skips a package whose version npm has already. A version such
 goes to npm's `next` tag.
 
 The workflow publishes through npm's trusted publishing, so the repository stores no npm token.
-npm only lets a package that exists name its trusted publisher, so a package npm does not have yet
-gets its first version by hand, once, from a machine logged in to npm with an account in the
-`sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0, and
-`@sous-run/connector`, the five first-party connectors, `@sous-run/dispatcher` and
-`@sous-run/triggers` are new with triggers. Each needs its first version by hand. Do this after the
-merge and before you push the tag, on the machine that made the tag. Check out the tagged commit
-itself, so a later merge to `main` can't reach npm in a first version. The loop publishes only the
-packages `npm view` does not find, so the tag's workflow still publishes the rest, with its tests
-and provenance:
+Trusted publishing can't publish a package's first version. npm adds a trusted publisher only to a
+package that already exists on the registry, and a package exists only once a first version of it
+is published. The workflow has no npm token, so it can't publish that first version either.
 
-```sh
-git checkout v0.4.0
-pnpm install && pnpm build
-for name in connector connector-clickup connector-github connector-gitlab connector-jira connector-linear harnesses sdk dispatcher triggers engine cli; do
-  npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
-done
-```
+Nine published packages aren't on npm yet: `@sous-run/sdk`, `@sous-run/connector`, the five
+first-party connectors, `@sous-run/dispatcher` and `@sous-run/triggers`. The workflow publishes
+`@sous-run/connector` first, so until it exists the tag's workflow fails before it publishes
+anything. Before the first tag that carries these packages, the owner puts a first version of each
+on npm from the owner's own account in the `sous-run` org. Then, under each package's Settings,
+the owner adds a trusted publisher: GitHub Actions, the repository `AlexMaggioni/sous`, the
+workflow `release.yml`. That step is the owner's alone. Nobody else publishes by hand, and an agent
+never does.
 
-Then, on npmjs.com, open each package the loop published. Under Settings, add a trusted publisher:
-GitHub Actions, the repository `AlexMaggioni/sous`, the workflow `release.yml`. A package npm has
-at an older version needs no step by hand. Check that its Settings still name that trusted
-publisher, and the workflow publishes the new version over the old one. Every later version goes
-out through the tag alone.
+npm drops a new trusted publisher that no publish uses within 2 days, so push the tag within 2 days
+of adding them. For a package npm has already, check before the tag that its Settings still name
+that trusted publisher. Every later version goes out through the tag alone.
