@@ -24,10 +24,11 @@ const WAIT_SECONDS = 60;
 const WAIT_MOST = 600;
 
 interface Property {
-  type: "string" | "number" | "boolean" | "object";
+  type: "string" | "number" | "boolean" | "object" | "array";
   description: string;
   enum?: string[];
   additionalProperties?: { type: "string" };
+  items?: { type: "string" };
 }
 
 /** A tool as tools/list gives it. */
@@ -40,6 +41,15 @@ export interface Tool {
 const RUN: Property = { type: "string", description: "The run's id, such as 20261210-101500-3f9a, as start_run or list_runs gave it." };
 const PROJECT: Property = { type: "string", description: "The project folder, as an absolute path. Left out, the folder sous2 mcp runs in." };
 const STATUSES = ["running", "waiting", "done", "failed", "stopped", "interrupted", "blocked"];
+
+/** `set` of start_run and resume_run, the settings of design 4.4 as `--set` gives them (decision 125). */
+const settings = (description: string): Property => ({ type: "array", items: { type: "string" }, description });
+const START_SET = settings(
+  "Settings for this run, each as `[<step>.]<key>=<value>`, such as `model=haiku` or `decide.model=sonnet`, as `sous2 run --set` takes them. The key is model, effort or harness. With no step, a setting reaches every agent step of the workflow and of its parallel steps' branches, and no step of a nested workflow. A harness works only for a step whose agent file names none.",
+);
+const RESUME_SET = settings(
+  "Settings for the rest of the run, each as `[<step>.]<key>=<value>`, such as `model=haiku` or `decide.effort=high`, as `sous2 resume --set` takes them. The key is model or effort. A session cannot move to another program, so resume_run takes no harness.",
+);
 
 /** What the mark from "sous" means, for the tools whose answers carry it (decision 107). */
 const fromSous = (what: string): string =>
@@ -73,6 +83,7 @@ export const MCP_TOOLS: Tool[] = [
         type: "boolean",
         description: "True to start a run in which a question gets the reply that nobody is available, and the agent decides itself. The run can still wait for a person: an approval step waits for approve_run, and when a step ends three turns in a row without calling handoff, sous asks what to do and tell_run answers.",
       },
+      set: START_SET,
     },
   ),
   tool(
@@ -109,7 +120,7 @@ export const MCP_TOOLS: Tool[] = [
     ["run"],
   ),
   tool("stop_run", "Stops a run, as `sous2 stop` does. Its folder and its sessions stay, and resume_run starts it again.", { run: RUN }, ["run"]),
-  tool("resume_run", "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous2 resume` does.", { run: RUN }, ["run"]),
+  tool("resume_run", "Starts a stopped, failed, interrupted or blocked run again from where it was, as `sous2 resume` does.", { run: RUN, set: RESUME_SET }, ["run"]),
   tool("list_artifacts", "Lists the files the run's steps saved, as JSON: each with its entry, its file name, its path and its size in bytes.", { run: RUN }, ["run"]),
   tool(
     "read_artifact",
@@ -142,19 +153,28 @@ function need(name: string, args: Args, key: string): string {
   return value;
 }
 
+/** The settings of `set`, each as `--set` gives it, or none when the call leaves it out. The API checks each one. */
+function setsOf(name: string, args: Args): string[] {
+  const value = args.set;
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) throw new Refused(`${name} takes \`set\` as a list of strings, such as ["model=haiku"].`);
+  return value as string[];
+}
+
 /** What start_run asks the API to start. */
 function startOf(args: Args, project: string): StartRequest {
   const workflow = maybe("start_run", args, "workflow");
   const prompt = maybe("start_run", args, "prompt");
   const agent = maybe("start_run", args, "agent");
   if ((workflow === undefined) === (prompt === undefined)) throw new Refused("start_run takes `workflow` or `prompt`, and not both.");
-  const handsOff = args.hands_off === true ? { handsOff: true } : {};
-  if (prompt !== undefined) return { project, prompt, ...(agent !== undefined ? { agent } : {}), ...handsOff };
+  const sets = setsOf("start_run", args);
+  const base = { project, ...(sets.length ? { set: sets } : {}), ...(args.hands_off === true ? { handsOff: true } : {}) };
+  if (prompt !== undefined) return { ...base, prompt, ...(agent !== undefined ? { agent } : {}) };
   if (agent !== undefined) throw new Refused("start_run takes `agent` with a prompt, and a workflow names its own agents.");
   const given = args.inputs ?? {};
   if (typeof given !== "object" || Array.isArray(given)) throw new Refused("start_run takes `inputs` as an object of names and values.");
   const inputs = Object.fromEntries(Object.entries(given as Args).map(([key, value]) => [key, String(value)]));
-  return { project, workflow: workflow!, inputs, ...handsOff };
+  return { ...base, workflow: workflow!, inputs };
 }
 
 /** wait_run's answer: the result of design 7.5, with each exit of a wait by its name. */
@@ -207,8 +227,10 @@ async function callTool(sous: () => Promise<Client>, name: string, args: Args): 
     }
     case "stop_run":
       return stopped(await sous(), need(name, args, "run"));
-    case "resume_run":
-      return resumed(await sous(), need(name, args, "run"));
+    case "resume_run": {
+      const run = need(name, args, "run");
+      return resumed(await sous(), run, setsOf(name, args));
+    }
     case "list_artifacts":
       return asJson(await (await sous()).artifacts.list(need(name, args, "run")));
     case "read_artifact": {

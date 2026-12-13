@@ -2,6 +2,7 @@
 // command, lists the tools, starts a run, waits for it, approves it and reads its artifacts. A
 // failed call is a tool result with isError and the API's sentence. The question sous asks about a
 // step keeps its text and carries from "sous", and the tools' descriptions say so (decision 107).
+// start_run and resume_run take `set` as `sous2 run --set` and `sous2 resume --set` do (decision 125).
 
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
@@ -178,6 +179,79 @@ test("through sous2 mcp, the question sous asks about a step keeps its text and 
   assert.equal(await mcp.text("tell_run", { run: id, text: "Use SQLite." }), "Sent to build.1.");
   const done = JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string; result: string };
   assert.deepEqual([done.status, done.result], ["done", "Built on SQLite."]);
+  mcp.child.stdin!.end();
+  assert.equal(await mcp.closed(), 0);
+});
+
+const SHIP = `steps:
+  - id: plan
+    prompt: Write the plan.
+  - id: decide
+    prompt: Decide on the plan.
+  - id: ship
+    approval: Ship the plan?
+  - id: implement
+    prompt: Implement the plan.
+`;
+
+test("through sous2 mcp, start_run and resume_run take set as --set does: each step runs on the model it names, a resume changes the next turn's model, and a bad setting gets the API's refusal", async (t) => {
+  const w = await world(t, [
+    { match: "Write the plan\\.$", calls: [handoff("Planned.")] },
+    { match: "Decide on the plan\\.$", calls: [handoff("Decided.")] },
+    { match: "Implement the plan\\.$", calls: [handoff("Implemented.")] },
+  ]);
+  w.write(".sous/workflows/ship.yaml", SHIP);
+  const mcp = client(w);
+  await mcp.call("initialize", { protocolVersion: "2025-11-25" });
+
+  // Each tool lists `set` as a list of strings, with the form and the keys it takes.
+  const tools = ((await mcp.call("tools/list")).result as { tools: Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }> }).tools;
+  const set = (name: string) => tools.find((one) => one.name === name)!.inputSchema.properties.set;
+  assert.deepEqual(set("start_run"), {
+    type: "array",
+    items: { type: "string" },
+    description:
+      "Settings for this run, each as `[<step>.]<key>=<value>`, such as `model=haiku` or `decide.model=sonnet`, as `sous2 run --set` takes them. The key is model, effort or harness. With no step, a setting reaches every agent step of the workflow and of its parallel steps' branches, and no step of a nested workflow. A harness works only for a step whose agent file names none.",
+  });
+  assert.deepEqual(set("resume_run"), {
+    type: "array",
+    items: { type: "string" },
+    description: "Settings for the rest of the run, each as `[<step>.]<key>=<value>`, such as `model=haiku` or `decide.effort=high`, as `sous2 resume --set` takes them. The key is model or effort. A session cannot move to another program, so resume_run takes no harness.",
+  });
+
+  // A bad setting gets the words sous2 run --set gives, and starts nothing.
+  const wrong = await mcp.tool("start_run", { project: w.projectDir, workflow: "ship", set: ["effort=extreme"] });
+  assert.deepEqual(wrong, { content: [{ type: "text", text: "--set effort=extreme: Claude Code has no effort extreme. It takes low, medium, high, xhigh, max." }], isError: true });
+  const notList = await mcp.tool("start_run", { project: w.projectDir, workflow: "ship", set: "model=haiku" });
+  assert.deepEqual(notList, { content: [{ type: "text", text: 'start_run takes `set` as a list of strings, such as ["model=haiku"].' }], isError: true });
+  assert.deepEqual(JSON.parse(await mcp.text("list_runs", { project: w.projectDir })), [], "no refused call started a run");
+
+  // The setting with a step wins over the one without, as the later --set does.
+  const { id } = JSON.parse(await mcp.text("start_run", { project: w.projectDir, workflow: "ship", set: ["model=haiku", "decide.model=sonnet"] })) as { id: string };
+  const waiting = JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string; waits: Array<{ entry: string }> };
+  assert.deepEqual([waiting.status, waiting.waits.map((one) => one.entry)], ["waiting", ["ship.1"]]);
+  const models = () => w.turns().map((line) => [line.prompt!.split("\n").at(-1), line.model]);
+  assert.deepEqual(models(), [
+    ["Write the plan.", "haiku"],
+    ["Decide on the plan.", "sonnet"],
+  ]);
+
+  // A resume's setting changes the model of the next turn, and a harness is refused with the API's words.
+  assert.equal(await mcp.text("stop_run", { run: id }), `Run ${id} is stopped.`);
+  const harness = await mcp.tool("resume_run", { run: id, set: ["harness=codex"] });
+  assert.deepEqual(harness, { content: [{ type: "text", text: "--set harness=codex: a session cannot move to another program, so sous resume takes model and effort only." }], isError: true });
+  const badResume = await mcp.tool("resume_run", { run: id, set: [7] });
+  assert.deepEqual(badResume, { content: [{ type: "text", text: 'resume_run takes `set` as a list of strings, such as ["model=haiku"].' }], isError: true });
+  assert.equal(await mcp.text("resume_run", { run: id, set: ["model=opus"] }), `Run ${id} goes on.`);
+  assert.equal((JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string }).status, "waiting");
+  assert.equal(await mcp.text("approve_run", { run: id }), "Chose the exit approve at ship.1.");
+  const done = JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string; result: string };
+  assert.deepEqual([done.status, done.result], ["done", "Implemented."]);
+  assert.deepEqual(models(), [
+    ["Write the plan.", "haiku"],
+    ["Decide on the plan.", "sonnet"],
+    ["Implement the plan.", "opus"],
+  ]);
   mcp.child.stdin!.end();
   assert.equal(await mcp.closed(), 0);
 });
