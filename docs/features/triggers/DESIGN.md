@@ -423,14 +423,16 @@ import { defineConnector } from "@sous-run/connector";
 defineConnector({
   name: "example",
   version: "1.0.0",
-  secrets: ["EXAMPLE_TOKEN"],
+  secrets: { poll: ["EXAMPLE_TOKEN"], report: ["EXAMPLE_TOKEN"] },
   async poll({ settings, cursor, secrets }) { return { deliveries: [], cursor: "..." }; },
   async report({ settings, item, status, text, link, secrets }) { /* post a comment */ },
 });
 ```
 
 The helper reads the verb and the request, gives each declared secret from the environment,
-checks each delivery's shape, and writes the answer or the error.
+checks each delivery's shape, and writes the answer or the error. `secrets` is a list of names for
+every verb, or a map from a verb to its names. The helper asks only for the names of the verb it
+runs, and a missing one is an error that names it. `describe` lists every name (choice 37).
 
 ### 6.4 The conformance kit
 
@@ -885,6 +887,10 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     they answer at once and the same way for a queued run. The run then uses the fetched commit's
     copies. A script that exists only on the remote fails the check, so the project folder must
     be on a branch that has the workflow's scripts.
+37. **A connector declares its secrets per verb.** A trigger gives its connector only the secrets
+    its file names. A GitHub trigger that polls has a token and no webhook secret, and one that
+    receives webhooks has the secret and maybe a token to report. With one list for every verb,
+    the helper would refuse the poll for lack of a secret it never reads.
 
 ## 13. Build
 
