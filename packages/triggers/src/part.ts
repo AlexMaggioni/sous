@@ -1,11 +1,13 @@
-// The triggers part of the server (triggers design 2.1): its calls, its tick every second and its
-// doctor checks. The tick reads on.json and each project's trigger file again when they change,
-// fires the clock triggers whose minute came, and starts their run requests without waiting.
+// The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
+// second and its doctor checks. The tick reads on.json and each project's trigger file again when
+// they change, fires the clock triggers whose minute came, and starts their run requests without
+// waiting.
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
 import { dueMinute, tickOf } from "./clock.js";
-import { projectHash, triggerKey } from "./home.js";
+import { hook } from "./hook.js";
+import { projectHash, readSecrets, triggerKey } from "./home.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { openStore, type OnEntry } from "./store.js";
@@ -26,7 +28,8 @@ function limitedFetch(limit: number): Fetch {
 export function makePart({ url, token, home }: PartContext, now: () => Date, limit: number): Part {
   const client = createClient({ url, token, fetch: limitedFetch(limit) });
   const store = openStore(home);
-  const context: Context = { client, store, files: projectFiles(), pipeline: createPipeline({ client, store, now, limit }), now };
+  const pipeline = createPipeline({ client, store, now, limit });
+  const context: Context = { client, store, files: projectFiles(), pipeline, now, url, secrets: () => readSecrets(home) };
   let stopped = false;
 
   /** The on triggers of each project. */
@@ -78,6 +81,7 @@ export function makePart({ url, token, home }: PartContext, now: () => Date, lim
   return {
     prefix: "triggers",
     answer: (call) => answer(context, call),
+    hook: (call) => hook(context, call),
     async tick() {
       if (stopped) return;
       for (const [project, entries] of byProject()) {

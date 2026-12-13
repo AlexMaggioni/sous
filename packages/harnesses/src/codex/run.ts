@@ -494,10 +494,12 @@ export interface CodexProgram extends HeldProgram {
 
 /**
  * The settings a turn must share with a kept program to run in it. Each turn/start carries its own
- * model and effort, so those stay out. The sandbox gives the app-server its flags.
+ * model and effort, so those stay out. The sandbox gives the app-server its flags, and the env its
+ * environment, so a turn with another env, such as other secrets, starts a server of its own. The
+ * key stays in memory and is never written.
  */
 function codexFits(path: string, step: Step): string {
-  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null, step.sandbox ?? null]);
+  return JSON.stringify([path, step.cwd, step.account ?? null, step.instructions ?? null, step.tools ?? null, step.skills ?? null, step.mcpServers ?? null, step.mode ?? null, step.ask === true, step.protocol ?? null, step.sandbox ?? null, step.env ?? null]);
 }
 
 function codexProgram(server: AppServer, threadId: string, model: string, notes: string[], fits: string, gate: StopGate | undefined): CodexProgram {

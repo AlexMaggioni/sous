@@ -35,7 +35,7 @@ export interface AgentFile {
   description?: string;
   /** The body, or a Codex file's developer_instructions: the role instructions. */
   instructions?: string;
-  /** The file's layer of settings: model, effort, skills, mcp_servers and tools. */
+  /** The file's layer of settings: model, effort, skills, mcp_servers, tools and, in a sous file, secrets. */
   defaults: Defaults;
   avatar: Avatar;
   /** Which keys of the avatar sous picked from the name, since the avatar line left them out or got them wrong. */
@@ -47,9 +47,9 @@ export interface AgentFile {
 }
 
 /** The keys of a sous agent file's frontmatter, in the order of design 4.1. */
-const AGENT_KEYS = ["description", "harness", "model", "effort", "skills", "mcp_servers", "tools", "avatar"];
+const AGENT_KEYS = ["description", "harness", "model", "effort", "skills", "mcp_servers", "tools", "secrets", "avatar"];
 /** The keys of AGENT_KEYS that are settings, read as a layer of defaults. */
-const SETTING_KEYS = ["harness", "model", "effort", "skills", "mcp_servers", "tools"];
+const SETTING_KEYS = ["harness", "model", "effort", "skills", "mcp_servers", "tools", "secrets"];
 
 /** A name sous looks for: no slash, and not . or .. */
 const NAME = /^[A-Za-z0-9._-]+$/;

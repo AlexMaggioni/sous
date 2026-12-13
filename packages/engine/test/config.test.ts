@@ -81,7 +81,7 @@ test("a value of the wrong type throws a sentence that names the key and the fil
     [{ port: 4318.5 }, `port in FILE ${port}`],
     [{ notifications: "no" }, "notifications in FILE must be true or false."],
     [{ defaults: [] }, "defaults in FILE must be an object."],
-    [{ defaults: { modle: "sonnet" } }, "defaults in FILE has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools and helpers."],
+    [{ defaults: { modle: "sonnet" } }, "defaults in FILE has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools, helpers and secrets."],
     [{ defaults: { agent: "" } }, `defaults.agent in FILE ${text}`],
     [{ defaults: { model: 5 } }, `defaults.model in FILE ${text}`],
     [{ defaults: { effort: null } }, `defaults.effort in FILE ${text}`],

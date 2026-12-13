@@ -158,7 +158,7 @@ steps:
 
 An agent file is `.sous/agents/<name>.md`, Markdown with frontmatter. The body is the role, and
 the frontmatter takes `description`, `harness`, `model`, `effort`, `skills`, `mcp_servers`,
-`tools` (`allow` and `deny`) and `avatar`:
+`tools` (`allow` and `deny`), `secrets` and `avatar`:
 
 ```md
 ---
@@ -179,6 +179,9 @@ then each warning, and a workflow with a problem does not start.
 `--set model=opus` or `--set review.effort=high` on `run` changes a setting for one run, and on
 `resume` for the rest of it. `--env-file <file>` adds its variables to the run's sessions and
 scripts. The project's `.sous/secrets.env` reaches the scripts only, never a session.
+A named secret lives in `~/.sous/secrets.env` and reaches only a step whose layers list it, as
+`secrets: [GH_TOKEN]` on the step, its agent file or a `defaults`. A workflow's top-level
+`results`, such as `pr_url: open-pr/pr-url.txt`, names the files `get_run` gives as results.
 
 ## The MCP server
 

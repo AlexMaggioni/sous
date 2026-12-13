@@ -1,0 +1,13 @@
+{
+  "verb": "receive",
+  "settings": { "project": "app" },
+  "secrets": { "TRACKER_HOOK_SECRET": "test-secret" },
+  "headers": { "X-Tracker-Event": "labeled" },
+  "query": {},
+  "body": { "id": 7, "type": "labeled", "ticket": 4, "label": "sous", "user": "ana", "at": "2026-12-13T11:00:00Z" },
+  "prove": { "secret": "TRACKER_HOOK_SECRET", "header": "x-tracker-signature", "hmac": "sha256", "prefix": "sha256=" },
+  "expect": {
+    "accept": true,
+    "deliveries": [{ "id": "7", "kind": "labeled", "item": "tracker:4", "fields": { "label": "sous" } }]
+  }
+}

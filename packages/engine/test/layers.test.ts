@@ -190,7 +190,7 @@ test("a user config.json with a wrong default is a problem of the plan", async (
   const home = homePaths(folder(t));
   writeFileSync(home.config, JSON.stringify({ defaults: { modle: "x" } }));
   const { problems } = await resolvePlan({ workflow: "w", inputs: {}, project, home, offers: noModels });
-  assert.deepEqual(problems, [`defaults in ${home.config} has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools and helpers.`]);
+  assert.deepEqual(problems, [`defaults in ${home.config} has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools, helpers and secrets.`]);
 });
 
 test("--overseer: the agent is found as a step's, its file's settings over the layers below it, and an agent with no file is a problem", async (t) => {
