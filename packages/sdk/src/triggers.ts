@@ -36,9 +36,9 @@ export type TriggerOutcome =
 export interface TriggerLogLine {
   /** When it happened, as an ISO time. */
   at: string;
-  /** The project folder, its real path. */
+  /** The project folder, its real path. A line about the whole part, such as a damaged reports.json, has it empty. */
   project: string;
-  /** The trigger's name. */
+  /** The trigger's name. A line about the whole part has it empty. */
   trigger: string;
   outcome: TriggerOutcome;
   /** The delivery's id. A problem line has none. */

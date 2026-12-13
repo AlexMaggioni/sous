@@ -1,0 +1,287 @@
+{
+  "verb": "poll",
+  "settings": {
+    "team": "ENG"
+  },
+  "secrets": {
+    "LINEAR_API_KEY": "lin_api_test"
+  },
+  "cursor": {
+    "from": "02-poll.json"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { team: { key: { eq: $team } } }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { team: { key: { eq: $team } } } }) { nodes { createdAt } } }",
+          "variables": {
+            "team": "ENG"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "updatedAt": "2026-12-12T08:00:00.000Z"
+                }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                {
+                  "createdAt": "2026-12-12T08:05:00.000Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: 10, before: $page, orderBy: updatedAt, filter: { team: { key: { eq: $team } }, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { name type } labels(first: 20) { nodes { id name } } creator { id name app } botActor { name type } history(first: 20) { nodes { id createdAt actor { id name app } botActor { name type } addedLabelIds removedLabelIds fromState { name type } toState { name type } toAssignee { id name } fromTitle toTitle updatedDescription } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-11T15:00:00.000Z",
+            "page": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "botActor": null,
+                  "id": "e12c0de0-0000-4000-8000-000000000012",
+                  "identifier": "ENG-12",
+                  "title": "Add dark mode",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                  "description": "The settings page needs a dark theme.",
+                  "createdAt": "2026-12-11T10:00:00.000Z",
+                  "updatedAt": "2026-12-12T08:00:00.000Z",
+                  "state": {
+                    "name": "Todo",
+                    "type": "unstarted"
+                  },
+                  "labels": {
+                    "nodes": []
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a12d-0000-4000-8000-000000000004",
+                        "createdAt": "2026-12-12T08:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
+                        ],
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12c-0000-4000-8000-000000000003",
+                        "createdAt": "2026-12-11T15:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": "Dark mode",
+                        "toTitle": "Add dark mode",
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12b-0000-4000-8000-000000000002",
+                        "createdAt": "2026-12-11T12:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": {
+                          "id": "9ace0c0d-0000-4000-8000-000000000003",
+                          "name": "Grace Hopper"
+                        },
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12a-0000-4000-8000-000000000001",
+                        "createdAt": "2026-12-11T11:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
+                        ],
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a12a-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasPreviousPage": false,
+                "hasNextPage": false,
+                "endCursor": "e12c0de0-0000-4000-8000-000000000012"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLabels($ids: [ID!]!) { issueLabels(first: 250, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id name } } }",
+          "variables": {
+            "ids": [
+              "1abe1500-0000-4000-8000-000000000001"
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issueLabels": {
+              "nodes": [
+                {
+                  "id": "1abe1500-0000-4000-8000-000000000001",
+                  "name": "sous"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: 50, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { team: { key: { eq: $team } } } }) { nodes { id body url createdAt user { id name app } botActor { name type } issue { id identifier title url state { name type } labels(first: 20) { nodes { id name } } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-11T15:00:00.000Z",
+            "upper": "2026-12-12T08:05:00.000Z",
+            "page": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "comments": {
+              "nodes": [
+                {
+                  "id": "c0111e00-0000-4000-8000-000000000003",
+                  "body": "Moving this back to the backlog.",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode#comment-c0111e00",
+                  "createdAt": "2026-12-12T08:05:00.000Z",
+                  "user": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "botActor": null,
+                  "issue": {
+                    "id": "e12c0de0-0000-4000-8000-000000000012",
+                    "identifier": "ENG-12",
+                    "title": "Add dark mode",
+                    "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                    "state": {
+                      "name": "Todo",
+                      "type": "unstarted"
+                    },
+                    "labels": {
+                      "nodes": []
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasPreviousPage": false,
+                "hasNextPage": false,
+                "endCursor": "c0111e00-0000-4000-8000-000000000003"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "4157a12d-0000-4000-8000-000000000004:unlabeled:1abe1500-0000-4000-8000-000000000001",
+        "kind": "unlabeled",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "c0111e00-0000-4000-8000-000000000003:commented",
+        "kind": "commented",
+        "item": "linear:ENG-12"
+      }
+    ],
+    "cursor": "2026-12-12T08:05:00.000Z"
+  }
+}

@@ -3,10 +3,10 @@
 // on.json names, and the trigger one of its file. Each answer of the table in 4.2 comes with its
 // log line or none, and a delivery taken answers 202 once the pipeline knows its outcome.
 
-import type { TriggerOutcome } from "@sous-run/sdk";
+import type { HookRequest, TriggerOutcome } from "@sous-run/sdk";
 import type { Context } from "./calls.js";
 import { projectHash } from "./home.js";
-import { type HookCall, proofProblem, webhookDelivery } from "./webhook.js";
+import { proofProblem, webhookDelivery } from "./webhook.js";
 
 /** A hook's answer. */
 interface Answer {
@@ -14,23 +14,34 @@ interface Answer {
   json: unknown;
 }
 
-/** The answer to an address that matches no trigger. It logs nothing, since no trigger matched. */
+/**
+ * The answer to an address that matches no trigger. A trigger refused with 404 answers the same,
+ * and only its log line says why. The sender never sees this body: the server answers any 404 of
+ * the parts with its own, {"error":"No part takes this hook."}. The part answers 404 so the server
+ * tries its other parts.
+ */
 const NO_HOOK: Answer = { status: 404, json: { error: "No trigger takes this hook." } };
 
 /** Answers a request under /hooks/. `path` is the path after /hooks/. */
-export async function hook(context: Context, call: HookCall): Promise<Answer> {
+export async function hook(context: Context, call: HookRequest): Promise<Answer> {
   if (call.path.length !== 2) return NO_HOOK;
   const [hash, name] = call.path as [string, string];
+  // The part knows a project only by its triggers that are on, so a project with none on is
+  // unknown at its address, and the request logs nothing.
   const project = [...new Set(context.store.on().map((entry) => entry.project))].find((one) => projectHash(one) === hash);
   if (project === undefined) return NO_HOOK;
   const file = context.files.of(project);
   const trigger = file.triggers.find((one) => one.name === name);
   if (!trigger) return NO_HOOK;
 
-  /** Logs a line without a delivery, and answers `told`, the log's sentence unless given. */
+  /**
+   * Logs a line without a delivery, and answers. A refusal tells the sender only its status and
+   * outcome, and a 404 answers as NO_HOOK does. An error tells `told`, the log's sentence unless given.
+   */
   const answer = (status: number, outcome: TriggerOutcome, why: string, told = why): Answer => {
     context.store.log({ at: context.now().toISOString(), project, trigger: name, outcome, why });
-    return { status, json: { outcome, why: told } };
+    if (status === 404) return NO_HOOK;
+    return { status, json: outcome === "refused" ? { outcome } : { outcome, why: told } };
   };
   if (file.problems.length) return answer(404, "refused", `${name} does not run, since .sous/triggers.yaml has a problem: ${file.problems.join(" ")}`);
   if (!context.store.on().some((entry) => entry.project === project && entry.trigger === name)) {
@@ -40,8 +51,11 @@ export async function hook(context: Context, call: HookCall): Promise<Answer> {
   if (trigger.poll !== undefined) return answer(404, "refused", `${name} is a connector trigger with poll, and a trigger that polls takes no webhook.`);
   if (!trigger.webhook) return answer(503, "error", `${name} is a connector trigger that receives webhooks, and this sous cannot hand them to a connector yet.`);
   if (call.method !== "POST") return answer(405, "refused", `A webhook takes POST, not ${call.method}.`);
-  const problem = proofProblem(trigger.webhook, call, context.secrets());
-  if (problem) return answer(401, "refused", problem, "The request does not prove its sender.");
+  if (call.tooLarge) return answer(413, "refused", "The body is over 1 MB, the most a webhook may send.");
+  const secrets = context.secrets();
+  if ("problem" in secrets) return answer(503, "error", secrets.problem, "The server cannot check this hook's proof now.");
+  const problem = proofProblem(trigger.webhook, call, secrets.secrets);
+  if (problem) return answer(401, "refused", problem);
   let raw: unknown;
   try {
     raw = JSON.parse(call.body.toString("utf8")) as unknown;

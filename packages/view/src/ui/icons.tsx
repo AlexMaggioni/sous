@@ -90,6 +90,16 @@ function InterruptedIcon() {
   );
 }
 
+/** A run that waits in the queue for a slot: a clock, in the colour of a run that works. */
+function QueuedIcon() {
+  return (
+    <svg className="ico queued" viewBox="0 0 14 14" fill="none" stroke="var(--run)" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.75" />
+      <path d="M7 4.5V7l1.75 1.25" />
+    </svg>
+  );
+}
+
 function IdleIcon() {
   return (
     <svg className="ico" viewBox="0 0 14 14" fill="none" stroke="var(--icon-muted)" strokeWidth="1.5" aria-hidden="true">
@@ -247,7 +257,7 @@ export function PlugIcon() {
 // ── the run view ────────────────────────────────────────────────────────────────────────────────
 
 /** A state the run view shows: a run's status, or a step's or an entry's state. */
-export type StateWord = "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted" | "idle";
+export type StateWord = "queued" | "running" | "waiting" | "blocked" | "done" | "failed" | "stopped" | "interrupted" | "idle";
 
 /** A run blocked at a cap or a failed script step: a bar in a red ring, red as the word blocked is. */
 function BlockedIcon() {
@@ -260,6 +270,7 @@ function BlockedIcon() {
 }
 
 const STATE_ICONS: Record<StateWord, () => ReactNode> = {
+  queued: QueuedIcon,
   running: RunningIcon,
   waiting: WaitingIcon,
   blocked: BlockedIcon,

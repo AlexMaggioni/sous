@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stopDispatch } from "../../src/dispatch.js";
 import { homePaths, type HomePaths } from "../../src/home.js";
 import { listRuns, readRecord, runPaths, type RunPaths } from "../../src/store.js";
 import type { RunRecord } from "../../src/record.js";
@@ -128,7 +129,8 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
   process.env.FAKE_RULES = rulesFile;
 
   // Each worker starts detached, as the leader of a process group that holds the fakes it starts.
-  // The world records each worker's pid at each look, and kills them all when it closes.
+  // The world records each worker's pid at each look, and kills them all when it closes. It stops the
+  // home's dispatcher first, so a worker it kills begins no queued run after the world is gone.
   const workers = new Set<number>();
   const seeWorkers = () => {
     for (const record of listRuns(home)) if (record.pid !== undefined && record.pid !== process.pid) workers.add(record.pid);
@@ -147,6 +149,7 @@ export function world(t: { after(fn: () => void): void }, rules: FakeRule[] = []
       : [];
 
   const close = () => {
+    stopDispatch(home);
     seeWorkers();
     for (const pid of workers) {
       for (const target of [-pid, pid]) {

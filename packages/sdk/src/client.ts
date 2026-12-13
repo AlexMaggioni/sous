@@ -131,7 +131,7 @@ export interface Client {
     list(query?: RunsQuery): Promise<RunRow[]>;
     get(id: string): Promise<RunView>;
     events(id: string, query?: EventsQuery): Promise<EventView[]>;
-    /** Reads the run until it no longer runs, or until something in it waits for the person, and gives it. */
+    /** Reads the run until it no longer runs or waits in the queue, or until something in it waits for the person, and gives it. */
     wait(id: string, options?: WaitOptions): Promise<RunView>;
     tell(id: string, request: TellRequest): Promise<Empty>;
     approve(id: string, request?: ApproveRequest): Promise<Empty>;
@@ -219,7 +219,8 @@ export function createClient(options: ClientOptions): Client {
       const end = timeout === undefined ? Infinity : Date.now() + timeout;
       for (;;) {
         const run = await runs.get(id);
-        if (run.status !== "running" || run.waits.length) return run;
+        // A queued run has not begun, so the wait goes on until it ends or waits on the person.
+        if (run.status !== "queued" && (run.status !== "running" || run.waits.length)) return run;
         if (Date.now() + every > end) throw new Error(`Run ${id} still runs after ${timeout} ms.`);
         await sleep(every);
       }

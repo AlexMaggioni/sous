@@ -11,7 +11,7 @@ import type { Command } from "./runs.js";
 
 /** What a run that is not at work adds to a message or a choice: it waits for a resume. */
 function later(id: string, status: string, what: "message" | "choice"): string {
-  return status === "running" || status === "waiting" ? "" : ` Run ${id} is ${status}, so the ${what} waits for sous resume ${id}.`;
+  return status === "running" || status === "waiting" || status === "queued" ? "" : ` Run ${id} is ${status}, so the ${what} waits for sous resume ${id}.`;
 }
 
 /** Sends a message to an entry of the run and gives the sentence: which entry got it, and whether it waits for a resume. */

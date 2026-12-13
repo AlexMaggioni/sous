@@ -26,9 +26,10 @@ export interface Setup {
   call(method: string, path: string[], options?: { query?: Record<string, string>; body?: unknown }): Promise<{ status: number; json: unknown }>;
   /**
    * Calls the part's hook, as the server does for /hooks/<path>: the method (POST when left out),
-   * the query, the headers by lower-case names, and the raw body (none when left out).
+   * the query, the headers by lower-case names, and the raw body (none when left out). `tooLarge`
+   * sends it as the server sends a body over 1 MB, with no body.
    */
-  hook(path: string[], options?: { method?: string; query?: Record<string, string>; headers?: Record<string, string>; body?: string | Buffer }): Promise<{ status: number; json: unknown }>;
+  hook(path: string[], options?: { method?: string; query?: Record<string, string>; headers?: Record<string, string>; body?: string | Buffer; tooLarge?: true }): Promise<{ status: number; json: unknown }>;
   /** Writes the home's secrets.env. */
   secrets(text: string): Promise<void>;
   /** The lines of the delivery log, as JSON, or none before the first. */
@@ -66,7 +67,8 @@ export async function setup(make: typeof triggersPart, yaml: string, at: Date): 
       assert.ok(part.hook, "the part takes hooks");
       const headers = Object.fromEntries(Object.entries(options.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]));
       const body = typeof options.body === "string" ? Buffer.from(options.body) : (options.body ?? Buffer.alloc(0));
-      return part.hook({ method: options.method ?? "POST", path, query: new URLSearchParams(options.query ?? {}), headers, body });
+      const sent = { method: options.method ?? "POST", path, query: new URLSearchParams(options.query ?? {}), headers };
+      return part.hook(options.tooLarge ? { ...sent, body: undefined, tooLarge: true } : { ...sent, body });
     },
     async secrets(text) {
       await mkdir(home, { recursive: true });

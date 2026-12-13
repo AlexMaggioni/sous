@@ -74,8 +74,8 @@ interface Part {
   /** Calls under /api/v1/<prefix>/ go to answer, after the token and Origin checks. */
   prefix: string;
   answer(call: { method: string; parts: string[]; query: URLSearchParams; body: unknown }): Promise<{ status: number; json: unknown }>;
-  /** Requests under /hooks/ go here with their raw body. */
-  hook?(call: { method: string; path: string[]; query: URLSearchParams; headers: Record<string, string>; body: Buffer }): Promise<{ status: number; json: unknown }>;
+  /** Requests under /hooks/ go here with their raw body, or with tooLarge when it is over 1 MB. */
+  hook?(call: HookRequest): Promise<{ status: number; json: unknown }>;
   /** Called every second by the parts' timer. A tick that has not returned is not called again. */
   tick?(): Promise<void>;
   /** Added to the checks of GET /doctor. */
@@ -86,7 +86,11 @@ interface Part {
 
 The server routes `/hooks/` first, before its Host check and before the page. A hook request
 needs no token, no Host and no Origin, may use any method, and its body is read as raw bytes up
-to 1 MB. Every other request keeps the base's checks.
+to 1 MB. `HookRequest` holds the method, the path after `/hooks/`, the query, the headers with
+lower-case names and the body. A longer body is read and dropped, and the hooks get the request
+with no body and `tooLarge: true`, so the part that takes it answers and logs it. When no part
+takes a hook, the server answers its own 404, `{"error":"No part takes this hook."}`, whatever
+the parts' 404 said. Every other request keeps the base's checks.
 
 The parts' timer is new. It runs every second, apart from the base's 30-second look for recovery
 and notifications. A part's tick must return fast. The triggers part starts its slow work, a
@@ -279,17 +283,25 @@ address. The sender proves itself by one method:
 - `signature: NAME` asks for the HMAC SHA-256 of the raw body, in hex, keyed by the value of
   NAME, in `header` (default `X-Signature-256`), after `prefix` (default `sha256=`).
 
-The comparison takes constant time. The answers:
+The comparison takes constant time. The bearer's scheme and a signature's hex ignore case. The
+answers:
 
 | Request | Answer | Log |
 |---|---|---|
 | no project or trigger of that address | 404 | none, since no trigger matched |
-| a trigger that is off, a clock, or a connector with `poll` | 404 | `refused`, with why |
+| a project with no trigger on | 404 | none, since the part knows a project only by its triggers that are on |
+| a trigger that is off while another of its project is on, a clock, or a connector with `poll` | 404 | `refused`, with why |
 | a failed proof | 401 | `refused` |
+| a `secrets.env` that cannot be read | 503 | `error`, naming the file |
 | a body that is not JSON | 400 | `refused` |
-| a body over 1 MB | 413 | `refused` |
+| a body over 1 MB, to a trigger that takes webhooks | 413 | `refused` |
 | a connector's `receive` that fails | 503, so the sender sends again | `error` |
 | any delivery taken | 202, with the outcome | the outcome |
+
+A refused hook tells the sender only its status, and the log line carries the reason. Every 404
+sends the server's sentence, `{"error":"No part takes this hook."}`, whether no trigger matched or
+one refused, since the server answers a 404 of its parts with its own. Another refusal sends
+`{"outcome":"refused"}`.
 
 `map` fills the delivery from `headers` (lowercase names) and `raw` (the parsed body). Its keys
 are paths of the delivery: `id`, `item`, `kind`, `title`, `body`, `link`, `at`, `actor.name`,
@@ -297,7 +309,8 @@ are paths of the delivery: `id`, `item`, `kind`, `title`, `body`, `link`, `at`, 
 takes text that is a JSON list, such as `{{ raw.labels }}`, or a comma list. A field's text stays
 text. Left out or empty, `id` is the `X-Delivery-Id` header, else the SHA-256 of the body, so a
 repeated body is a duplicate. An empty `item` means no item. `kind` is `webhook` unless `map`
-gives it.
+gives it. `at` is the time the request came, unless `map` gives an ISO 8601 date-time with its
+zone.
 
 A connector without `poll` receives webhooks at the same address. The triggers part hands the
 request to the connector's `receive`, which proves the sender and gives the deliveries.
@@ -575,7 +588,9 @@ waits at an approval while another works, the report comes when the whole run wa
 
 The reports of one run go in order: each waits for the one before it to be sent or dropped. A
 failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then dropped. Each failure
-goes into the delivery log as `error`. A report never changes the run.
+goes into the delivery log as `error`. A report never changes the run. A run keeps the report
+target, settings included, that its trigger had when the run started, so a retry after the file
+changes still uses them.
 
 The base already raises a desktop notification when a run waits, so an approval in a triggered
 run gives both the `waiting` report and the notification.
@@ -762,7 +777,10 @@ function createDispatcher(options: {
 The queue's one implementation is in `dispatch.ts`. It keeps `~/.sous/queue.json`, read and
 written under a lock of the home and through a temporary file and a rename. At start,
 `dispatch.ts` drops entries whose run is gone or no longer queued, and adds a queued run the file
-lacks, by creation time. A database or a managed queue can replace the file behind the same
+lacks, by creation time. A run that an answer or recovery put at the front says so in its record
+(`front`), so a process that died before it wrote the entry does not send it to the back. A file
+that is not JSON is kept as `queue.json.bad`, and the queue is made again from the queued runs. The
+server makes the dispatcher when it starts, so the queue moves with no request. A database or a managed queue can replace the file behind the same
 interface. Several machines can later take entries from one queue, since the interface hands out
 ids and the engine on each machine begins them.
 
@@ -783,7 +801,9 @@ The SDK's client gets these calls, with their types in `sdk/src/triggers.ts`. `s
 the trigger calls as tools.
 
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
-trigger, the delivery's id, item and title, the outcome, the run when one was made, and why.
+trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
+about the whole part, such as a reports.json that does not read, has an empty project and
+trigger, so only the unfiltered log shows it.
 
 ## 11. Files under the home
 

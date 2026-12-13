@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, exit, plan } from "./helpers/plan.js";
 import { handoff, world } from "./helpers/world.js";
 

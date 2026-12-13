@@ -1,0 +1,6 @@
+tick  started: a fire would ask for a run. A test starts nothing.
+delivery: tick@2026-12-13T19:19:00.000Z
+workflow: clock-check
+inputs: none
+from: origin at its default branch
+title: tick

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
@@ -56,9 +56,15 @@ async function triggerWorld(t: { after(fn: () => void): void }): Promise<World> 
   return w;
 }
 
+/** The first 8 hex characters of the SHA-256 of the project's real path, which the home's trigger files and a webhook's address use. */
+const hashOf = (w: World): string => createHash("sha256").update(w.projectDir).digest("hex").slice(0, 8);
+
+/** The address a webhook trigger's sender posts to: the server's, then /hooks/<hash>/<trigger> (design 4.2). */
+const addressOf = (w: World, name: string): string => `${w.server()!.url}/hooks/${hashOf(w)}/${name}`;
+
 /** Saves deliveries of a trigger in the home, as the part keeps the ones a source gave (design 4.6). */
 function saveDeliveries(w: World, name: string, deliveries: unknown[]): void {
-  const hash = createHash("sha256").update(w.projectDir).digest("hex").slice(0, 8);
+  const hash = hashOf(w);
   const folder = join(w.home, "triggers", "saved");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, `${hash}-${name}.jsonl`), deliveries.map((one) => `${JSON.stringify(one)}\n`).join(""));
@@ -82,12 +88,14 @@ async function between<T>(w: World, call: () => Promise<T>): Promise<{ got: T; r
   return { got, reads: [before, after] };
 }
 
-/** What trigger list prints when nightly is on and deploy-hook is off. */
-const nightlyOn = (rows: TriggerRow[]) => `nightly  on  clock 0 3 * * *  workflow one\n  next: ${rows[0]!.next}\ndeploy-hook  off  webhook  workflow one\n`;
+/** What trigger list prints when nightly is on and deploy-hook, at that address, is off. */
+const nightlyOn = (address: string) => (rows: TriggerRow[]) => `nightly  on  clock 0 3 * * *  workflow one\n  next: ${rows[0]!.next}\ndeploy-hook  off  webhook  workflow one\n  address: ${address}\n`;
 
 test("trigger list shows each trigger on or off with its source and workflow, on and off switch them, and --project names another folder", async (t) => {
   const w = await triggerWorld(t);
-  assert.equal(await ok(w, "trigger", "list"), "nightly  off  clock 0 3 * * *  workflow one\ndeploy-hook  off  webhook  workflow one\n");
+  const first = await ok(w, "trigger", "list");
+  const address = addressOf(w, "deploy-hook");
+  assert.equal(first, `nightly  off  clock 0 3 * * *  workflow one\ndeploy-hook  off  webhook  workflow one\n  address: ${address}\n`);
 
   assert.equal(await ok(w, "trigger", "on", "nightly"), "nightly is on.\n");
   const plain = await between(w, () => ok(w, "trigger", "list"));
@@ -95,11 +103,18 @@ test("trigger list shows each trigger on or off with its source and workflow, on
     const next = new Date(rows[0]!.next!);
     assert.deepEqual([next.getHours(), next.getMinutes(), next.getSeconds(), next.getMilliseconds()], [3, 0, 0, 0], "a clock that is on has its next minute, 03:00 local time");
   }
-  assert.ok(plain.reads.map(nightlyOn).includes(plain.got), plain.got);
+  assert.ok(plain.reads.map(nightlyOn(address)).includes(plain.got), plain.got);
   const listed = await between(w, () => ok(w, "trigger", "list", "--json"));
   assert.ok(
     listed.reads.some((rows) => isDeepStrictEqual(rows, JSON.parse(listed.got))),
     listed.got,
+  );
+  assert.deepEqual(
+    (JSON.parse(listed.got) as TriggerRow[]).map((row) => [row.name, row.address]),
+    [
+      ["nightly", undefined],
+      ["deploy-hook", address],
+    ],
   );
 
   assert.equal(await ok(w, "trigger", "on", "--all"), "nightly is on.\ndeploy-hook is on.\n");
@@ -113,7 +128,7 @@ test("trigger list shows each trigger on or off with its source and workflow, on
   );
   const elsewhere = await between(w, () => w.sousWith({ cwd: w.dir }, "trigger", "list", "--project", "project"));
   assert.deepEqual([elsewhere.got.code, elsewhere.got.err], [0, ""]);
-  assert.ok(elsewhere.reads.map(nightlyOn).includes(elsewhere.got.out), elsewhere.got.out);
+  assert.ok(elsewhere.reads.map(nightlyOn(address)).includes(elsewhere.got.out), elsewhere.got.out);
   assert.equal(await ok(w, "trigger", "off", "--all"), "nightly is off.\n");
   assert.equal(await ok(w, "trigger", "off", "--all"), "No trigger was on.\n");
 
@@ -257,6 +272,20 @@ test("trigger test and fire refuse a --file over 1 MB in the cli, and name the f
   assert.equal(w.server(), undefined, "a refused file started a server");
 });
 
+test("trigger test and fire refuse a --file under 1 MB whose call, with the project and the name, is over 1 MB, and name the file", async (t) => {
+  const w = await triggerWorld(t);
+  const near = join(w.dir, "near.json");
+  const delivery = deploy("n-1", "api");
+  const fill = 1024 * 1024 - 8 - Buffer.byteLength(JSON.stringify({ ...delivery, body: "" }));
+  writeFileSync(near, JSON.stringify({ ...delivery, body: "a".repeat(fill) }));
+  assert.equal(statSync(near).size, 1024 * 1024 - 8, "the file is under 1 MB");
+  for (const command of ["test", "fire"]) {
+    const ran = await w.sous("trigger", command, "deploy-hook", "--file", near);
+    assert.deepEqual([ran.code, ran.out, ran.err], [2, "", `sous: ${near} is too large: with the project and the trigger's name, the call would be over 1 MB, the most the server takes.\n`], command);
+  }
+  assert.equal(w.server(), undefined, "a refused file started a server");
+});
+
 test("a trigger command with wrong words exits 2 with what is wrong, and starts no server", async (t) => {
   const w = await triggerWorld(t);
   const wrong: Array<[string[], string]> = [
@@ -291,7 +320,7 @@ test("the help names each trigger command and its flags, and sous connector chec
   for (const line of ["sous trigger list [--json]", "sous trigger on <name> | --all", "sous trigger off <name> | --all", "sous trigger test <name>", "sous trigger fire <name>", "sous trigger log [<name>]"]) {
     assert.ok(help.includes(line), line);
   }
-  for (const flag of ["--project", "--delivery", "--file", "--limit"]) assert.ok(help.includes(` ${flag}`), flag);
+  for (const flag of ["--project", "--all", "--delivery", "--file", "--limit"]) assert.match(help, new RegExp(`^ {2}${flag} .*trigger`, "m"), `Options has a line for ${flag}`);
 });
 
 test("sous mcp gives the trigger calls as tools: list_triggers lists the project's triggers as the client does", async (t) => {

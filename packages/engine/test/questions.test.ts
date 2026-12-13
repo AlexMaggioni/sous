@@ -17,7 +17,7 @@ import { holdEntry, releaseHold, resumeRun, stopRun, tellRun } from "../src/cont
 import { entryDir, readEntry, readTranscript } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
 import type { PlanStep } from "../src/plan.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, plan } from "./helpers/plan.js";
 import { readHold, readState } from "../src/store.js";
 import { runView } from "../src/views.js";

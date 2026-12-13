@@ -17,9 +17,11 @@ import {
   type TriggersSwitch,
 } from "@sous-run/sdk";
 import { minuteOf, tickOf } from "./clock.js";
+import { npmPackage } from "./connector-entry.js";
 import { next } from "./cron.js";
 import type { Trigger, TriggerFile } from "./file.js";
 import { projectHash, triggerKey } from "./home.js";
+import { installConnector } from "./install.js";
 import { check, type Pipeline } from "./pipeline.js";
 import type { ProjectFiles } from "./projects.js";
 import { realProject } from "./projects.js";
@@ -29,14 +31,16 @@ import type { OnEntry, Store } from "./store.js";
 /** What the calls work with. */
 export interface Context {
   client: Client;
+  /** The sous home. */
+  home: string;
   store: Store;
   files: ProjectFiles;
   pipeline: Pipeline;
   now: () => Date;
   /** The server's address, which a webhook's address starts with. */
   url: string;
-  /** The named secrets of ~/.sous/secrets.env, read at each call. */
-  secrets: () => Record<string, string>;
+  /** The named secrets of ~/.sous/secrets.env, read at each call, or why the file cannot be read. */
+  secrets: () => { secrets: Record<string, string> } | { problem: string };
 }
 
 /** A call the part refuses, with its status and sentence. */
@@ -108,13 +112,31 @@ function namesOf(body: TriggersSwitch, all: string[]): string[] {
   throw new Refusal(400, "The call needs names, the triggers' names, or all: true.");
 }
 
-/** POST /triggers/on: turns triggers on, keeping the time of one already on. */
-function turnOn(context: Context, body: TriggersSwitch): { names: string[] } {
+/** The connectors a trigger runs: its source's, and its report's when that is a connector. */
+export function connectorsOf(trigger: Trigger): string[] {
+  const report = trigger.report?.to;
+  return [trigger.connector, report === "source" || report === "none" ? undefined : report].filter((one): one is string => one !== undefined);
+}
+
+/**
+ * POST /triggers/on: installs the npm connectors the named triggers run, whose folders lack them,
+ * then turns the triggers on, keeping the time of one already on. A failed install refuses the
+ * call with its sentence, and turns no trigger on.
+ */
+async function turnOn(context: Context, body: TriggersSwitch): Promise<{ names: string[] }> {
   const project = projectOf(body.project);
   const file = readable(context, project);
   const names = namesOf(body, file.triggers.map((trigger) => trigger.name));
   const unknown = names.filter((name) => !file.triggers.some((trigger) => trigger.name === name));
   if (unknown.length) throw new Refusal(400, `${project}/.sous/triggers.yaml has no trigger ${unknown.join(", ")}.`);
+  const settings = new Set(file.triggers.filter((trigger) => names.includes(trigger.name)).flatMap(connectorsOf).filter((setting) => npmPackage(setting)));
+  for (const setting of settings) {
+    try {
+      await installConnector({ home: context.home, setting });
+    } catch (error) {
+      throw new Refusal(400, (error as Error).message);
+    }
+  }
   const entries = context.store.on();
   const added: OnEntry[] = names
     .filter((name) => !entries.some((entry) => entry.project === project && entry.trigger === name))
@@ -243,7 +265,7 @@ export async function answer(context: Context, call: { method: string; parts: st
   const body = call.body as TriggersSwitch & TriggerTestRequest;
   try {
     if (route === "GET ") return { status: 200, json: list(context, call.query) };
-    if (route === "POST on") return { status: 200, json: turnOn(context, body) };
+    if (route === "POST on") return { status: 200, json: await turnOn(context, body) };
     if (route === "POST off") return { status: 200, json: turnOff(context, body) };
     if (route === "POST test") return { status: 200, json: test(context, body) };
     if (route === "POST fire") return { status: 200, json: await fire(context, body) };

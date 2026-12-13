@@ -12,7 +12,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, statSync, writeFileSy
 import { join } from "node:path";
 import { test } from "node:test";
 import { SousError } from "@sous-run/sdk";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { write } from "./helpers/files.js";
 import { seatOf } from "../src/machine.js";
 import { readState } from "../src/store.js";

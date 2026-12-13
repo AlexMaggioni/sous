@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { readState } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { agent, exit, plan } from "./helpers/plan.js";
