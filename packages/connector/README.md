@@ -18,14 +18,15 @@ JSON answer on stdout. It kills a call after 60 seconds. The program's environme
 |---|---|---|
 | `describe` | `{}` | `{ name, version, verbs, secrets }` |
 | `poll` | `{ settings, cursor }` | `{ deliveries, cursor }` |
-| `receive` | `{ settings, headers, body64 }` | `{ accept: true, deliveries }` or `{ accept: false, why }` |
+| `receive` | `{ settings, headers, query, body64 }` | `{ accept: true, deliveries }` or `{ accept: false, why }` |
 | `report` | `{ settings, item, delivery, status, text, run, link, results }` | `{ ok: true }` |
 
 A call that fails writes `{ "error": "<sentence>" }` and exits with code 1.
 
 `settings` are the trigger's settings for the connector. `cursor` is the text the poll before gave
 back, or `null` on a trigger's first poll. sous keeps it, so a connector holds no state. A receive
-request has the webhook's headers with lower-case names, and its raw body in base64. A report's
+request has the webhook's headers with lower-case names, its address's query parameters as texts,
+and its raw body in base64. A report's
 `status` is `queued`, `started`, `waiting`, `done`, `failed` or `stopped`.
 
 A delivery is one event, in the same shape for every source:
@@ -77,7 +78,7 @@ function delivery(event: Event, self: string): Delivery {
 defineConnector({
   name: "tracker",
   version: "1.0.0",
-  secrets: ["TRACKER_TOKEN", "TRACKER_HOOK_SECRET"],
+  secrets: { poll: ["TRACKER_TOKEN"], receive: ["TRACKER_HOOK_SECRET"], report: ["TRACKER_TOKEN"] },
 
   async poll({ settings, cursor, secrets }) {
     const headers = { authorization: `Bearer ${secrets.TRACKER_TOKEN}` };
@@ -114,14 +115,42 @@ Point the folder's `package.json` at the file with `"sousConnector": "dist/track
 verb by hand:
 
 ```sh
-echo '{"settings":{"api":"http://127.0.0.1:8080"},"cursor":null}' | TRACKER_TOKEN=... TRACKER_HOOK_SECRET=... node dist/tracker.js poll
+echo '{"settings":{"api":"http://127.0.0.1:8080"},"cursor":null}' | TRACKER_TOKEN=... node dist/tracker.js poll
 ```
 
-The helper answers `describe` from the definition, with the verbs it defines. It gives each
-declared secret from the environment, and a secret missing there is an error that names it. It
-checks each delivery's shape and refuses a wrong one with a sentence. A thrown error becomes the
-error answer, and so does an error thrown later from a timer. A verb that never settles answers an
-error that says so. Every method of `console` writes to stderr, so stdout holds the answer alone.
+`secrets` is a list of names that every verb needs, or a map from a verb to its names. The tracker
+above polls and reports with a token and checks its webhooks with a hook secret. A trigger that
+only polls then gives it the token alone.
+
+A service that proves itself in the webhook's address, as Jira does, is checked from `query`:
+
+```ts
+import { timingSafeEqual } from "node:crypto";
+import { defineConnector } from "@sous-run/connector";
+
+defineConnector({
+  name: "desk",
+  version: "1.0.0",
+  secrets: { receive: ["DESK_HOOK_SECRET"] },
+
+  async receive({ query, body, secrets }) {
+    const sent = Buffer.from(query.secret ?? "", "utf8");
+    const good = Buffer.from(secrets.DESK_HOOK_SECRET, "utf8");
+    if (sent.length !== good.length || !timingSafeEqual(sent, good)) return { accept: false, why: "The address's secret does not match." };
+    const event = JSON.parse(body.toString("utf8")) as { id: string; type: string; at: string };
+    return { accept: true, deliveries: [{ id: event.id, source: "desk", kind: event.type, at: event.at, raw: event }] };
+  },
+});
+```
+
+The helper answers `describe` from the definition, with the verbs it defines and each secret name
+once. It gives each secret of the verb it runs from the environment, and a secret missing there is
+an error that names it. A `secrets` map with a key other than `poll`, `receive` or `report`, or one
+for a verb the connector lacks, is an error at every verb. The helper checks each delivery's shape
+and refuses a wrong one with a sentence. A thrown error becomes the error answer, and so does an
+error thrown later from a timer. An error thrown after the answer was written goes to stderr with
+its stack, and the exit code stays the answer's. A verb that never settles answers an error that
+says so. Every method of `console` writes to stderr, so stdout holds the answer alone.
 
 `checkDelivery(value)` and `checkAnswer(verb, value)` give the problems with a delivery or an
 answer as sentences, and an empty list for a good one.

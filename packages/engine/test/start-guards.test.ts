@@ -31,9 +31,9 @@ const runFolders = (w: World) => (existsSync(w.home.runs) ? readdirSync(w.home.r
 /** The worktrees of the project's repository, the project folder included. */
 const worktrees = (w: World) => git(w.projectDir, "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length;
 
-/** True once process `pid` is gone, waiting up to two seconds for the system to reap it. */
+/** True once process `pid` is gone, polling for up to 30 seconds while the system reaps it. */
 async function gone(pid: number): Promise<boolean> {
-  for (let tries = 0; tries < 40; tries++) {
+  for (let tries = 0; tries < 600; tries++) {
     try {
       process.kill(pid, 0);
     } catch {
@@ -96,22 +96,27 @@ test("a remote whose default branch git would read as an option refuses the star
 test("a remote that does not answer in time is a Problem with a sentence, and its git and the command git started are killed", async (t) => {
   const w = world(t);
   // A remote whose transport writes its process id, then sleeps far past the limit. ext:: runs a
-  // command as the remote, and the project's own config allows it, never the person's.
+  // command as the remote, and the project's own config allows it, never the person's. The limit
+  // of 5 seconds leaves a loaded machine time to start the command before git is killed, and the
+  // sleep of 300 seconds is far past the bound that shows the limit, not the sleep, ended a call.
+  const LIMIT = 5_000;
   const pids = join(w.dir, "pids");
-  write(w.dir, { "hang.sh": `echo $$ >> ${pids}\nexec sleep 30\n` });
+  write(w.dir, { "hang.sh": `echo $$ >> ${pids}\nexec sleep 300\n` });
   git(w.projectDir, "config", "protocol.ext.allow", "always");
   const remote = `ext::sh ${join(w.dir, "hang.sh").replaceAll(" ", "% ")}`;
   const late = (call: Promise<unknown>) =>
     assert.rejects(call, (thrown: unknown) => {
       assert.ok(thrown instanceof Problem, String(thrown));
-      assert.equal(thrown.message, `The remote ${remote} did not answer within 0.5 seconds.`);
+      assert.equal(thrown.message, `The remote ${remote} did not answer within 5 seconds.`);
       return true;
     });
 
   const began = Date.now();
-  await late(fetchStart(w.projectDir, remote, undefined, "r-late1", 500));
-  await late(fetchStart(w.projectDir, remote, "main", "r-late2", 500));
-  assert.ok(Date.now() - began < 10_000, "the limit ended both calls");
+  await late(fetchStart(w.projectDir, remote, undefined, "r-late1", LIMIT));
+  await late(fetchStart(w.projectDir, remote, "main", "r-late2", LIMIT));
+  const took = Date.now() - began;
+  assert.ok(took >= 2 * LIMIT - 100, `each call waited for its limit, and both took ${took} ms`);
+  assert.ok(took < 120_000, `the limit ended both calls, long before the remote's sleep, in ${took} ms`);
 
   const started = readFileSync(pids, "utf8").trim().split("\n").map(Number);
   assert.equal(started.length, 2, "each call started the remote's command");

@@ -1,0 +1,59 @@
+{
+  "name": "@sous-run/connector-linear",
+  "version": "0.2.0",
+  "description": "The sous connector for Linear issues: it polls them, reads their webhooks and reports to them.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "workflows",
+    "connector",
+    "linear"
+  ],
+  "homepage": "https://github.com/AlexMaggioni/sous#readme",
+  "bugs": {
+    "url": "https://github.com/AlexMaggioni/sous/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlexMaggioni/sous.git",
+    "directory": "packages/connector-linear"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "sousConnector": "./dist/main.js",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node ../../test/with-temp-home.mjs tsx --test \"test/**/*.test.ts\"",
+    "prepublishOnly": "tsc -b"
+  },
+  "dependencies": {
+    "@sous-run/connector": "workspace:*"
+  }
+}
