@@ -35,7 +35,7 @@ A delivery is one event, in the same shape for every source:
 |---|---|---|
 | `id` | text | Unique within the trigger, and the same each time the event is seen. |
 | `source` | text | The connector's name. |
-| `kind` | text | `opened`, `labeled`, `unlabeled`, `commented`, `assigned`, `closed`, `reopened`, `updated`, or a kind of the service's own. |
+| `kind` | text | `opened`, `labeled`, `unlabeled`, `commented`, `assigned`, `unassigned`, `closed`, `reopened`, `updated`, or a kind of the service's own. |
 | `item` | text, optional | The work item, such as `github:acme/app#12`. |
 | `actor` | `{ name, bot }`, optional | Who did it, and whether it is a bot. |
 | `title`, `body`, `link` | text, optional | The item's title, the event's text and its address. |
