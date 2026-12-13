@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
-import { triggersPart, type TriggersOptions } from "../../src/index.js";
+import type { triggersPart, TriggersOptions } from "../../src/index.js";
 import { setup, type Setup } from "./part.js";
 
 export const RECORDER = fileURLToPath(new URL("../fixtures/recorder", import.meta.url));
@@ -44,13 +44,13 @@ export function recorderTrigger(name: string, files: Files, ...more: string[]): 
 
 /** The part's factory, with the test's options. */
 export const maker =
-  (more: TriggersOptions = {}) =>
+  (part: typeof triggersPart, more: TriggersOptions = {}) =>
   (options: TriggersOptions = {}) =>
-    triggersPart({ ...more, ...options });
+    part({ ...more, ...options });
 
 /** The part on a project whose file has these triggers, with the test's secrets in the home's secrets.env. */
-export async function open(triggers: string[], more: TriggersOptions = {}): Promise<Setup> {
-  const s = await setup(maker(more), `triggers:\n${triggers.join("\n")}\n`, T0);
+export async function open(part: typeof triggersPart, triggers: string[], more: TriggersOptions = {}): Promise<Setup> {
+  const s = await setup(maker(part, more), `triggers:\n${triggers.join("\n")}\n`, T0);
   await s.secrets(Object.entries(SECRETS).map(([name, value]) => `${name}=${value}\n`).join(""));
   return s;
 }

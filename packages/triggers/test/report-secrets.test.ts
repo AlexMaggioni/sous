@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { triggersPart } from "../src/index.js";
 import { SECRETS, dropped, fire, iso, open, recorderFiles, recorderTrigger, runIs, sent, status, tickAt, until } from "./helpers/reports.js";
 
 test("a secrets.env that cannot be read fails the report with its problem, and the next try sends it", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   const secrets = join(s.home, "secrets.env");
   try {
     rmSync(secrets);

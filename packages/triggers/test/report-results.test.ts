@@ -3,12 +3,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { triggersPart } from "../src/index.js";
 import { dropped, fire, open, recorderFiles, recorderTrigger, runIs, sent, status, tickAt, until } from "./helpers/reports.js";
 
 test("a done report takes its results from the run's list, and leaves out a result with no value", async () => {
   const files = recorderFiles();
   const named = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files), recorderTrigger("named", named, "report: { to: source, link: pr_url }")]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files), recorderTrigger("named", named, "report: { to: source, link: pr_url }")]);
   try {
     const results = [{ name: "link", value: "https://tracker.example/pr/7" }, { name: "pr_url" }, { name: "notes", value: "All green." }];
     const first = await fire(s, "ticket", "d-1");

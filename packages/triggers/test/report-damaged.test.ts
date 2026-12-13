@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { triggersPart } from "../src/index.js";
 import { dropped, fire, followedRun, open, recorderFiles, recorderTrigger, runIs, sent, status, tickAt, until } from "./helpers/reports.js";
 
 test("a damaged reports.json gives one error line, and the part still starts and follows runs", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     mkdirSync(join(s.home, "triggers"), { recursive: true });
     writeFileSync(join(s.home, "triggers", "reports.json"), '{ "runs": [ { "run": "run-');

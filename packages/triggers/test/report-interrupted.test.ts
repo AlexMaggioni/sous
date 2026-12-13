@@ -3,11 +3,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { triggersPart } from "../src/index.js";
 import { fire, followedRun, iso, open, quiet, recorderFiles, recorderTrigger, runIs, sent, tickAt, until } from "./helpers/reports.js";
 
 test("an interrupted status event four minutes old gives the waiting report a minute later", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "interrupted", { seq: 1, at: iso(-240_000), frame: "", kind: "status", status: "interrupted" } as { seq: number });

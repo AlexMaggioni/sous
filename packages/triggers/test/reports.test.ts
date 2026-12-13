@@ -9,7 +9,7 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { Part } from "@sous-run/sdk";
-import { Lanes } from "../src/index.js";
+import { Lanes, triggersPart } from "../src/index.js";
 import {
   approval,
   approved,
@@ -38,7 +38,7 @@ import { api, STAND_IN, startService } from "./helpers/stand-in.js";
 
 test("a run that begins at once and ends reports started, then done with the link and the results", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
     s.engine.results.set(run, [
@@ -70,7 +70,7 @@ test("a run that begins at once and ends reports started, then done with the lin
 test("a queued run reports queued only with report.queued: true, then started when it begins", async () => {
   const told = recorderFiles();
   const plain = recorderFiles();
-  const s = await open([recorderTrigger("told", told, "report: { to: source, queued: true }"), recorderTrigger("plain", plain)]);
+  const s = await open(triggersPart, [recorderTrigger("told", told, "report: { to: source, queued: true }"), recorderTrigger("plain", plain)]);
   try {
     s.engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}`, status: "queued" } });
     const first = await fire(s, "told", "d-1");
@@ -97,7 +97,7 @@ test("a queued run reports queued only with report.queued: true, then started wh
 
 test("waiting reports carry the approval's text, and the reason of a blocked run", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "waiting", approval(1, "review", "Merge the pull request?"), status(2, "waiting"));
@@ -121,7 +121,7 @@ test("waiting reports carry the approval's text, and the reason of a blocked run
 
 test("a failed run reports failed with the reason, and a stopped run reports stopped", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const failed = await fire(s, "ticket", "d-1");
     runIs(s, failed, "failed", status(1, "failed", "The remote origin did not answer."));
@@ -150,7 +150,7 @@ test("a failed run reports failed with the reason, and a stopped run reports sto
 
 test("a run interrupted for five minutes gives one waiting report, and its resume no second started", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "interrupted");
@@ -183,7 +183,7 @@ test("a run interrupted for five minutes gives one waiting report, and its resum
 
 test("a run's reports go in order while one of them is retried", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     writeFileSync(files.fail, "");
     const run = await fire(s, "ticket", "d-1");
@@ -213,7 +213,7 @@ test("a run's reports go in order while one of them is retried", async () => {
 
 test("a failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then dropped, each failure logged with the secret hidden", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     writeFileSync(files.fail, "");
     const run = await fire(s, "ticket", "d-1");
@@ -262,7 +262,7 @@ test("a failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then
 test("a report waits for a call of the same trigger, such as a poll, to end", async () => {
   const files = recorderFiles();
   const lanes = new Lanes();
-  const s = await open([recorderTrigger("ticket", files)], { lanes });
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)], { lanes });
   try {
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "done", status(1, "done"));
@@ -284,7 +284,7 @@ test("a report waits for a call of the same trigger, such as a poll, to end", as
 test("report: none, and a clock trigger with no report, follow nothing, while a connector trigger reports by default", async () => {
   const quietFiles = recorderFiles();
   const loudFiles = recorderFiles();
-  const s = await open([recorderTrigger("quiet", quietFiles, "report: none"), recorderTrigger("loud", loudFiles), '  nightly:\n    clock: "0 3 * * *"\n    workflow: w']);
+  const s = await open(triggersPart, [recorderTrigger("quiet", quietFiles, "report: none"), recorderTrigger("loud", loudFiles), '  nightly:\n    clock: "0 3 * * *"\n    workflow: w']);
   try {
     const first = await fire(s, "quiet", "d-1");
     const answer = await s.call("POST", ["fire"], { body: { project: s.project, name: "nightly" } });
@@ -313,7 +313,7 @@ test("report: none, and a clock trigger with no report, follow nothing, while a 
 test("a report to a connector of its own goes there, with that connector's settings and secrets", async () => {
   const files = recorderFiles();
   const service = await startService(["--state", join(recorderFiles().record, "..", "service.json"), "--token", SECRETS.STAND_IN_TOKEN]);
-  const s = await open([
+  const s = await open(triggersPart, [
     recorderTrigger("ticket", files, `report: { to: ${STAND_IN.replace(/\/$/, "")}, settings: { api: "${service.url}" }, secrets: [STAND_IN_TOKEN], link: pr_url }`),
   ]);
   try {
@@ -338,7 +338,7 @@ test("a report to a connector of its own goes there, with that connector's setti
 
 test("a restart on the same home neither loses nor repeats a report", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   let second: Part | undefined;
   try {
     const run = await fire(s, "ticket", "d-1");
@@ -348,7 +348,7 @@ test("a restart on the same home neither loses nor repeats a report", async () =
     await until("the first try", () => followedRun(s, run)?.reports[0]?.tries === 1);
     await s.part.stop();
     unlinkSync(files.fail);
-    second = await maker()({ now: () => s.clock.now })({ url: s.engine.url, token: s.engine.token, home: s.home });
+    second = await maker(triggersPart)({ now: () => s.clock.now })({ url: s.engine.url, token: s.engine.token, home: s.home });
     s.clock.now = new Date(T0.getTime() + 10_000);
     await second.tick!();
     await settled(s, run, 2);
@@ -373,7 +373,7 @@ test("a restart on the same home neither loses nor repeats a report", async () =
 
 test("stop() waits for a report under way, and a tick after it sends nothing", async () => {
   const files = recorderFiles();
-  const s = await open([recorderTrigger("ticket", files)]);
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
   try {
     const run = await fire(s, "ticket", "d-1");
     runIs(s, run, "running", status(1, "running"));
