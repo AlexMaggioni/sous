@@ -246,8 +246,6 @@ const BREAKS = {
   cycles: [],
   // Ticket 9 of the triggers build moves each start of a worker into dispatch.ts.
   homes: [
-    "starting a run's worker, in packages/engine/src/control.ts",
-    "starting a run's worker, in packages/engine/src/runs.ts",
   ],
   reach: [],
   // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The
