@@ -43,10 +43,12 @@ test("connectorEnv keeps PATH, HOME, TMPDIR and LANG of the base and adds the se
 });
 
 test("the program's environment holds only the four names and the secrets", async () => {
-  const env = connectorEnv({ ...base, SOUS_TOKEN: "server-token", SECRET_OF_THE_SERVER: "x" }, { STAND_IN_TOKEN: "t0k" });
+  const env = connectorEnv({ ...process.env, ...base, SOUS_TOKEN: "server-token", SECRET_OF_THE_SERVER: "x" }, { STAND_IN_TOKEN: "t0k" });
   const answer = await callConnector({ entry: fixture("env"), verb: "poll", request: poll, env });
   const seen = JSON.parse(answer.cursor) as Record<string, string>;
-  assert.deepEqual(Object.keys(seen).sort(), ["HOME", "LANG", "PATH", "STAND_IN_TOKEN", "TMPDIR"]);
+  // macOS adds __CF_USER_TEXT_ENCODING to every node process as it starts, even under `env -i`.
+  const names = Object.keys(seen).filter((name) => !(process.platform === "darwin" && name === "__CF_USER_TEXT_ENCODING"));
+  assert.deepEqual(names.sort(), ["HOME", "LANG", "PATH", "STAND_IN_TOKEN", "TMPDIR"]);
   assert.equal(seen.STAND_IN_TOKEN, "t0k");
 });
 
@@ -65,7 +67,10 @@ test("at the limit the call kills the connector and the process it started", asy
   const child = Number(readFileSync(pidFile, "utf8"));
   const until = Date.now() + 5000;
   while (alive(child) && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));
-  assert.equal(alive(child), false, "the connector's child still runs");
+  const left = alive(child);
+  // A failing run stops the child itself, so it leaves no process behind.
+  if (left) process.kill(child, "SIGKILL");
+  assert.equal(left, false, "the connector's child still runs");
 });
 
 test("a connector that exits before it reads its stdin still answers", async () => {

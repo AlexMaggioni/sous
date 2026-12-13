@@ -2,22 +2,26 @@
 // request as JSON on stdin, and reads one JSON answer on stdout. Lanes keep one call at a time per
 // key. Ticket 11b keys them by trigger and wires the calls into the triggers part.
 
-import type { Answers, Requests, Verb } from "@sous-run/connector";
+import { spawn } from "node:child_process";
+import { checkAnswer, type Answers, type Requests, type Verb } from "@sous-run/connector";
 
 /** How long a call may take before sous kills it, in milliseconds. */
-export const CALL_LIMIT_MS = 60_000;
+const CALL_LIMIT_MS = 60_000;
 
 /** The names of the server's environment a connector gets, besides the trigger's secrets. */
-export const BASE_NAMES = ["PATH", "HOME", "TMPDIR", "LANG"] as const;
+const BASE_NAMES = ["PATH", "HOME", "TMPDIR", "LANG"] as const;
 
 /**
  * The environment of a connector program: PATH, HOME, TMPDIR and LANG from the base, the ones it
  * has, and each of the trigger's named secrets. No other name of the base is kept.
  */
 export function connectorEnv(base: Record<string, string | undefined>, secrets: Record<string, string>): Record<string, string> {
-  void base;
-  void secrets;
-  throw new Error("connectorEnv is not built yet.");
+  const env: Record<string, string> = {};
+  for (const name of BASE_NAMES) {
+    const value = base[name];
+    if (value !== undefined) env[name] = value;
+  }
+  return { ...env, ...secrets };
 }
 
 export interface ConnectorCall<V extends Verb> {
@@ -50,9 +54,98 @@ export interface ConnectorCall<V extends Verb> {
  *
  * Every failure is an Error whose message is a sentence that names the connector and the verb.
  */
-export function callConnector<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
-  void call;
-  return Promise.reject(new Error("callConnector is not built yet."));
+export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
+  const { verb } = call;
+  const limit = call.timeoutMs ?? CALL_LIMIT_MS;
+  const who = `The connector ${call.name ?? call.entry}`;
+  const ran = await runProgram(call.entry, verb, JSON.stringify(call.request), call.env, limit);
+  if (ran.failed) throw new Error(`${who} could not start for its ${verb}: ${ran.failed}`);
+  if (ran.timedOut) throw new Error(`${who} did not answer its ${verb} within ${duration(limit)}, so sous stopped it.`);
+  const value = parseAnswer(ran.stdout);
+  if (ran.code === 0) {
+    if (!value.ok) throw new Error(`${who} answered its ${verb} with stdout that is not one JSON value.`);
+    const problems = checkAnswer(verb, value.value);
+    if (problems.length) throw new Error(`${who} gave a wrong answer to its ${verb}. ${problems.join(" ")}`);
+    return value.value as Answers[V];
+  }
+  if (value.ok && isErrorAnswer(value.value)) throw new Error(`${who} failed its ${verb}: ${value.value.error}`);
+  const ended = ran.code === null ? `was stopped by ${ran.signal}` : `exited with code ${ran.code}`;
+  const tail = ran.stderr.trim();
+  throw new Error(tail ? `${who} ${ended} on its ${verb}, with no error answer. Its stderr ends with: ${tail}` : `${who} ${ended} on its ${verb}, with no error answer and nothing on stderr.`);
+}
+
+/** How much of the end of stderr a failure keeps. */
+const STDERR_TAIL = 2048;
+
+interface Ran {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  stdout: string;
+  /** The last STDERR_TAIL characters of stderr. */
+  stderr: string;
+  timedOut: boolean;
+  /** Why the program could not start, when it could not. */
+  failed?: string;
+}
+
+/**
+ * Runs `node <entry> <verb>` in its own process group, writes the input on stdin, and waits until
+ * its pipes close. At the limit, or once the program exits, the whole group is killed, so no
+ * process it started outlives the call.
+ */
+function runProgram(entry: string, verb: string, input: string, env: Record<string, string>, limit: number): Promise<Ran> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [entry, verb], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    const stdout: Buffer[] = [];
+    let stderr = "";
+    let timedOut = false;
+    let failed: string | undefined;
+    const killGroup = () => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // The group is gone already.
+      }
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup();
+    }, limit);
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_TAIL);
+    });
+    // A program that exits before it reads its stdin makes the write fail with EPIPE. The answer
+    // then comes from what it wrote.
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => {
+      failed = error.message;
+    });
+    child.on("exit", killGroup);
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      resolve({ code, signal, stdout: Buffer.concat(stdout).toString("utf8"), stderr, timedOut, ...(failed ? { failed } : {}) });
+    });
+    child.stdin.end(input);
+  });
+}
+
+/** One JSON value from stdout, or not ok when stdout holds none. */
+function parseAnswer(stdout: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(stdout) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+const isErrorAnswer = (value: unknown): value is { error: string } =>
+  typeof value === "object" && value !== null && typeof (value as { error?: unknown }).error === "string";
+
+/** A limit in milliseconds, in words. */
+function duration(ms: number): string {
+  const seconds = ms / 1000;
+  return seconds === 1 ? "1 second" : `${seconds} seconds`;
 }
 
 /**
@@ -60,15 +153,25 @@ export function callConnector<V extends Verb>(call: ConnectorCall<V>): Promise<A
  * settled, whatever its result, and gives fn's result. Calls on different keys run together.
  */
 export class Lanes {
+  /** Per key, a promise that settles, never rejecting, once the key's last call settles. */
+  readonly #tails = new Map<string, Promise<void>>();
+
   /** Whether a call on the key has started or waits to start and has not settled. */
   busy(key: string): boolean {
-    void key;
-    throw new Error("Lanes is not built yet.");
+    return this.#tails.has(key);
   }
 
   run<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    void key;
-    void fn;
-    return Promise.reject(new Error("Lanes is not built yet."));
+    const before = this.#tails.get(key) ?? Promise.resolve();
+    const result = before.then(() => fn());
+    const tail = result.then(
+      () => {},
+      () => {},
+    );
+    this.#tails.set(key, tail);
+    void tail.then(() => {
+      if (this.#tails.get(key) === tail) this.#tails.delete(key);
+    });
+    return result;
   }
 }
