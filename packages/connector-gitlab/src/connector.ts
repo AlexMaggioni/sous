@@ -8,6 +8,7 @@ import {
   eventDelivery,
   hookDeliveries,
   labelDelivery,
+  MARK,
   type Context,
   type GitLabEvent,
   type GitLabIssue,
@@ -39,7 +40,7 @@ interface Cursor {
 interface Settings {
   api: string;
   project: string;
-  /** The username of the token's own user, for webhooks, which carry no token. */
+  /** The username of sous's own account, when the person gives sous one: its actions are a bot's. */
   user?: string;
 }
 
@@ -215,8 +216,7 @@ async function poll({ settings: given, cursor: text, secrets }: PollCall): Promi
   const token = secrets.GITLAB_TOKEN ?? "";
   if (text === null) return baseline(settings, token);
   const cursor = readCursor(text);
-  const self = await call(settings, token, "GET", "/user");
-  const context: Context = { project: settings.project, self: (self as { username?: string }).username ?? settings.user };
+  const context: Context = { project: settings.project, self: settings.user };
   const events = [
     ...(await eventsAfter(settings, token, "issue", cursor.event)),
     ...(await eventsAfter(settings, token, "note", cursor.event)),
@@ -293,11 +293,14 @@ function readItem(item: string | undefined): { project: string; iid: string } {
   return { project, iid };
 }
 
-/** A report: the text, and the link when there is one, as a note on the item's issue. */
+/**
+ * A report: the text, the link when there is one, and the mark on the last line, as a note on the
+ * item's issue. The mark tells poll and receive that the note is sous's own.
+ */
 async function report({ settings: given, item, text, link, secrets }: ReportCall): Promise<void> {
   const target = readItem(item);
   const settings = readSettings({ ...given, project: target.project }, true);
-  const note = link ? `${text}\n\n${link}` : text;
+  const note = `${link ? `${text}\n\n${link}` : text}\n\n${MARK}`;
   await call(settings, secrets.GITLAB_TOKEN ?? "", "POST", `${projectPath(settings)}/issues/${target.iid}/notes`, { body: note });
 }
 

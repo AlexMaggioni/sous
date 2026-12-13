@@ -60,7 +60,7 @@ export interface GitLabLabelEvent {
 export interface Context {
   /** The project as the item names it, such as "acme/app" or "42". */
   project: string;
-  /** The username of the token's own user, when it is known. */
+  /** The username the user setting names as sous's own account, when it names one. */
   self?: string;
 }
 
@@ -68,11 +68,23 @@ export interface Context {
 const BOT_NAME = /^(project|group)_\d+_bot_/;
 
 /**
- * Whether a username is a bot's: the token's own user, or a bot user GitLab makes for a project or
- * group access token, named `project_<id>_bot_<random>` or `group_<id>_bot_<random>`.
+ * Whether a username is a bot's: the account the user setting names as sous's own, or a bot user
+ * GitLab makes for a project or group access token, named `project_<id>_bot_<random>` or
+ * `group_<id>_bot_<random>`. The token's own user is no bot, as it is often the person's own.
  */
 export function isBot(username: string, self?: string): boolean {
   return (self !== undefined && self !== "" && username === self) || BOT_NAME.test(username);
+}
+
+/**
+ * The mark that sous's report puts on the last line of its note. GitLab's Markdown hides an HTML
+ * comment, so the person reading the issue does not see it.
+ */
+export const MARK = "<!-- sous -->";
+
+/** Whether a note's text is sous's own report: its last line, spaces aside, is the mark. */
+function marked(body: string | undefined): boolean {
+  return body !== undefined && body.trimEnd().endsWith(MARK);
 }
 
 /**
@@ -90,13 +102,16 @@ export function isoTime(text: string): string {
   return `${day}T${clock}${offset}`;
 }
 
-/** The fields of a delivery that every kind shares: source, item, actor, title, link, labels. */
-function common(iid: number, user: GitLabUser | undefined, context: Context) {
+/**
+ * The fields of a delivery that every kind shares: source, item and actor. The actor is a bot's
+ * when isBot says so, or when the note's text, if it is a note, carries the mark.
+ */
+function common(iid: number, user: GitLabUser | undefined, context: Context, note?: string) {
   const name = user?.username ?? "";
   return {
     source: "gitlab",
     item: `gitlab:${context.project}#${iid}`,
-    ...(name ? { actor: { name, bot: isBot(name, context.self) } } : {}),
+    ...(name ? { actor: { name, bot: isBot(name, context.self) || marked(note) } } : {}),
   };
 }
 
@@ -135,7 +150,7 @@ export function eventDelivery(event: GitLabEvent, context: Context, issue?: GitL
     return {
       id: `note-${note.id}`,
       kind: "commented",
-      ...common(note.noteable_iid, note.author ?? event.author, context),
+      ...common(note.noteable_iid, note.author ?? event.author, context, note.body),
       ...rest,
       body: note.body,
       ...(link ? { link: `${link}#note_${note.id}` } : {}),
@@ -203,15 +218,18 @@ interface HookIssue {
   labels: string[];
 }
 
-/** The common part of a hook's delivery: the item, actor, title, link, labels. */
-function hookCommon(payload: unknown, issue: HookIssue, context: Context) {
+/**
+ * The common part of a hook's delivery: the item, actor and title. The actor is a bot's when isBot
+ * says so, or when the note's text, if it is a note, carries the mark.
+ */
+function hookCommon(payload: unknown, issue: HookIssue, context: Context, note?: string) {
   const project = context.project || text(at(at(payload, "project"), "path_with_namespace")) || String(at(payload, "project_id") ?? "");
   const user = at(payload, "user");
   const name = text(at(user, "username")) ?? "";
   return {
     source: "gitlab",
     item: `gitlab:${project}#${issue.iid}`,
-    ...(name ? { actor: { name, bot: isBot(name, context.self) } } : {}),
+    ...(name ? { actor: { name, bot: isBot(name, context.self) || marked(note) } } : {}),
     ...(issue.title ? { title: issue.title } : {}),
   };
 }
@@ -299,7 +317,7 @@ function noteHook(payload: unknown, context: Context): Delivery[] {
     {
       id: `note-${id}`,
       kind: "commented",
-      ...hookCommon(payload, issue, context),
+      ...hookCommon(payload, issue, context, body),
       body,
       ...(url ? { link: url } : {}),
       at: isoTime(text(at(attributes, "created_at")) ?? ""),
