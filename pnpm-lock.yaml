@@ -29,6 +29,9 @@ importers:
       '@sous-run/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@sous-run/triggers':
+        specifier: workspace:*
+        version: link:../triggers
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.0
@@ -98,7 +101,17 @@ importers:
 
   packages/sdk: {}
 
-  packages/triggers: {}
+  packages/triggers:
+    dependencies:
+      '@sous-run/connector':
+        specifier: workspace:*
+        version: link:../connector
+      '@sous-run/sdk':
+        specifier: workspace:*
+        version: link:../sdk
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
   packages/view:
     dependencies:
@@ -175,6 +188,12 @@ importers:
       vitest:
         specifier: 5.1.1
         version: 5.1.1(@types/node@22.20.0)(jsdom@29.1.1)(vite@8.3.8(@types/node@22.20.0)(esbuild@0.28.1)(tsx@4.22.4)(yaml@2.9.0))
+
+  test/connectors/stand-in:
+    dependencies:
+      '@sous-run/connector':
+        specifier: workspace:*
+        version: link:../../../packages/connector
 
 packages:
 
