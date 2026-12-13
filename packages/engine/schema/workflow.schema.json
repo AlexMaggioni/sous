@@ -55,7 +55,7 @@
     "secrets": {
       "description": "Names of secrets in ~/.sous/secrets.env. The step gets each as a variable, and ${NAME} in an MCP server's env or headers can name one. The lists add up across the layers.",
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+      "items": { "type": "string", "pattern": "^(?!SOUS_)[A-Za-z_][A-Za-z0-9_]*$" }
     },
     "inputName": {
       "description": "An input's name: letters, digits, dashes and underscores, and not place or set, which are flags of sous run.",

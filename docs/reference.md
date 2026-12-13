@@ -638,6 +638,8 @@ does, and names each problem in one sentence:
   [JSON outputs](#json-outputs))
 - "steps.a.secrets in F must be a list of variable names, each of letters, digits and underscores
   and not starting with a digit." The same for `defaults.secrets` and an agent file's `secrets`.
+- "steps.a.secrets in F names SOUS_TOKEN. A secret's name may not start with SOUS_, which sous
+  keeps for its own variables."
 - "`results` names x/y.txt for N, and the workflow has no step x." or "..., and step x declares no
   output y.txt. It declares ..."
 - "The result N needs a name of letters, digits, dashes and underscores.", "`results` gives N the
@@ -656,6 +658,8 @@ The warnings do not stop a run:
 - "<subject> runs on Codex and lists built-in tools in `tools`: X. Codex has no switch for them."
 - "Step X: the secret N, from <layer>, is not in <home>/secrets.env." A run's start refuses the
   same sentence with a 400, and makes no run.
+- "sous cannot read F: permission denied. Run chmod 600 F." when the secrets file cannot be read.
+  A run's start refuses it with a 400 too.
 
 ### A workflow of sous 0.2.0
 
@@ -796,11 +800,14 @@ The two are not merged with your named secrets, and each keeps working as it doe
 `~/.sous/secrets.env` holds your named secrets, in the same `NAME=value` form. A secret reaches
 a step only when a layer lists its name in `secrets`: your defaults in `~/.sous/config.json`, the
 project's defaults, an agent file, the workflow's `defaults` or the step. The lists add up, and a
-name is a variable name: letters, digits and underscores, not starting with a digit.
+name is a variable name: letters, digits and underscores, not starting with a digit, and not
+starting with `SOUS_`, since sous keeps those names for its own variables.
 
 - A session gets each listed secret as a variable of its process, and `${NAME}` in its MCP
   servers' `env` and `headers` can name one. The secret wins over your environment and the
-  `--env-file`.
+  `--env-file`. The worker keeps a program open between turns only while the turn's variables stay
+  the same, so a step that shares a session gets its own secrets, and a changed value reaches the
+  next turn.
 - A script step gets the secrets of its own `secrets` and of the workflow's, the project's and your
   defaults, never an agent file's, as variables after all its others.
 - sous reads the values when each turn or script starts and writes them nowhere: not to `run.json`,
@@ -809,7 +816,8 @@ name is a variable name: letters, digits and underscores, not starting with a di
 - A run's start that lists a secret the file lacks is refused with a 400: "Step X: the secret N,
   from <layer>, is not in <file>." `sous check` gives the same sentence as a warning. A secret
   removed from the file after the start fails the run when the turn or script that needs it
-  starts: "The secret N is not in <file>."
+  starts: "The secret N is not in <file>." sous's own variables, such as `SOUS_OUT` and
+  `SOUS_ENTRY`, come after the secrets.
 - `sous doctor` warns when others than you can read the file. Run `chmod 600 ~/.sous/secrets.env`.
 
 ## What an agent sees
@@ -1133,8 +1141,8 @@ results:
 
 A name is letters, digits, dashes and underscores. `sous check` and a run's start refuse a step the
 workflow lacks and a file the step does not declare in `outputs`. The run's view, `GET /runs/<id>`,
-gives `results` in the map's order: each `{ name, value }` with the text of the latest file the
-step saved, trimmed, at most 1000 characters. A file no entry has saved yet gives `{ name }` with
+gives `results` in the map's order: each `{ name, value }` with the text of the first 64 KB of the
+latest file the step saved, trimmed, at most 1000 characters. A file no entry has saved yet gives `{ name }` with
 no value. The page shows the results on the run's head, and a value that is one web address as a
 link. A run of a workflow with no `results` has none in its view.
 

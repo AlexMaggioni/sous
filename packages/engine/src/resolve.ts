@@ -142,8 +142,8 @@ interface State {
   frames: number;
   /** The overseer's agent, with its avatar. */
   overseer?: Layering & { avatar: Avatar };
-  /** The names of ~/.sous/secrets.env, read the first time a step lists a secret. */
-  secrets?: Set<string>;
+  /** The names of ~/.sous/secrets.env, read the first time a step lists a secret, or the sentence that says sous cannot read it. */
+  secrets?: Set<string> | string;
 }
 
 /** What a step resolves to: its plan step, and the files a reference to it may name, unknown when undefined. */
@@ -355,9 +355,19 @@ function scriptOf(state: State, frame: Frame, source: StepSource, script: Script
 function checkSecrets(state: State, title: string, secrets: Sourced[]): void {
   if (secrets.length === 0) return;
   const file = state.request.home.secrets;
-  state.secrets ??= secretNames(file);
+  const said = state.checking ? state.warnings : state.problems;
+  if (state.secrets === undefined) {
+    try {
+      state.secrets = secretNames(file);
+    } catch (error) {
+      // A file sous cannot read is said once, and no secret is then said to be missing from it.
+      state.secrets = (error as Error).message;
+      said.push(state.secrets);
+    }
+  }
+  if (typeof state.secrets === "string") return;
   for (const { value, from } of secrets) {
-    if (!state.secrets.has(value)) (state.checking ? state.warnings : state.problems).push(`${title}: the secret ${value}, from ${from}, is not in ${file}.`);
+    if (!state.secrets.has(value)) said.push(`${title}: the secret ${value}, from ${from}, is not in ${file}.`);
   }
 }
 

@@ -176,6 +176,11 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
   const settings = settingsOf(ctx, key);
   const harness = ctx.harness(settings.harness);
   const shaped = shape(ctx, key, (prompt) => harness.takesNote?.(prompt) ?? true);
+  // The turn reads the env file and the named secrets before it marks itself running, so a file or
+  // a secret that is gone fails the run with no turn left running. The named secrets come after the
+  // env file's, so a ${NAME} of an MCP server reads the secret, and sous's own variables come last
+  // (triggers design 8.4).
+  const env = { ...runEnv(ctx.record), ...namedSecrets(ctx.home.secrets, settings.secrets ?? []), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
   const { turn, resume } = ctx.update((state) => {
     const seat = seatOf(state, key)!;
     seat.running = true;
@@ -211,8 +216,6 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     return { ...line, text: `${shaped.note}\n\n${shaped.prompt}` };
   };
 
-  // The named secrets come after the env file's, so a ${NAME} of an MCP server reads the secret (triggers design 8.4).
-  const env = { ...runEnv(ctx.record), ...namedSecrets(ctx.home.secrets, settings.secrets ?? []), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
   const folder = key === OVERSEER ? ctx.record.folder : folderOf(ctx.record.folder, ctx.state, key);
   const place = placeFor(ctx, key);
   let sessionId: string | undefined;

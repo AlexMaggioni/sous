@@ -197,11 +197,13 @@ function names(value: unknown, key: string, file: string): string[] {
 /** A name a secret may have: a variable name. */
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-/** The secrets' names at `key` of `file`: a list of variable names. */
+/** The secrets' names at `key` of `file`: a list of variable names, none starting with SOUS_, which sous keeps for its own variables. */
 function variableNames(value: unknown, key: string, file: string): string[] {
   if (!Array.isArray(value) || !value.every((name) => typeof name === "string" && VARIABLE.test(name))) {
     throw wrong(key, file, "must be a list of variable names, each of letters, digits and underscores and not starting with a digit.");
   }
+  const own = (value as string[]).find((name) => name.startsWith("SOUS_"));
+  if (own) throw wrong(key, file, `names ${own}. A secret's name may not start with SOUS_, which sous keeps for its own variables.`);
   return value as string[];
 }
 

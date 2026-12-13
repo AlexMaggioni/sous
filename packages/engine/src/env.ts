@@ -48,9 +48,26 @@ export function secretsEnv(projectDir: string): Record<string, string> {
   return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
 }
 
+/**
+ * The variables of the person's secrets file, or none when there is no file. A file sous cannot
+ * read throws one sentence that names it, and no value.
+ */
+function readSecrets(file: string): Record<string, string> {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return {};
+    if (code === "EACCES" || code === "EPERM") throw new Error(`sous cannot read ${file}: permission denied. Run chmod 600 ${file}.`);
+    throw new Error(`sous cannot read ${file}: ${code ?? "unknown error"}.`);
+  }
+  return parseEnv(text);
+}
+
 /** The names of the person's secrets file, ~/.sous/secrets.env, or none when there is no file. It keeps no value. */
 export function secretNames(file: string): Set<string> {
-  return new Set(existsSync(file) ? Object.keys(parseEnv(readFileSync(file, "utf8"))) : []);
+  return new Set(Object.keys(readSecrets(file)));
 }
 
 /**
@@ -59,7 +76,7 @@ export function secretNames(file: string): Set<string> {
  */
 export function namedSecrets(file: string, names: readonly string[]): Record<string, string> {
   if (names.length === 0) return {};
-  const values = existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+  const values = readSecrets(file);
   const out: Record<string, string> = {};
   for (const name of names) {
     if (!Object.hasOwn(values, name)) throw new Error(`The secret ${name} is not in ${file}.`);

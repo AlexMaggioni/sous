@@ -165,7 +165,6 @@ test("a secrets file sous cannot read is one sentence that names it, a problem a
   const workflow = 'steps:\n  - { id: s, run: "true", secrets: [HERE] }\n  - { id: a, prompt: Do a., secrets: [HERE] }\n';
   const setup = made(t, { workflow, secrets: "HERE=sv-unreadable-41d7\n" });
   chmodSync(setup.home.secrets, 0o000);
-  t.after(() => chmodSync(setup.home.secrets, 0o600));
   const sentence = `sous cannot read ${setup.home.secrets}: permission denied. Run chmod 600 ${setup.home.secrets}.`;
   const resolved = await resolvePlan({ workflow: "w", inputs: {}, project: setup.project, home: setup.home, offers: noModels });
   assert.equal(resolved.plan, undefined);

@@ -35,15 +35,16 @@ function baseEnv(): Record<string, string> {
 
 /**
  * The variables of a script of entry `entry` (6.4): the person's, those of .sous/secrets.env and of
- * the --env-file, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT, and SOUS_ATTACHED, the folder of
- * the files attached to the run's start, when it has any. It makes the SOUS_OUT folder.
+ * the --env-file, the step's named secrets, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT, and
+ * SOUS_ATTACHED, the folder of the files attached to the run's start, when it has any. A later one
+ * wins over an earlier one of the same name. It makes the SOUS_OUT folder.
  */
-function scriptEnv(record: RunRecord, run: RunPaths, folder: string, entry: string): Record<string, string> {
+function scriptEnv(record: RunRecord, run: RunPaths, folder: string, entry: string, named: Record<string, string> = {}): Record<string, string> {
   const out = outFolder(folder, record.id, entry);
   makeFolder(out);
   const inputs = Object.fromEntries(Object.entries(record.inputs).map(([name, value]) => [inputVariable(name), value]));
   const attached: Record<string, string> = record.attached?.length ? { SOUS_ATTACHED: run.attached } : {};
-  return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out, ...attached };
+  return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...named, ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out, ...attached };
 }
 
 /** SOUS_FILES of a script step (6.4): its files to read that have a path, one line each with the name, a tab and the path. */
@@ -224,7 +225,9 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${key}.`);
   const folder = folderOf(ctx.record.folder, ctx.state, key);
   startOut(folder, ctx.record.id, key);
-  const env = { ...scriptEnv(ctx.record, ctx.run, folder, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)), ...namedSecrets(ctx.home.secrets, step.secrets ?? []) };
+  // The named secrets come after the person's variables and the env file's, and sous's own variables after them (triggers design 8.4).
+  const named = namedSecrets(ctx.home.secrets, step.secrets ?? []);
+  const env = { ...scriptEnv(ctx.record, ctx.run, folder, key, named), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;
