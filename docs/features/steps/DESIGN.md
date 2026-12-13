@@ -1976,6 +1976,10 @@ Risks:
   to the next number, which no message names. A branch made after a kill between the record's
   line and `git branch` is taken up by the resume as the run's own, and `discard` deletes it.
   After a kill, the engine cannot tell its own branch from one with the same name.
+- A step's Claude Code session runs in auto mode when the session offers it. Claude Code's
+  classifier then decides each call, and in slice 5's try 5 it refused the implement step's
+  `git commit`. The agent file's `mode` picks another permission mode for a step that must
+  commit.
 
 Left out, on purpose:
 
@@ -2458,3 +2462,67 @@ What the first pass found, and what changed:
 Ticket 11b fixed all three and landed at 79fb6dfb after two review rounds. Section 16 records one
 risk the QA found in gate 1: Claude Code's Bash shell runs in a process group of its own, outside
 the worker's.
+
+### Slice 5
+
+A QA agent that wrote none of the code ran the scenario as one script,
+`docs/proof/steps/slice-5/scenario.sh`, on Claude Code 2.1.346. It installs the packed sous into
+an empty npm prefix with its own home and port, runs `sous2 init` in a small public Python
+project cloned at a fixed commit, and drives five runs, A to E, through `SOUS`. Every step ran on
+haiku at low effort, except the decide step of the shipped ticket workflow, which ran on sonnet
+at low effort from try 7 on, after haiku's decide twice let the work through when its ticket
+said to send it back. The seventh try, at f0f9aef0, passed all seven gates on macOS with 134
+checks.
+
+| Gate | Result on macOS | Checks |
+| --- | --- | --- |
+| 1. The shipped ticket workflow, as `sous init` wrote it, on a real repository | Passed | 59 |
+| 2. Two runs at once | Passed | 2 |
+| 3. A run killed and resumed ends done | Passed | 13 |
+| 4. A run reaches a cap and blocks | Passed | 10 |
+| 5. An agent edits its handoff script and the handoff still fails | Passed | 13 |
+| 6. The result arrives with its artifacts | Passed | 21 |
+| 7. An outside agent drives a run through the MCP server | Passed | 16 |
+
+Rerun with `bash docs/proof/steps/slice-5/scenario.sh`. The log is `scenario-macos.log` and the
+runs' files are in `scenario-macos/`.
+
+In gate 1, run A went through plan.1, approve-plan.1, implement.1, both review branches in their
+own worktrees at once, decide.1, which sent the work back, implement.2, which added the test
+decide asked for, review.2, decide.2 and the nested wrap-up workflow. In gate 2, an agent entry
+of run A and one of run B were at work at the same time. In gate 3, the worker of run B got
+SIGKILL during a minute-long shell call. After `sous2 resume`, implement.1 went on in the same
+Claude Code session and the run ended done. In gate 4, `sous2 wait` exited 6 with "The step
+implement was entered 3 times, its cap." and the run's worktree stayed. In gate 5, the agent
+replaced `tests.sh` with `exit 0`, sous ran its own copy from the run's starting commit, and the
+handoff was refused. In gate 6, `sous2 artifacts` listed the plan, both findings, the verdict and
+the summary. In gate 7, `claude -p` on haiku at low effort, with only the `sous2` MCP tools,
+called `start_run`, `wait_run`, `approve_run`, `wait_run` and `read_artifact`, in that order, on
+the project's `quick.yaml`, since `start_run` took no settings.
+
+Tries 1 to 6 never failed on the product breaking a gate's words. Their logs stay beside the
+script, and each script change is in a `script-fixes-after-try-*.diff` file.
+
+- Try 1: three checks of the QA's script guessed wrong.
+- Try 2: the script's watch for the kill missed a batch of tool calls.
+- Try 3: haiku's decide judged its blocker met and let the work through.
+- Try 4: haiku's plan step asked a question with the text "placeholder", and the run waited on it.
+- Try 5: Claude Code's auto mode classifier refused implement's `git commit`, so the change
+  stayed uncommitted. Section 16 records this.
+- Try 6: haiku's decide in run C let the work through, so run C never reached its cap.
+
+Tries 6 and 7 ran on f0f9aef0, with ticket 12b. Tries 1 to 5 ran on 78902ed2.
+
+Linux was not proven. The image in `docs/proof/steps/slice-5/linux/` builds Node 22, git, pnpm 10
+and Claude Code, and installs the packed sous. Gate 1 passed 21 of its 22 checks there. The one
+that failed is `sous2 doctor`, which says "Claude Code: Nobody is logged in to Claude Code."
+Gates 2 to 7 need a Claude Code turn and did not run, since no token was given to the container.
+The log is `scenario-linux.log`.
+
+What the QA found outside the gates:
+
+- The packed sous wrote `.sous/scripts/tests.sh` without its execute bit. Decision 126 settles it.
+- `start_run` took no settings, so an outside agent could not pick a model. Decision 125 settles
+  it.
+- After the kill in gate 3, the script stopped the 11 processes left under the dead worker
+  before the resume. Slice 5 does not show the resume ending them. Slice 4's QA did.
