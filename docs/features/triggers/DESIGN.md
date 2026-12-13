@@ -236,8 +236,9 @@ sous trigger off issues-labeled
 with one repository then do not both answer one ticket.
 
 The triggers part reads each project's `triggers.yaml` again when the file changes. A trigger
-removed from the file stops. A trigger whose file has a problem stops, the delivery log records the
-problem once, and `sous doctor` shows it.
+removed from the file stops, and starts again if the file names it again, since only `sous trigger
+off` turns it off (choice 41). A trigger whose file has a problem stops, the delivery log records
+the problem once, and `sous doctor` shows it.
 
 ## 4. Deliveries
 
@@ -307,7 +308,7 @@ request to the connector's `receive`, which proves the sender and gives the deli
 
 | Condition | Holds when |
 |---|---|
-| `text`, a number or a boolean | the value equals it |
+| `text`, a number or a boolean | the value equals it, compared as text |
 | a list | the value equals one of them |
 | `{ contains: x }` | a list value has `x`, or a text value has `x` in it |
 | `{ starts: x }` | a text value starts with `x` |
@@ -315,8 +316,9 @@ request to the connector's `receive`, which proves the sender and gives the deli
 | `{ exists: true }` | the path has a value |
 | `{ not: condition }` | the condition does not hold |
 
-`labels` is a list, so `labels: { contains: sous }` matches a ticket with that label. A filter
-that fails names its first failing path in the delivery log.
+`labels` is a list, so `labels: { contains: sous }` matches a ticket with that label. A number
+or a boolean compares as its text, so `fields.count: 3` holds for a webhook field `"3"` (choice
+40). A filter that fails names its first failing path in the delivery log.
 
 ### 4.4 What happens to a delivery
 
@@ -438,7 +440,8 @@ runs, and a missing one is an error that names it. `describe` lists every name (
 
 `@sous-run/connector/kit` runs a connector against its recorded events, with no network. The
 connector reads its service's address from `settings.api`. The kit points it at a local server that
-answers from the recording and keeps each request it gets.
+answers from the recording and keeps each request it gets. Its answers carry no `Date` header
+unless the recording gives one, so a run of the kit does not depend on the clock.
 
 A recording is a folder of JSON files, one per case. Each case names its verb:
 
@@ -490,15 +493,18 @@ the report must make, each request with its `body`.
 
 The kit checks that:
 
-1. `describe` answers with a name, a version, its verbs and its secrets.
-2. Each delivery has the shape of 4.1, and each `expect` matches by id, kind and item.
+1. `describe` answers with a name, a version, its verbs and its secrets, and every secret a case
+   gives is one `describe` lists.
+2. Each delivery has the shape of 4.1, no two deliveries of one answer share an id, and each
+   `expect` matches by id, kind and item.
 3. The same case run twice gives the same ids and items.
 4. A poll with no cursor gives a cursor.
 5. A poll from the cursor of the case before it, with the recording's later events, gives each of
    those events once, and none of the first case's. That is what a restart does.
-6. A `receive` case with a good proof is accepted, and the same case with one byte of the proof
-   changed is refused.
-7. A `report` case makes each request its exchanges list, with the body they give.
+6. A `receive` case with a good proof is accepted, and the same case is refused with one byte of
+   the proof changed, and again with the proof left out.
+7. A `report` case makes each request its exchanges list, with the body they give. Each exchange
+   that is a POST, PUT or PATCH gives its body, and any other must send none.
 
 Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`, and check 7 when
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
@@ -508,8 +514,10 @@ it lists `report`. `sous connector check <path>` runs the kit on a connector fol
 
 Each is a package of the repository, with recorded events and its live story. All give the same
 kinds where the service has them: `opened`, `labeled`, `unlabeled`, `commented`, `assigned`,
-`closed`, `reopened` and `updated`. Fields: `label` on `labeled` and `unlabeled`, `comment` on
-`commented`, `assignee` on `assigned`, and `state`, the service's own word for the item's state.
+`unassigned`, `closed`, `reopened` and `updated`. Fields: `label` on `labeled` and `unlabeled`,
+`comment` on `commented`, `assignee` on `assigned` and `unassigned`, and `state`, the service's
+own word for the item's state. A change the list does not name passes through with the service's
+own word as its kind, such as GitHub's `milestoned`.
 
 | Connector | Poll | Webhook | Report | Item |
 |---|---|---|---|---|
@@ -519,8 +527,14 @@ kinds where the service has them: `opened`, `labeled`, `unlabeled`, `commented`,
 | Jira | `GET /rest/api/3/search/jql` on `updated >=`, with the changelog, cursor the time and the seen keys | a secret in the address | an issue comment | `jira:<key>` |
 | Linear | GraphQL `issueHistory` on `updatedAt >`, cursor the time | `Linear-Signature` HMAC | an issue comment | `linear:<identifier>` |
 
-Each marks a delivery from its token's own user, or from an account the service flags as a bot,
-with `bot: true`.
+Each marks a delivery with `bot: true` in three cases: the service flags its account as a bot or
+an app, it is a comment that sous's own report wrote, or its account is one the trigger's settings
+name as sous's own. A report puts a mark in its comment, such as `<!-- sous -->` where the service
+hides HTML comments, so a later poll or webhook knows it. A connector does not mark every action
+of its token's user, since on one person's machine that token is often the person's own.
+
+A service's poll may lack some kinds. GitHub's issue events have no `opened` and no `commented`,
+so a GitHub trigger that needs them receives webhooks.
 
 ### 6.6 The stand-in connector
 
@@ -762,7 +776,7 @@ ids and the engine on each machine begins them.
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |
 | `sous trigger fire <name> [--delivery <id> \| --file <path>]` | `POST /triggers/fire` | Takes a delivery now through every check. A clock trigger takes a tick. |
-| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. |
+| `sous trigger log [<name>] [--limit n] [--json]` | `GET /triggers/log` | The delivery log, newest last, with each run's status now. It gives 50 lines, or `limit`, and 500 at most: a larger `limit` gives 500. |
 | `sous connector check <path>` | `POST /triggers/check-connector` | Runs the conformance kit on a connector folder. |
 | `sous run ... --from <remote>[/<branch>]` | `POST /runs` with `from` | Starts from the remote. |
 
@@ -788,6 +802,10 @@ trigger, the delivery's id, item and title, the outcome, the run when one was ma
 | `<run>/attached/` | engine | Files attached to the run. |
 
 A `<key>` is the webhook address's project hash, a dash and the trigger's name.
+
+Each file but the log is written whole, to a temporary name and then renamed, so a crash never
+leaves half a file. `log.jsonl` grows a line at a time. A reader skips a line a crash cut short,
+and the next line starts on a line of its own.
 
 ## 12. Choices
 
@@ -871,6 +889,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     as the scope asks, with no file to keep by hand.
 31. **The doctor does not check a trigger's remote.** That needs git, which the triggers part does
     not run. A run that cannot fetch fails with the reason, and its report says so.
+32. **A fired delivery gets a fresh id, `<id>~fire-<ms>`.** `sous trigger fire` would otherwise
+    stop at the duplicate check for a delivery the trigger already saw. A person who fires by hand
+    wants a run, and the log still shows which delivery it replayed.
 33. **A claim follows the rule of a look.** A request begins now only when a look would begin it
     at the back of the queue. A queued entry that waits for its own trigger's full group then does
     not send a `sous run` in the same project to the queue, and an entry ahead in a group the
@@ -894,6 +915,21 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     its file names. A GitHub trigger that polls has a token and no webhook secret, and one that
     receives webhooks has the secret and maybe a token to report. With one list for every verb,
     the helper would refuse the poll for lack of a secret it never reads.
+38. **A bot is a bot account, sous's own comment, or an account the settings name.** The scope
+    asks that sous never react to its own comments. Marking every action of the token's user as
+    a bot's would do that too, but a person who runs sous with their own token would then see
+    their own labels start nothing. So a report marks its comment, and the connector knows the
+    mark. A person who gives sous a machine account names it in the trigger's settings.
+39. **`npm install` of a connector runs with `--ignore-scripts`.** A connector is a Node.js
+    program written with the helper, and needs no build step at install. An install script of
+    the connector or of one of its dependencies would run with the person's rights before
+    `describe` or the kit ever saw the code.
+40. **`when` compares a number or a boolean as its text.** A webhook's mapped fields are text
+    (4.2), so with strict equality `fields.count: 3` would never hold, and the reader could not
+    say so. Comparing as text holds for a field `3` from a connector and `"3"` from `map` alike.
+41. **A trigger the file no longer names stays on.** The tick skips it, and only `sous trigger
+    off` removes it from `on.json`. A `git checkout` of a branch without the file, a drive not
+    mounted, or a file saved half way would otherwise turn a person's triggers off for good.
 
 ## 13. Build
 

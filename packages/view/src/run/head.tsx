@@ -13,8 +13,12 @@ import { RelativeTime } from "../ui/relative-time.tsx";
 import { TOASTS, useNotesToast, useToast } from "../ui/toast.tsx";
 
 // The run's head: its title and its acts, Stop, Resume and Discard as the run's `can` allows them,
-// the meta line with its status, `blocked` with its reason, its tags and attached files, and a link
-// to its artifacts, and the phone's Steps and Thread tabs.
+// the meta line with its status, `blocked` with its reason, its tags, attached files and named
+// results, and a link to its artifacts, and the phone's Steps and Thread tabs. A result whose value
+// is one web address is a link.
+
+/** A value that is one web address, which the head shows as a link. */
+const WEB_ADDRESS = /^https?:\/\/\S+$/;
 
 /** The phone tab the run view shows: the graph of steps, or the thread. */
 export type RunTab = "team" | "thread";
@@ -163,6 +167,26 @@ export function RunHead({ run, tab, onTab }: { run: RunView; tab: RunTab; onTab:
                 <b className="mono wrap-any" title={file.about}>
                   {file.name}
                 </b>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {run.results?.length ? (
+          <span>
+            Results{" "}
+            {run.results.map((result, i) => (
+              <span key={result.name}>
+                {i ? ", " : null}
+                {result.name}:{" "}
+                {result.value === undefined ? (
+                  "not yet"
+                ) : WEB_ADDRESS.test(result.value) ? (
+                  <a href={result.value} target="_blank" rel="noreferrer">
+                    <b className="wrap-any">{result.value}</b>
+                  </a>
+                ) : (
+                  <b className="wrap-any">{result.value}</b>
+                )}
               </span>
             ))}
           </span>

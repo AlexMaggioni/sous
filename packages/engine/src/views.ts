@@ -23,7 +23,7 @@
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
 import { join } from "node:path";
-import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
+import { artifactsOf, entryArtifactViews, inputArtifacts, resultsOf } from "./artifacts.js";
 import { readEntry, readMessage, transcriptTail, type EntryFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import { eventsOf } from "./events.js";
@@ -325,6 +325,7 @@ export function runView(home: HomePaths, id: string): RunView {
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
     artifacts: artifactsOf(run),
+    ...(record.plan.results ? { results: resultsOf(run, record.plan.results) } : {}),
     scripts,
     can: {
       tell: status !== "done" && reachable(record.plan, state).length > 0,

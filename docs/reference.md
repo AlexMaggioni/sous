@@ -275,6 +275,10 @@ A missing program shows as skipped when the other one is ready. sous checks logi
 `claude auth status` and `codex login status`. When it cannot tell, the line is "ok, but sous
 cannot tell whether someone is logged in to <name>."
 
+When `~/.sous/secrets.env` exists, a `Secrets` line follows. It is "ok", or "ok, but others than
+you can read F. Run chmod 600 F." when the file's mode lets others read or write it. It never
+fails.
+
 ### sous serve
 
 Runs the server in the terminal and opens the page in the browser, unless `--no-open`. It prints
@@ -327,6 +331,7 @@ The home is `SOUS_HOME`, else `~/.sous`:
 | `worktrees/` | the worktrees of runs, parallel branches and helpers |
 | `server.json` | how to reach the server |
 | `server.log` | what the server printed when a command started it |
+| `secrets.env` | your named secrets (see [Named secrets](#named-secrets)) |
 | `recovery.json` | the runs recovery saw, and how often it resumed each |
 | `queue.json` | the runs that wait for a slot, in order, with their groups and caps |
 
@@ -412,10 +417,11 @@ steps:
 | `description` | One line for the catalog and the page. |
 | `inputs` | The run's inputs, by name. See [Inputs and placeholders](#inputs-and-placeholders). |
 | `context` | Text every agent step of this workflow gets once per session, before its first task. Text, or `{ file: <path> }`. |
-| `defaults` | The workflow's layer of settings for its agent steps: `agent`, `harness`, `model`, `effort`, `skills`, `mcp_servers`, `tools` and `helpers`. See [Settings in layers](#settings-in-layers). |
+| `defaults` | The workflow's layer of settings for its agent steps: `agent`, `harness`, `model`, `effort`, `skills`, `mcp_servers`, `tools`, `helpers` and `secrets`. Its `secrets` reach its script steps too. See [Settings in layers](#settings-in-layers). |
 | `place` | `worktree` or `folder`. See [Place, setup and teardown](#place-setup-and-teardown). `--place` wins. |
 | `copy` | Files git ignores to copy into a new worktree, as paths from the project folder. |
 | `steps` | The steps, in order. At least one. |
+| `results` | Named results: a map from a name to `<step>/<file>`, a file a step saves. See [Named results](#named-results). |
 
 ### Inputs and placeholders
 
@@ -476,13 +482,15 @@ Every kind takes `inputs`, a list of artifacts as `<step>/<file>` (see
 | `mcp_servers` | MCP servers by name, added to the agent's. `false` drops one a lower layer gave. A server is `{ command, args, env }` or `{ url, headers }`. |
 | `tools` | `{ allow: [...], deny: [...] }`, added to the agent's lists, such as `Bash(git *)` or `mcp__linear__create_issue`. |
 | `helpers` | `off`, `on` or `ask`, or `{ mode, max, depth }`. See [Helpers](#helpers). |
+| `secrets` | Names of secrets in `~/.sous/secrets.env` the session gets as variables, added to the agent's. See [Named secrets](#named-secrets). |
 | `fresh` | `true` starts a new session at each entry. Default `false`: the step goes on in its session. |
 | `session` | A name. Steps with the same name take turns in one session, and must resolve to the same agent and harness. |
 | `outputs` | The files the step must save, by file name. A value is a description, nothing, or `{ description, schema }` for a JSON file. |
 | `handoff` | Scripts that run when the agent hands off, in order. Each is a script's path, `{ script, args }` or `{ run: <command> }`. |
 
-`${NAME}` in an MCP server's `env` or `headers` is read from your environment and the run's
-`--env-file` when a turn starts, so a secret never lands in the run's files.
+`${NAME}` in an MCP server's `env` or `headers` is read when a turn starts from your environment,
+then the run's `--env-file`, then the step's named secrets, so the last one that has the name
+wins and a secret never lands in the run's files.
 
 A session belongs to its step. A step the run comes back to goes on in its session and gets only
 the new message. A usage limit makes the step wait for the reset and go on in the same session.
@@ -500,7 +508,9 @@ lists the artifacts shown with it.
 list. `run` is a command line for bash in its place. `on_fail` names where the run goes when the
 command exits with another code than 0. Left out, a failure blocks the run, and `sous resume` runs
 the script again. `outputs` lists files the command must save in `$SOUS_OUT`, with a JSON file
-checked against its schema. A command that exits 0 without them counts as failed. The run takes
+checked against its schema. `secrets` lists names of secrets in `~/.sous/secrets.env` the command
+gets as variables, added to those of the workflow's, the project's and your defaults. A script step
+takes no other setting, and no agent file's secrets. A command that exits 0 without them counts as failed. The run takes
 `on_fail`, or blocks with "The script step S exited with code 0. <problems> It has no on_fail, so
 sous resume runs it again."
 
@@ -528,6 +538,7 @@ Every script and `run` line gets:
 | `SOUS_ATTACHED` | the folder of the files attached to the run's start, when it has any |
 | `SOUS_INPUT_<NAME>` | each run input, its name in capitals with other characters as `_` |
 | the rest | your environment, then `.sous/secrets.env`, then the `--env-file` |
+| named secrets | for a script step, each secret its `secrets` and the defaults list, after all of the above |
 
 A handoff script runs when the agent calls `handoff`, after the outputs check. The first one that
 exits with another code than 0 refuses the handoff, and the agent reads its output in the same
@@ -635,6 +646,15 @@ does, and names each problem in one sentence:
 - "Step X: Claude Code has no model M, from <layer>. It lists: ..." and the same for an effort
 - an output schema that uses a keyword or a form sous does not check (see
   [JSON outputs](#json-outputs))
+- "steps.a.secrets in F must be a list of variable names, each of letters, digits and underscores
+  and not starting with a digit." The same for `defaults.secrets` and an agent file's `secrets`.
+- "steps.a.secrets in F names SOUS_TOKEN. A secret's name may not start with SOUS_, which sous
+  keeps for its own variables."
+- "`results` names x/y.txt for N, and the workflow has no step x." or "..., and step x declares no
+  output y.txt. It declares ..."
+- "The result N needs a name of letters, digits, dashes and underscores.", "`results` gives N the
+  value V, which is not a reference such as open-pr/pr-url.txt." and "`results` must be a map from
+  a name to a reference such as open-pr/pr-url.txt."
 - the problems of placeholders, inputs, nested workflows and branches above
 
 The warnings do not stop a run:
@@ -646,6 +666,10 @@ The warnings do not stop a run:
 - "<subject> runs on Codex with skills, and Codex takes no list of skills for a session, so they do
   not reach it."
 - "<subject> runs on Codex and lists built-in tools in `tools`: X. Codex has no switch for them."
+- "Step X: the secret N, from <layer>, is not in <home>/secrets.env." A run's start refuses the
+  same sentence with a 400, and makes no run.
+- "sous cannot read F: permission denied. Run chmod 600 F." when the secrets file cannot be read.
+  A run's start refuses it with a 400 too.
 
 ### A workflow of sous 0.2.0
 
@@ -678,10 +702,11 @@ You review the change in this folder. ...
 | `skills` | Skills the session may use. |
 | `mcp_servers` | MCP servers by name, as on a step. |
 | `tools` | `{ allow, deny }` |
+| `secrets` | Names of secrets in `~/.sous/secrets.env` the session gets. See [Named secrets](#named-secrets). |
 | `avatar` | `{ shape, color }`: a shape of `circle`, `square`, `hex`, `blob` or `drop`, and a color of `sage`, `lavender`, `teal`, `rose`, `olive`, `sand`, `slate` or `stone`. A key left out is picked from the name. |
 
 A key the file does not take is a problem: "The agent file F has an unknown key `k`. It takes
-description, harness, model, effort, skills, mcp_servers, tools, avatar."
+description, harness, model, effort, skills, mcp_servers, tools, secrets, avatar."
 
 sous also reads the agents of Claude Code and Codex as they are. From a Claude Code file it takes
 `description`, the body, `model` (not `inherit`), `effort`, `skills`, inline `mcpServers`, `tools`
@@ -711,7 +736,7 @@ An agent step's settings come from five layers, highest first:
 5. the `defaults` of `~/.sous/config.json`
 
 `model`, `effort`, `harness`, `helpers` and the default `agent` take the first layer that sets
-them. `skills` and the two `tools` lists add up across the layers. An MCP server takes the highest
+them. `skills`, the two `tools` lists and `secrets` add up across the layers, each name once. An MCP server takes the highest
 layer that names it, and `false` drops it. The harness is `claude` when no layer sets one. An agent
 file that names a program wins over every layer, and a step that sets another harness is a
 problem.
@@ -780,6 +805,33 @@ dropped, and lines that start with `#` are skipped.
   relative to the project. sous reads it again at each turn and each script, so an edit reaches
   the next one. When the file is gone, the turn or script that reads it fails with "The run's
   --env-file X is gone."
+
+The two are not merged with your named secrets, and each keeps working as it does.
+
+### Named secrets
+
+`~/.sous/secrets.env` holds your named secrets, in the same `NAME=value` form. A secret reaches
+a step only when a layer lists its name in `secrets`: your defaults in `~/.sous/config.json`, the
+project's defaults, an agent file, the workflow's `defaults` or the step. The lists add up, and a
+name is a variable name: letters, digits and underscores, not starting with a digit, and not
+starting with `SOUS_`, since sous keeps those names for its own variables.
+
+- A session gets each listed secret as a variable of its process, and `${NAME}` in its MCP
+  servers' `env` and `headers` can name one. The secret wins over your environment and the
+  `--env-file`. The worker keeps a program open between turns only while the turn's variables stay
+  the same, so a step that shares a session gets its own secrets, and a changed value reaches the
+  next turn.
+- A script step gets the secrets of its own `secrets` and of the workflow's, the project's and your
+  defaults, never an agent file's, as variables after all its others.
+- sous reads the values when each turn or script starts and writes them nowhere: not to `run.json`,
+  the events, the transcripts, `worker.log` or the run's view. Names may appear there, values
+  never. `sous join` opens a session without them.
+- A run's start that lists a secret the file lacks is refused with a 400: "Step X: the secret N,
+  from <layer>, is not in <file>." `sous check` gives the same sentence as a warning. A secret
+  removed from the file after the start fails the run when the turn or script that needs it
+  starts: "The secret N is not in <file>." sous's own variables, such as `SOUS_OUT` and
+  `SOUS_ENTRY`, come after the secrets.
+- `sous doctor` warns when others than you can read the file. Run `chmod 600 ~/.sous/secrets.env`.
 
 ## What an agent sees
 
@@ -1092,6 +1144,22 @@ and the outcome of each script:
 
 A script's `phase` is `handoff`, `step`, `setup` or `teardown`.
 
+### Named results
+
+A workflow's top-level `results` names files its steps save:
+
+```yaml
+results:
+  pr_url: open-pr/pr-url.txt
+```
+
+A name is letters, digits, dashes and underscores. `sous check` and a run's start refuse a step the
+workflow lacks and a file the step does not declare in `outputs`. The run's view, `GET /runs/<id>`,
+gives `results` in the map's order: each `{ name, value }` with the text of the first 64 KB of the
+latest file the step saved, trimmed, at most 1000 characters. A file no entry has saved yet gives `{ name }` with
+no value. The page shows the results on the run's head, and a value that is one web address as a
+link. A run of a workflow with no `results` has none in its view.
+
 ## The API
 
 The server answers JSON under `http://127.0.0.1:4318/api/v1`, with the checks of
@@ -1104,7 +1172,7 @@ call, 401, 403, 404 for something that does not exist, 409 for a call the run's 
 | `GET /health` | `{ name: "sous", version, home, pid, userHome }` |
 | `GET /runs?project=&status=&tag=` | the runs, of one project, with one status, or with every tag given as `tag=<key>=<value>`, which repeats |
 | `POST /runs` | starts a run, see below, and answers `{ id }`, with `queued: { ahead }` when the run waits for a slot |
-| `GET /runs/<id>` | the run: status, steps, entries, waits, result, reason, events |
+| `GET /runs/<id>` | the run: status, steps, entries, waits, result, reason, named results, events |
 | `DELETE /runs/<id>` | discards the run, and answers `{ notes }` |
 | `GET /runs/<id>/events?after=<seq>` | the events after a number |
 | `POST /runs/<id>/tell` | `{ text, entry?, by? }`, where `by` is the entry path of an agent that answers, such as `fix.1` |
@@ -1158,9 +1226,12 @@ A run `from` a remote: sous asks the remote for its default branch when `branch`
 run. The worktree is made on `sous/<run>` from the fetched commit, and the ref is deleted once the
 worktree exists. The run's scripts, and its helpers' scripts, come from that commit. `from` refuses
 `place: folder`, from the body or from the workflow, with a 400. A remote that does not answer, or
-a branch it lacks, is a 409 such as "The remote origin has no branch gone.", and leaves no run. So
-is a default branch that git would read as an option, and a remote that takes more than 60 seconds
-to list or fetch. sous then kills its git and says "The remote X did not answer within 60 seconds."
+a branch it lacks, is a 409 such as "The remote origin has no branch gone.", and leaves no run.
+sous checks a branch the start names, and the remote's default branch, the same way. It refuses a
+name that starts with `-`, and any name that `git check-ref-format refs/heads/<name>` refuses. A
+named branch it refuses is a 400, and a default branch a 409. A remote that takes more than 60
+seconds to list or fetch is a 409 too. sous then kills its git and says "The remote X did not
+answer within 60 seconds."
 
 Each attached file's name is a plain file name: not empty, with no `/`, not `.` or `..`, and at
 most 255 bytes. Two names that differ only by case or by Unicode form, such as `Notes.md` and

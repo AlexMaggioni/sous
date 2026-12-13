@@ -33,6 +33,8 @@ export interface HomePaths {
   server: string;
   /** What the server printed. */
   serverLog: string;
+  /** secrets.env: the person's named secrets, NAME=value lines that a step's `secrets` setting names (triggers design 8.4). */
+  secrets: string;
 }
 
 /** The person's home folder, where ~/.claude/agents and ~/.codex/agents are. */
@@ -49,6 +51,7 @@ export function homePaths(home: string = process.env.SOUS_HOME || join(homedir()
     agents: join(home, "agents"),
     server: join(home, "server.json"),
     serverLog: join(home, "server.log"),
+    secrets: join(home, "secrets.env"),
   };
 }
 
@@ -109,6 +112,8 @@ export interface Defaults {
   /** Tool names the session may use, and tool names it may not. */
   tools?: { allow?: string[]; deny?: string[] };
   helpers?: HelpersSetting;
+  /** Named secrets of secrets.env the step gets as variables, by name. */
+  secrets?: string[];
 }
 
 /** The user's config.json, with the values sous uses when the file leaves a key out. */
@@ -172,7 +177,7 @@ export function readConfig(paths: HomePaths): Config {
 export const isConcurrency = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 /** The keys a layer of defaults takes, in the order of design 4.4. */
-const DEFAULT_KEYS = ["agent", "harness", "model", "effort", "skills", "mcp_servers", "tools", "helpers"] as const;
+const DEFAULT_KEYS = ["agent", "harness", "model", "effort", "skills", "mcp_servers", "tools", "helpers", "secrets"] as const;
 const HELPER_MODES: readonly string[] = ["off", "on", "ask"];
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -195,6 +200,19 @@ function text(value: unknown, key: string, file: string): string {
 
 function names(value: unknown, key: string, file: string): string[] {
   if (!Array.isArray(value) || !value.every((name) => typeof name === "string" && name)) throw wrong(key, file, "must be a list of strings that are not empty.");
+  return value as string[];
+}
+
+/** A name a secret may have: a variable name. */
+const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** The secrets' names at `key` of `file`: a list of variable names, none starting with SOUS_, which sous keeps for its own variables. */
+function variableNames(value: unknown, key: string, file: string): string[] {
+  if (!Array.isArray(value) || !value.every((name) => typeof name === "string" && VARIABLE.test(name))) {
+    throw wrong(key, file, "must be a list of variable names, each of letters, digits and underscores and not starting with a digit.");
+  }
+  const own = (value as string[]).find((name) => name.startsWith("SOUS_"));
+  if (own) throw wrong(key, file, `names ${own}. A secret's name may not start with SOUS_, which sous keeps for its own variables.`);
   return value as string[];
 }
 
@@ -240,6 +258,7 @@ export function readDefaults(value: unknown, key: string, file: string): Default
     for (const list of ["allow", "deny"] as const) if (tools[list] !== undefined) defaults.tools[list] = names(tools[list], at(key, `tools.${list}`), file);
   }
   if (data.helpers !== undefined) defaults.helpers = readHelpers(data.helpers, at(key, "helpers"), file);
+  if (data.secrets !== undefined) defaults.secrets = variableNames(data.secrets, at(key, "secrets"), file);
   return defaults;
 }
 

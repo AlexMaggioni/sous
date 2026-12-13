@@ -33,9 +33,24 @@ const SCOPE = "@sous-run";
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
  *  its client. triggers turns outside events into runs, through the server's API only. dispatcher
  *  decides which run begins when, under caps, and knows runs only as ids with groups. connector
- *  holds the protocol a connector program speaks, and the helper to write one. view is the page
- *  the server sends, which reads the runs through the sdk. */
-const PACKAGES = ["cli", "connector", "dispatcher", "engine", "harnesses", "sdk", "triggers", "view"];
+ *  holds the protocol a connector program speaks, and the helper to write one. Each connector-*
+ *  package is a connector program for one service. view is the page the server sends, which
+ *  reads the runs through the sdk. */
+const PACKAGES = [
+  "cli",
+  "connector",
+  "connector-clickup",
+  "connector-github",
+  "connector-gitlab",
+  "connector-jira",
+  "connector-linear",
+  "dispatcher",
+  "engine",
+  "harnesses",
+  "sdk",
+  "triggers",
+  "view",
+];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -60,6 +75,13 @@ const MAY_IMPORT = {
   // connector imports nothing at all. A connector program depends on it alone, so it never
   // learns sous's internals, and the protocol cannot change with them.
   connector: { ours: [], outside: [] },
+  // A first-party connector speaks one service, with the helper and the kit of connector alone.
+  // It uses node's fetch and crypto, so it needs no outside library.
+  "connector-clickup": { ours: ["connector"], outside: [] },
+  "connector-github": { ours: ["connector"], outside: [] },
+  "connector-gitlab": { ours: ["connector"], outside: [] },
+  "connector-jira": { ours: ["connector"], outside: [] },
+  "connector-linear": { ours: ["connector"], outside: [] },
   // dispatcher imports nothing at all, so it cannot know what a run, a project or a trigger is.
   dispatcher: { ours: [], outside: [] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
@@ -211,6 +233,10 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/notify.ts",
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
+  "packages/triggers/src/connector-entry.ts",
+  "packages/triggers/src/projects.ts",
+  "packages/triggers/src/runner.ts",
+  "packages/triggers/src/store.ts",
 ];
 
 /**

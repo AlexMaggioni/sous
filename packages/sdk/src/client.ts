@@ -37,6 +37,7 @@ import type {
   TranscriptLine,
   TranscriptQuery,
 } from "./contract.js";
+import type { TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
 
 /** What the client gives fetch. */
 export interface FetchInit {
@@ -104,6 +105,22 @@ export interface CatalogCalls {
   mcp(name: string, query?: ProjectQuery): Promise<McpView>;
 }
 
+/** The calls of the triggers part, under /api/v1/triggers (triggers design 10). */
+export interface TriggerCalls {
+  /** The project's triggers, on or off, each with its problem and its last log line. */
+  list(query: TriggersQuery): Promise<TriggerRow[]>;
+  /** Turns triggers on for this machine. */
+  on(request: TriggersSwitch): Promise<TriggersSwitched>;
+  /** Turns triggers off. */
+  off(request: TriggersSwitch): Promise<TriggersSwitched>;
+  /** What a delivery would do. It starts and writes nothing. */
+  test(request: TriggerTestRequest): Promise<TriggerTest>;
+  /** Takes a delivery now through every check, and gives its line of the log. */
+  fire(request: TriggerTestRequest): Promise<TriggerLogLine>;
+  /** The delivery log, newest last, with each run's status now. */
+  log(query?: TriggerLogQuery): Promise<TriggerLogView[]>;
+}
+
 /** The client: one method per call of design 9.3. */
 export interface Client {
   health(): Promise<Health>;
@@ -138,6 +155,7 @@ export interface Client {
   joinApps(): Promise<JoinApps>;
   /** Sends a desktop notification, unless the person turned notifications off. */
   notify(request: NotificationRequest): Promise<NotificationSent>;
+  triggers: TriggerCalls;
 }
 
 /** A query string from the fields that are set, with its "?", or "" for none. */
@@ -245,5 +263,13 @@ export function createClient(options: ClientOptions): Client {
     projects: () => get("/projects"),
     joinApps: () => get("/join-apps"),
     notify: (request) => post("/notifications", request),
+    triggers: {
+      list: (query) => get(`/triggers${queryOf(query)}`),
+      on: (request) => post("/triggers/on", request),
+      off: (request) => post("/triggers/off", request),
+      test: (request) => post("/triggers/test", request),
+      fire: (request) => post("/triggers/fire", request),
+      log: (query) => get(`/triggers/log${queryOf(query)}`),
+    },
   };
 }
