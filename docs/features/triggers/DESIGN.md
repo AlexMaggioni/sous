@@ -74,8 +74,8 @@ interface Part {
   /** Calls under /api/v1/<prefix>/ go to answer, after the token and Origin checks. */
   prefix: string;
   answer(call: { method: string; parts: string[]; query: URLSearchParams; body: unknown }): Promise<{ status: number; json: unknown }>;
-  /** Requests under /hooks/ go here with their raw body. */
-  hook?(call: { method: string; path: string[]; query: URLSearchParams; headers: Record<string, string>; body: Buffer }): Promise<{ status: number; json: unknown }>;
+  /** Requests under /hooks/ go here with their raw body, or with tooLarge when it is over 1 MB. */
+  hook?(call: HookRequest): Promise<{ status: number; json: unknown }>;
   /** Called every second by the parts' timer. A tick that has not returned is not called again. */
   tick?(): Promise<void>;
   /** Added to the checks of GET /doctor. */
@@ -86,7 +86,11 @@ interface Part {
 
 The server routes `/hooks/` first, before its Host check and before the page. A hook request
 needs no token, no Host and no Origin, may use any method, and its body is read as raw bytes up
-to 1 MB. Every other request keeps the base's checks.
+to 1 MB. `HookRequest` holds the method, the path after `/hooks/`, the query, the headers with
+lower-case names and the body. A longer body is read and dropped, and the hooks get the request
+with no body and `tooLarge: true`, so the part that takes it answers and logs it. When no part
+takes a hook, the server answers its own 404, `{"error":"No part takes this hook."}`, whatever
+the parts' 404 said. Every other request keeps the base's checks.
 
 The parts' timer is new. It runs every second, apart from the base's 30-second look for recovery
 and notifications. A part's tick must return fast. The triggers part starts its slow work, a
@@ -285,16 +289,19 @@ answers:
 | Request | Answer | Log |
 |---|---|---|
 | no project or trigger of that address | 404 | none, since no trigger matched |
-| a trigger that is off, a clock, or a connector with `poll` | 404 | `refused`, with why |
+| a project with no trigger on | 404 | none, since the part knows a project only by its triggers that are on |
+| a trigger that is off while another of its project is on, a clock, or a connector with `poll` | 404 | `refused`, with why |
 | a failed proof | 401 | `refused` |
 | a `secrets.env` that cannot be read | 503 | `error`, naming the file |
 | a body that is not JSON | 400 | `refused` |
-| a body over 1 MB | 413 | `refused` |
+| a body over 1 MB, to a trigger that takes webhooks | 413 | `refused` |
 | a connector's `receive` that fails | 503, so the sender sends again | `error` |
 | any delivery taken | 202, with the outcome | the outcome |
 
-A refused hook tells the sender only its status, and the log line carries the reason. A 404 sends
-the same body whether no trigger matched or one refused.
+A refused hook tells the sender only its status, and the log line carries the reason. Every 404
+sends the server's sentence, `{"error":"No part takes this hook."}`, whether no trigger matched or
+one refused, since the server answers a 404 of its parts with its own. Another refusal sends
+`{"outcome":"refused"}`.
 
 `map` fills the delivery from `headers` (lowercase names) and `raw` (the parsed body). Its keys
 are paths of the delivery: `id`, `item`, `kind`, `title`, `body`, `link`, `at`, `actor.name`,
@@ -347,8 +354,8 @@ run twice. A run that was queued and fails when it begins, such as on a remote t
 answer, gets the status `failed` with the reason, and its report says so.
 
 Other lines of the log: `error` for a failed poll, receive or report, with the connector's
-sentence; `baseline` for a trigger's first poll, with how many deliveries it skipped; `problem` for
-a trigger file that does not read.
+sentence, and for a write of `items.json` that failed (section 5); `baseline` for a trigger's
+first poll, with how many deliveries it skipped; `problem` for a trigger file that does not read.
 
 ### 4.5 The run a trigger starts
 
@@ -358,10 +365,13 @@ The triggers part calls `POST /runs` with:
 - `from: { remote, branch }`, so the run starts from the latest commit of that branch (8.1);
 - `handsOff: true`, so only approval steps wait for a person;
 - `files: [event.json]`, the delivery as it is (8.2);
-- `tags`: `sous.trigger` (`<project>#<name>`), `sous.item` and `sous.delivery` (8.3);
-- `group: { name: "trigger:<project>#<name>", cap }` when the trigger has `concurrency` (9.1);
+- `tags`: `sous.trigger` (`<hash>#<name>`), `sous.item` and `sous.delivery` (8.3);
+- `group: { name: "trigger:<hash>#<name>", cap }` when the trigger has `concurrency` (9.1);
 - `title`: the delivery's title after the trigger's name, such as `issues-labeled: Fix the
   login page`, or the trigger's name alone (8.9).
+
+`<hash>` is the webhook address's project hash, the first 8 hex characters of the SHA-256 of the
+project's real path (4.2).
 
 ### 4.6 Saved deliveries
 
@@ -371,12 +381,24 @@ its id, or the latest when none is named, or a file the person gives.
 
 ## 5. Work items
 
-`~/.sous/triggers/items.json` keeps each item a trigger saw, with the runs it started. An item
+`~/.sous/triggers/items.json` keeps each item a trigger made a run for, with those runs. An item
 with a run of the same trigger that has not ended gives `busy`. Once that run ends (done, failed or
 stopped), a new matching delivery on the item starts a new run linked to it. A run counts as ended
-by its status in the API, so the triggers part needs no word from the engine. Since the deliveries
-of one trigger are taken one at a time, and the item's run is written before the next is taken,
-two deliveries for one item never both start a run.
+by its status in the API, so the triggers part needs no word from the engine. A run the API no
+longer knows has ended. A status the API cannot give leaves the item busy, with a sentence that
+says so, since two runs on one item are worse than a delivery that waits for the next one. Since
+the deliveries of one trigger are taken one at a time, and the item's run is written before the
+next is taken, two deliveries for one item never both start a run. The run goes into the item's
+runs once the server answers the run request. When items.json cannot be written then, the
+delivery's line stays `started` or `queued`, and an `error` line names the file and the error. An
+item whose runs have all ended and whose latest run started more than 30 days ago is dropped
+(choice 42).
+
+One limit is known. A run request that the server does not answer in time may still start its
+run, and the part adds no run to the item, since it does not know the run's id. The next delivery
+on the item can then start a second run. Its `failed` line says that the run may have started and
+that `sous status` shows it. Finding the run by its `sous.delivery` tag would not close the gap,
+since the server may still be making the run when the part asks.
 
 ## 6. Connectors
 
@@ -518,6 +540,14 @@ Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
 `recordings/`. Each first-party connector runs it in its tests.
 
+The server answers check-connector once the kit is done, and the kit can take longer than five
+minutes. It gives each connector call 60 seconds, and calls the connector once for `describe` and
+at most four times a case. The cli and `sous mcp` call the server through httpFetch, a fetch on
+`node:http` in `@sous-run/sdk/node`. No call through it waits forever. It gives up when the whole
+answer has not come by the call's limit, and its error says that the server did not answer in
+time. The limit is 300 seconds by default and 60 minutes for check-connector (choice 44). The
+page calls through the browser's own fetch.
+
 ### 6.5 The first-party connectors
 
 Each is a package of the repository, with recorded events and its live story. All give the same
@@ -581,7 +611,9 @@ waits at an approval while another works, the report comes when the whole run wa
 
 The reports of one run go in order: each waits for the one before it to be sent or dropped. A
 failed report is tried again after 10 seconds, 1, 5 and 15 minutes, then dropped. Each failure
-goes into the delivery log as `error`. A report never changes the run.
+goes into the delivery log as `error`. A report never changes the run. A run keeps the report
+target, settings included, that its trigger had when the run started, so a retry after the file
+changes still uses them.
 
 The base already raises a desktop notification when a run waits, so an approval in a triggered
 run gives both the `waiting` report and the notification.
@@ -768,7 +800,10 @@ function createDispatcher(options: {
 The queue's one implementation is in `dispatch.ts`. It keeps `~/.sous/queue.json`, read and
 written under a lock of the home and through a temporary file and a rename. At start,
 `dispatch.ts` drops entries whose run is gone or no longer queued, and adds a queued run the file
-lacks, by creation time. A database or a managed queue can replace the file behind the same
+lacks, by creation time. A run that an answer or recovery put at the front says so in its record
+(`front`), so a process that died before it wrote the entry does not send it to the back. A file
+that is not JSON is kept as `queue.json.bad`, and the queue is made again from the queued runs. The
+server makes the dispatcher when it starts, so the queue moves with no request. A database or a managed queue can replace the file behind the same
 interface. Several machines can later take entries from one queue, since the interface hands out
 ids and the engine on each machine begins them.
 
@@ -789,7 +824,9 @@ The SDK's client gets these calls, with their types in `sdk/src/triggers.ts`. `s
 the trigger calls as tools.
 
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
-trigger, the delivery's id, item and title, the outcome, the run when one was made, and why.
+trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
+about the whole part, such as a reports.json that does not read, has an empty project and
+trigger, so only the unfiltered log shows it.
 
 ## 11. Files under the home
 
@@ -935,6 +972,26 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 41. **A trigger the file no longer names stays on.** The tick skips it, and only `sous trigger
     off` removes it from `on.json`. A `git checkout` of a branch without the file, a drive not
     mounted, or a file saved half way would otherwise turn a person's triggers off for good.
+42. **An item whose runs all ended is dropped 30 days after its latest run started.** `items.json`
+    would otherwise grow by every ticket a trigger ever worked on. An item matters only while it
+    has a run that has not ended, and 30 days matches the seen ids (choice 26). Once a day, the
+    part's tick starts a look that reads the old items' runs from the API, so a run that still
+    works after 30 days keeps its item. The look runs beside the deliveries and holds up none.
+43. **A trigger turned off during a poll or a receive takes no more of its deliveries.** The
+    triggers part checks that the trigger is still on before each delivery. A cursor it saves
+    after the trigger turned off does no harm. The cursor belongs to the time the trigger turned
+    on, so a trigger turned on again starts with a new baseline. A call that fails after the
+    trigger turned off logs nothing and counts no failure.
+44. **check-connector waits up to 60 minutes, and every other call of the cli and `sous mcp`
+    up to 300 seconds.** The global fetch of Node.js gave up after 300 seconds with no headers,
+    which cut a slow kit run short, and a fetch with no limit would hold the cli forever on a server
+    that never answers. So httpFetch gives every call a limit on its whole answer. The kit's worst
+    case on the largest folder of recordings in this repository, 14 cases, is 57 connector calls of
+    60 seconds, so 57 minutes, and 60 minutes leaves a margin. The kit takes any number of cases,
+    so a folder with more than 14 whose calls each take the full 60 seconds can outlast the limit.
+    The cli then says the server did not answer, while the kit goes on to its end on the server. A
+    body that keeps the connection alive would need the server to stream an answer, which no part
+    of it does, so the longer limit is the smaller change.
 
 ## 13. Build
 

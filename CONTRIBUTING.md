@@ -30,6 +30,7 @@ sous is developed on macOS, and CI runs the tests on Linux.
 | [`packages/cli`](packages/cli) | the `sous` command, `sous mcp` and the skill, all through the SDK's client |
 | [`packages/view`](packages/view) | the page `sous serve` sends, in React. It is private, and the cli package carries its build |
 | [`packages/connector`](packages/connector) | the protocol a connector program speaks, and `defineConnector` to write one |
+| [`packages/dispatcher`](packages/dispatcher) | the queue and the caps: which run begins when. The engine keeps its queue in a file and starts each run it says |
 
 An architecture test keeps the packages in line: what each may import, which outside libraries it
 uses and what it exports.
@@ -52,7 +53,9 @@ the push when it fails.
 ## Releases
 
 A release is one version for the published packages, `@sous-run/cli`, `@sous-run/connector`,
-`@sous-run/engine`, `@sous-run/harnesses`, `@sous-run/sdk` and `@sous-run/triggers`. Write its section in `CHANGELOG.md` as
+the five first-party connectors `@sous-run/connector-clickup`, `-github`, `-gitlab`, `-jira` and
+`-linear`, `@sous-run/dispatcher`, `@sous-run/engine`, `@sous-run/harnesses`, `@sous-run/sdk` and
+`@sous-run/triggers`. Write its section in `CHANGELOG.md` as
 `## 0.4.0 (unreleased)`. Then, on an up-to-date `main`:
 
 ```sh
@@ -77,17 +80,17 @@ The workflow publishes through npm's trusted publishing, so the repository store
 npm only lets a package that exists name its trusted publisher, so a package npm does not have yet
 gets its first version by hand, once, from a machine logged in to npm with an account in the
 `sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0, and
-`@sous-run/connector` is new with triggers. `@sous-run/triggers` is new with triggers too, and
-needs its first version by hand the same way. Do this after the merge and before you push the tag,
-on the machine that made the tag. Check out the tagged commit itself,
-so a later merge to `main` can't reach npm in a first version. The loop publishes only the packages
-`npm view` does not find, so the tag's workflow still publishes the rest, with its tests and
-provenance:
+`@sous-run/connector`, the five first-party connectors, `@sous-run/dispatcher` and
+`@sous-run/triggers` are new with triggers. Each needs its first version by hand. Do this after the
+merge and before you push the tag, on the machine that made the tag. Check out the tagged commit
+itself, so a later merge to `main` can't reach npm in a first version. The loop publishes only the
+packages `npm view` does not find, so the tag's workflow still publishes the rest, with its tests
+and provenance:
 
 ```sh
 git checkout v0.4.0
 pnpm install && pnpm build
-for name in connector harnesses sdk triggers engine cli; do
+for name in connector connector-clickup connector-github connector-gitlab connector-jira connector-linear harnesses sdk dispatcher triggers engine cli; do
   npm view "@sous-run/$name" version >/dev/null 2>&1 || (cd "packages/$name" && pnpm publish --access public)
 done
 ```

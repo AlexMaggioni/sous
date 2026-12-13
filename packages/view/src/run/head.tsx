@@ -24,6 +24,7 @@ const WEB_ADDRESS = /^https?:\/\/\S+$/;
 export type RunTab = "team" | "thread";
 
 const STATUS_WORD: Record<ShownStatus, string> = {
+  queued: "Queued",
   running: "Running",
   waiting: "Needs you",
   blocked: "Blocked",

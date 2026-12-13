@@ -117,7 +117,11 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
   return { ...base, prompt: [first, ...more].join(" "), ...(agent !== undefined ? { agent } : {}) };
 }
 
-/** Starts a run of a workflow or a prompt from this folder and prints its id, or with --wait waits for it. */
+/** The line that says a run waits in the queue for a slot, with how many runs are ahead of it. */
+const queuedLine = (id: string, ahead: number): string =>
+  `Run ${id} waits for a slot, with ${ahead === 0 ? "no run" : ahead === 1 ? "1 run" : `${ahead} runs`} ahead of it.`;
+
+/** Starts a run of a workflow or a prompt from this folder and prints its id, or with --wait waits for it. A run past its project's cap waits for a slot, and a line on the errors says so. */
 export const run: Command = async (args) => {
   const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, from: true, timeout: true, set: "many", agent: true } as const;
   const parsed = parse(args, known, true);
@@ -127,13 +131,16 @@ export const run: Command = async (args) => {
   const place = valueOf(parsed, "place");
   if (place !== undefined && place !== "worktree" && place !== "folder") throw new Usage("--place takes worktree or folder.");
   const sous = await client();
-  const { id } = await sous.runs.start(await startRequest(sous, parsed, process.cwd()));
+  const started = await sous.runs.start(await startRequest(sous, parsed, process.cwd()));
+  const { id } = started;
   if (!parsed.options.wait) {
-    if (parsed.options.json) json({ id });
+    if (parsed.options.json) json(started);
     else out(id);
+    if (started.queued && !parsed.options.json) err(queuedLine(id, started.queued.ahead));
     return 0;
   }
   err(`run ${id}`);
+  if (started.queued) err(queuedLine(id, started.queued.ahead));
   return waitAndPrint(sous, id, timeout, parsed.options.json === true);
 };
 

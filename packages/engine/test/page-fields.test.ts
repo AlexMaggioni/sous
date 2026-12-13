@@ -15,7 +15,7 @@ import { test } from "node:test";
 import { SousError } from "@sous-run/sdk";
 import { pickAvatar } from "../src/avatar.js";
 import { readEntry } from "../src/entries.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { runRows, runView } from "../src/views.js";
 import { write } from "./helpers/files.js";
 import { agent, approval, exit, plan } from "./helpers/plan.js";

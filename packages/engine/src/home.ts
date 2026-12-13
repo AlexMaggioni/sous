@@ -128,6 +128,8 @@ export interface Config {
   notifications: boolean;
   /** The user's layer of defaults, the lowest of the five. */
   defaults: Defaults;
+  /** How many runs of one project may work at once, for a project whose .sous/config.json sets none. */
+  concurrency?: number;
 }
 
 /**
@@ -164,8 +166,15 @@ export function readConfig(paths: HomePaths): Config {
     config.notifications = data.notifications;
   }
   if (data.defaults !== undefined) config.defaults = readDefaults(data.defaults, "defaults", file);
+  if (data.concurrency !== undefined) {
+    if (!isConcurrency(data.concurrency)) throw wrong("concurrency", file, "must be a whole number of at least 1.");
+    config.concurrency = data.concurrency;
+  }
   return config;
 }
+
+/** True for a `concurrency` value: a whole number of at least 1. */
+export const isConcurrency = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
 
 /** The keys a layer of defaults takes, in the order of design 4.4. */
 const DEFAULT_KEYS = ["agent", "harness", "model", "effort", "skills", "mcp_servers", "tools", "helpers", "secrets"] as const;

@@ -36,9 +36,9 @@ export type TriggerOutcome =
 export interface TriggerLogLine {
   /** When it happened, as an ISO time. */
   at: string;
-  /** The project folder, its real path. */
+  /** The project folder, its real path. A line about the whole part, such as a damaged reports.json, has it empty. */
   project: string;
-  /** The trigger's name. */
+  /** The trigger's name. A line about the whole part has it empty. */
   trigger: string;
   outcome: TriggerOutcome;
   /** The delivery's id. A problem line has none. */
@@ -110,8 +110,8 @@ export interface TriggerTestRequest {
 /** The answer of POST /triggers/test: what the delivery would do. It starts and writes nothing. */
 export interface TriggerTest {
   /**
-   * `bot` or `filtered` when a check stops it, else `started`: it would ask for a run. A test skips
-   * the duplicate check, as a fire takes the delivery under a fresh id.
+   * `bot`, `filtered` or `busy` when a check stops it, else `started`: it would ask for a run. A
+   * test skips the duplicate check, as a fire takes the delivery under a fresh id.
    */
   outcome: TriggerOutcome;
   /** Why a check stops it. */
@@ -145,4 +145,48 @@ export interface TriggerLogQuery {
 /** A line of the delivery log, with the status now of the run it made, or `gone` for a run that no longer exists. */
 export interface TriggerLogView extends TriggerLogLine {
   status?: ShownStatus | "gone";
+}
+
+/** The body of POST /triggers/check-connector. Its answer is ConnectorReport. */
+export interface ConnectorCheckRequest {
+  /** The connector folder, as an absolute path. */
+  path: string;
+}
+
+/**
+ * The report of the conformance kit (design 6.4), as runKit of @sous-run/connector/kit answers
+ * it. The sdk imports nothing of ours, so it declares the same shape again, and a test of the
+ * triggers package checks that the two agree.
+ */
+export interface ConnectorReport {
+  /** True when nothing failed. */
+  ok: boolean;
+  /** The seven checks, in order. */
+  checks: ConnectorCheck[];
+  /** The cases, in the order of their file names. */
+  cases: ConnectorCase[];
+  /** Every failure, once each, as a sentence that starts with its case's file and its checks. */
+  failures: string[];
+}
+
+/** One of the kit's seven checks. Skipped when the connector lacks the verb the check is about. */
+export interface ConnectorCheck {
+  /** Its number, 1 to 7. */
+  check: number;
+  /** The rule it checks, as a sentence. */
+  rule: string;
+  status: "passed" | "failed" | "skipped";
+  /** Each failure of the check, or why it was skipped. Empty when it passed. */
+  sentences: string[];
+}
+
+/** One case of the connector's recordings. */
+export interface ConnectorCase {
+  /** The case's file name, such as `01-poll-first.json`. */
+  file: string;
+  /** The verb the case names, or "" when it names none. */
+  verb: string;
+  status: "passed" | "failed";
+  /** Each failure of the case. Empty when it passed. */
+  sentences: string[];
 }

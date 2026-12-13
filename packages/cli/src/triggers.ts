@@ -2,11 +2,12 @@
 // part through the server, with the SDK's client, for the project folder: the folder sous runs
 // in, or --project. It prints the answer in short lines, the trigger's name first, or with --json
 // as the call gave it. It never reads the home's triggers folder. --file reads a delivery from a
-// JSON file here and sends it whole.
+// JSON file here and sends it whole. sous connector check runs the conformance kit through the
+// same part, on a folder it resolves from the folder sous runs in.
 
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import type { DeliveryJson, TriggerLogLine, TriggerLogView, TriggerRow, TriggerTest, TriggerTestRequest } from "@sous-run/sdk";
+import type { ConnectorReport, DeliveryJson, TriggerLogLine, TriggerLogView, TriggerRow, TriggerTest, TriggerTestRequest } from "@sous-run/sdk";
 import { parse, Usage, valueOf, type Parsed } from "./args.js";
 import { client } from "./home.js";
 import { json, out } from "./show.js";
@@ -182,7 +183,27 @@ export const trigger: Command = async (args) => {
   return one.run(parse(rest, { ...one.known, project: true }));
 };
 
-/** connector check <path>: the conformance kit comes with a later part of triggers, and until then the command says so. */
-export const connector: Command = async () => {
-  throw new Usage("The conformance kit of sous connector check is not built yet.");
+/** What `connector check` prints: each check with its number, status and rule, each case with its status, then each failure. */
+function reportText(report: ConnectorReport): string {
+  return [
+    ...report.checks.map((check) => `check ${check.check}  ${check.status}  ${check.rule}`),
+    ...report.cases.map((one) => `case ${one.file}  ${one.status}`),
+    ...report.failures.map((failure) => `failure: ${failure}`),
+  ].join("\n");
+}
+
+/**
+ * connector check <path>: runs the conformance kit on a connector folder through the triggers
+ * part, and exits 0 when the report is ok, else 1. The kit's run of a slow connector can take
+ * minutes, and the client waits for it.
+ */
+export const connector: Command = async (args) => {
+  const [action, ...rest] = args;
+  if (action !== "check") throw new Usage("connector takes check.");
+  const parsed = parse(rest, { json: false });
+  if (parsed.positionals.length !== 1) throw new Usage("connector check takes one connector folder.");
+  const report = await (await client()).triggers.checkConnector({ path: resolve(parsed.positionals[0]!) });
+  if (parsed.options.json) json(report);
+  else out(reportText(report));
+  return report.ok ? 0 : 1;
 };

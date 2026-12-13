@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { resumeRun, stopRun, tellRun } from "../src/control.js";
 import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { agent, exit, plan, script } from "./helpers/plan.js";
 import { git, handoff, world, type World } from "./helpers/world.js";
 

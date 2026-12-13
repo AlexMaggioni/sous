@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { callConnector, connectorEntry, connectorEnv } from "../src/index.js";
+import { connectorEntry } from "../src/connector-entry.js";
+import { callConnector, connectorEnv } from "../src/runner.js";
 import { STAND_IN, api, startService, tempFolder, type Service } from "./helpers/stand-in.js";
 
 const TOKEN = "stand-in-token";
@@ -13,7 +14,7 @@ const HOOK_SECRET = "stand-in-hook-secret";
 
 /** The stand-in's entry, found as a trigger finds it. */
 function entry(): string {
-  const found = connectorEntry(STAND_IN, process.cwd());
+  const found = connectorEntry(STAND_IN, process.cwd(), tempFolder());
   assert.ok("entry" in found, JSON.stringify(found));
   return found.entry;
 }

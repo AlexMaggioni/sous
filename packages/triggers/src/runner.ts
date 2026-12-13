@@ -36,6 +36,8 @@ export interface ConnectorCall<V extends Verb> {
   name?: string;
   /** Defaults to CALL_LIMIT_MS. */
   timeoutMs?: number;
+  /** Values no failure's sentence may hold, such as the trigger's secrets. Each reads ***. */
+  mask?: string[];
 }
 
 /**
@@ -55,16 +57,34 @@ export interface ConnectorCall<V extends Verb> {
  * - Exit code 0: stdout must be one JSON value that passes checkAnswer for the verb. Stdout that is
  *   not one JSON value fails with a sentence, and a wrong answer fails with checkAnswer's problems.
  * - Another exit code: an `{ error }` answer fails with the connector's sentence. Without one, the
- *   call fails with the exit code and the last 2 KB of stderr.
+ *   call fails with the exit code and the last 2 KB of stderr, where each value of `mask` reads
+ *   ***. The call masks before it cuts, so no part of a value the cut falls inside is kept.
  * - The program's stderr reaches no failure other than the last one.
  *
- * Every failure is an Error whose message is a sentence that names the connector and the verb.
+ * Every failure is an Error whose message is a sentence that names the connector and the verb, in
+ * which each value of `mask` reads ***: the connector's own error, checkAnswer's problems and stderr.
  */
 export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
+  try {
+    return await callOnce(call);
+  } catch (error) {
+    throw new Error(masked((error as Error).message, call.mask ?? []));
+  }
+}
+
+/** The text with each of the values replaced by ***, the longest first. */
+export function masked(text: string, values: string[]): string {
+  let out = text;
+  for (const value of values.filter(Boolean).sort((a, b) => b.length - a.length)) out = out.split(value).join("***");
+  return out;
+}
+
+/** One call, as callConnector describes it, before its failure's sentence is masked. */
+async function callOnce<V extends Verb>(call: ConnectorCall<V>): Promise<Answers[V]> {
   const { verb } = call;
   const limit = call.timeoutMs ?? CALL_LIMIT_MS;
   const who = `The connector ${call.name ?? call.entry}`;
-  const ran = await runProgram(call.entry, verb, JSON.stringify(call.request), call.env, limit);
+  const ran = await runProgram(call.entry, verb, JSON.stringify(call.request), call.env, limit, call.mask ?? []);
   if (ran.failed) throw new Error(`${who} could not start for its ${verb}: ${ran.failed}`);
   if (ran.timedOut) throw new Error(`${who} did not answer its ${verb} within ${duration(limit)}, so sous stopped it.`);
   if (ran.overflowed) throw new Error(`${who} wrote more than ${STDOUT_CAP / MB} MB on stdout for its ${verb}, so sous stopped it.`);
@@ -84,6 +104,25 @@ export async function callConnector<V extends Verb>(call: ConnectorCall<V>): Pro
 /** How much of the end of stderr a failure keeps. */
 const STDERR_TAIL = 2048;
 
+/**
+ * The last STDERR_TAIL characters of stderr, with each value of `mask` as ***. `read` is the end of
+ * stderr the call kept, STDERR_TAIL characters plus the longest value, and `cut` tells whether
+ * stderr was longer. Every value whose last character lies in the last STDERR_TAIL characters is
+ * then whole in `read`. Only a value cut at the start of `read` is not, and it lies in the
+ * characters before the last STDERR_TAIL + 1, which the tail leaves out.
+ */
+function maskedTail(read: string, cut: boolean, mask: string[]): string {
+  const values = mask.filter(Boolean).sort((a, b) => b.length - a.length);
+  const skip = cut && values.length ? values[0]!.length - 1 : 0;
+  let text = "";
+  for (let at = 0; at < read.length; ) {
+    const value = values.find((one) => read.startsWith(one, at));
+    if (at >= skip) text += value ? "***" : read[at];
+    at += value ? value.length : 1;
+  }
+  return text.slice(-STDERR_TAIL);
+}
+
 const MB = 1024 * 1024;
 
 /** How much stdout a call reads before it kills the program. */
@@ -96,7 +135,7 @@ interface Ran {
   code: number | null;
   signal: NodeJS.Signals | null;
   stdout: string;
-  /** The last STDERR_TAIL characters of stderr. */
+  /** The last STDERR_TAIL characters of stderr, masked. */
   stderr: string;
   timedOut: boolean;
   /** Whether stdout passed STDOUT_CAP. */
@@ -111,13 +150,15 @@ interface Ran {
  * STDOUT_CAP, whichever comes first. The last two kill the whole group. Once the program exits,
  * the group is killed too, so no process it started in its group outlives the call.
  */
-function runProgram(entry: string, verb: string, input: string, env: Record<string, string>, limit: number): Promise<Ran> {
+function runProgram(entry: string, verb: string, input: string, env: Record<string, string>, limit: number, mask: string[]): Promise<Ran> {
+  const keep = STDERR_TAIL + Math.max(0, ...mask.map((value) => value.length));
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [entry, verb], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
     const stdout: Buffer[] = [];
     let stdoutBytes = 0;
     const decoder = new StringDecoder("utf8");
     let stderr = "";
+    let stderrCut = false;
     let timedOut = false;
     let overflowed = false;
     let failed: string | undefined;
@@ -140,7 +181,9 @@ function runProgram(entry: string, verb: string, input: string, env: Record<stri
       child.stdout.destroy();
       child.stderr.destroy();
       const text = overflowed ? "" : Buffer.concat(stdout).toString("utf8");
-      resolve({ ...ended, stdout: text, stderr: stderr + decoder.end(), timedOut, overflowed, ...(failed ? { failed } : {}) });
+      const read = stderr + decoder.end();
+      const stderrText = maskedTail(read.slice(-keep), stderrCut || read.length > keep, mask);
+      resolve({ ...ended, stdout: text, stderr: stderrText, timedOut, overflowed, ...(failed ? { failed } : {}) });
     };
     const timer = setTimeout(() => {
       // A program that exited during its grace has answered, and is not late.
@@ -159,7 +202,9 @@ function runProgram(entry: string, verb: string, input: string, env: Record<stri
       stdout.push(chunk);
     });
     child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + decoder.write(chunk)).slice(-STDERR_TAIL);
+      const read = stderr + decoder.write(chunk);
+      if (read.length > keep) stderrCut = true;
+      stderr = read.slice(-keep);
     });
     // A program that exits before it reads its stdin makes the write fail with EPIPE. The answer
     // then comes from what it wrote.

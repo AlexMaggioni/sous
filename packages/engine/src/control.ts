@@ -20,6 +20,7 @@
 import type { ApproveRequest, HoldAnswer, HoldRequest, ReleaseRequest, ResumeRequest, TellRequest } from "@sous-run/sdk";
 import { isEntryPath, readEntry } from "./entries.js";
 import { Missing, Problem, Usage } from "./errors.js";
+import { goOn, unqueue } from "./dispatch.js";
 import { appendEvents, change, readEvents } from "./events.js";
 import { keptEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
@@ -28,7 +29,7 @@ import { helperApprovals } from "./helpers.js";
 import { openApprovals } from "./move.js";
 import type { AgentStep, Plan } from "./plan.js";
 import type { RunRecord } from "./record.js";
-import { endLeftovers, shownStatus, signal, startWorker } from "./runs.js";
+import { endLeftovers, shownStatus, signal } from "./runs.js";
 import { checkSets, readSets, setsAsk, type Asked, type Offers, type SetTarget } from "./settings.js";
 import { currentEntries, entryAt, entryPart, frameOf, inFrame, OVERSEER, stepAt, type EntryState, type RunState } from "./state.js";
 import { readHold, readRecord, readState, runPaths, updateRecord, withRun, writeHold, type RunPaths } from "./store.js";
@@ -39,8 +40,8 @@ const STOP_MS = 10_000;
 const NO_PID_MS = 5_000;
 /**
  * How long a hold call waits for the worker to give the hold before it answers { given: false }.
- * Node's fetch gives up on an answer after 300 s, and a turn may take longer to cut. Tests set a
- * shorter time with SOUS_HOLD_MS.
+ * httpFetch, the fetch of the cli and `sous mcp`, gives up on an answer after 300 s by default, and
+ * a turn may take longer to cut. Tests set a shorter time with SOUS_HOLD_MS.
  */
 const HOLD_MS = 60_000;
 
@@ -95,7 +96,8 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
   if (!text) throw new Usage("The message is empty.");
   const run = runPaths(home, id);
   recordOf(home, id);
-  return withRun(run, () => {
+  // The run goes on once its lock is released, so nothing waits on the dispatcher under it.
+  const decided = withRun(run, () => {
     const record = recordOf(home, id);
     const status = shownStatus(record);
     if (status === "done") throw new Problem(`Run ${id} is done, so no step reads a message to it.`);
@@ -116,11 +118,14 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
     const by = request.by === undefined ? {} : { by: request.by };
     const frame = frameOf(path);
     appendEvents(run, [entry!.asked ? { kind: "answer", frame, entry: path, text, by: request.by ?? "person" } : { kind: "tell", frame, entry: path, text, ...by }]);
-    if (status === "waiting") startWorker(home, id);
-    if (status === "running" || status === "waiting") return `Sent to ${path}.`;
-    return `Sent to ${path}. Run ${id} is ${status}, so the message waits for sous resume ${id}.`;
+    return { line: goesOn(status) ? `Sent to ${path}.` : `Sent to ${path}. Run ${id} is ${status}, so the message waits for sous resume ${id}.`, status };
   });
+  if (decided.status === "waiting") goOn(home, id, true, false);
+  return decided.line;
 }
+
+/** True for a run that reads a message or a choice without a resume: one that runs, waits for the person, or waits in the queue. */
+const goesOn = (status: ReturnType<typeof shownStatus>): boolean => status === "running" || status === "waiting" || status === "queued";
 
 /**
  * Picks an exit of the approval that waits, the first one when none is named, with the person's
@@ -131,7 +136,7 @@ export function tellRun(home: HomePaths, id: string, request: TellRequest): stri
 export function approveRun(home: HomePaths, id: string, request: ApproveRequest): string {
   const run = runPaths(home, id);
   recordOf(home, id);
-  return withRun(run, () => {
+  const decided = withRun(run, () => {
     const record = recordOf(home, id);
     const status = shownStatus(record);
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to approve.`);
@@ -156,11 +161,11 @@ export function approveRun(home: HomePaths, id: string, request: ApproveRequest)
     // A helper's choice carries its starter's entry in entry and the helper's frame path in helper (decision 116).
     const at = helpers.includes(path) ? { frame: frameOf(frameOf(path)), entry: frameOf(path), helper: path } : { frame: frameOf(path), entry: path };
     appendEvents(run, [{ kind: "approved", ...at, exit, ...(note ? { note } : {}) }]);
-    if (status === "waiting") startWorker(home, id);
     const chose = `Chose the exit ${exit} at ${path}.`;
-    if (status === "running" || status === "waiting") return chose;
-    return `${chose} Run ${id} is ${status}, so the choice waits for sous resume ${id}.`;
+    return { line: goesOn(status) ? chose : `${chose} Run ${id} is ${status}, so the choice waits for sous resume ${id}.`, status };
   });
+  if (decided.status === "waiting") goOn(home, id, true, false);
+  return decided.line;
 }
 
 /** The agent steps a --set can name, each with that name: an agent step of the run's own workflow, or an agent branch of a parallel step by the parallel step's id. */
@@ -210,21 +215,22 @@ export async function resumeRun(home: HomePaths, id: string, request: ResumeRequ
   const refuse = (status: ReturnType<typeof shownStatus>) => {
     if (status === "done") throw new Problem(`Run ${id} is done, so there is nothing to resume.`);
     if (status === "running") throw new Problem(`Run ${id} runs already.`);
+    if (status === "queued") throw new Problem(`Run ${id} waits in the queue for a slot already.`);
     if (onlyInterrupted && status !== "interrupted") throw new Problem(`Run ${id} ${status === "stopped" ? "was stopped" : `became ${status}`} meanwhile, so sous left it as it is.`);
   };
   refuse(shownStatus(record));
   const apply = request.set?.length ? await resumeSets(record.plan, request.set, offers) : undefined;
   if (shownStatus(record) === "interrupted") await endLeftovers(home, id, record.pid);
   const run = runPaths(home, id);
-  return withRun(run, () => {
+  withRun(run, () => {
     const again = recordOf(home, id);
     refuse(shownStatus(again));
     if (again.status !== record.status || again.pid !== record.pid) throw new Problem(`Run ${id} became ${shownStatus(again)} meanwhile, so sous resume left it as it is. Resume it again to go on.`);
     if (apply) updateRecord(run, (now) => apply(now.plan));
-    // The log shows the run running again (decision 108).
-    appendEvents(run, [{ kind: "status", frame: "", status: "running" }]);
-    return startWorker(home, id);
   });
+  // Recovery's resume goes to the front of the queue, and sous resume to the back. The log shows
+  // the run running again when its worker starts (decision 108).
+  return goOn(home, id, onlyInterrupted, true);
 }
 
 /**
@@ -262,6 +268,11 @@ export async function stopRun(home: HomePaths, id: string): Promise<RunRecord> {
     const status = shownStatus(record);
     if (status === "waiting") {
       stopAsSeen(run, record, "Stopped while it waited for the person.");
+      continue;
+    }
+    if (status === "queued") {
+      unqueue(home, id);
+      stopAsSeen(run, record, "Stopped while it waited for a slot.");
       continue;
     }
     if (status === "interrupted") {

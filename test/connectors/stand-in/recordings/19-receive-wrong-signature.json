@@ -1,0 +1,17 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-standin-event": "opened",
+    "x-standin-signature": "sha256=0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "query": {},
+  "bodyText": "{\"id\":1,\"kind\":\"opened\",\"ticket\":{\"id\":1,\"title\":\"Fix the login\",\"body\":\"The login page fails on Safari.\",\"state\":\"open\",\"labels\":[],\"assignee\":null},\"actor\":{\"name\":\"alice\",\"bot\":false},\"at\":\"2026-12-13T19:12:09.253Z\"}",
+  "expect": {
+    "accept": false
+  }
+}

@@ -312,15 +312,11 @@ test("a trigger command with wrong words exits 2 with what is wrong, and starts 
   assert.equal(w.server(), undefined, "a wrong call started a server");
 });
 
-test("sous connector check exits 2 and says the kit is not built yet, and the help leaves it out", async (t) => {
+test("the help names each trigger command and its flags, and sous connector check is a listed command", async (t) => {
   const w = await world(t);
-  for (const args of [["connector", "check", "./connectors/tracker"], ["connector"]]) {
-    const ran = await w.sous(...args);
-    assert.deepEqual([ran.code, ran.out, ran.err], [2, "", "sous: The conformance kit of sous connector check is not built yet.\n"], args.join(" "));
-  }
-  assert.ok(commandOf("connector") !== undefined && !COMMANDS.includes("connector"), "connector is a command the list of commands leaves out");
+  assert.ok(commandOf("connector") !== undefined && COMMANDS.includes("connector"), "connector is a command of the list of commands");
   const help = await ok(w, "help");
-  assert.ok(!help.includes("connector"), help);
+  assert.ok(help.includes("sous connector check <path> [--json]"), help);
   for (const line of ["sous trigger list [--json]", "sous trigger on <name> | --all", "sous trigger off <name> | --all", "sous trigger test <name>", "sous trigger fire <name>", "sous trigger log [<name>]"]) {
     assert.ok(help.includes(line), line);
   }

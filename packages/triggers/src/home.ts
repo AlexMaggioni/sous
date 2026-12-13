@@ -1,8 +1,8 @@
 // The files of the triggers part under the sous home (triggers design 11), the key of a trigger,
 // and the named secrets of ~/.sous/secrets.env (design 8.4, choice 28). The part gets the home
 // folder from its factory, so every path here starts from it. This is the one file of the package
-// that may read process.env or call homedir(), and it needs neither yet. It reads secrets.env and
-// writes nothing.
+// that may read process.env or call homedir(). It reads the environment only for a connector
+// program's base. It reads secrets.env and writes nothing.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -21,9 +21,25 @@ export function homeFiles(home: string) {
     state: (key: string) => join(dir, "state", `${key}.json`),
     /** A trigger's last 50 deliveries, whole. */
     saved: (key: string) => join(dir, "saved", `${key}.jsonl`),
+    /** Each trigger's work items, with the runs each started. */
+    items: join(dir, "items.json"),
+    /** Each run a trigger started that the part follows, with its reports to send. */
+    reports: join(dir, "reports.json"),
     /** The named secrets, one NAME=value per line. */
     secrets: join(home, "secrets.env"),
+    /** The folder of the installed npm connectors. */
+    connectors: join(home, "connectors"),
+    /**
+     * The folder of the npm connector `name` at `version`: `<name>@<version>` under the connectors
+     * folder. A scoped name keeps its scope, with a plus in place of its slash.
+     */
+    connector: (name: string, version: string) => join(home, "connectors", `${name.replace("/", "+")}@${version}`),
   };
+}
+
+/** The server's environment, which a connector program's environment starts from (design 6.1). */
+export function serverEnv(): Record<string, string | undefined> {
+  return process.env;
 }
 
 /** The first 8 hex characters of the SHA-256 of a project's real path: the project in a webhook's address and a tag. */
@@ -67,6 +83,22 @@ export function readSecrets(home: string): { secrets: Record<string, string> } |
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { secrets: {} };
-    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so no webhook's proof can be checked.` };
+    return { problem: `${file} cannot be read${code ? ` (${code})` : ""}, so sous has none of its named secrets now.` };
   }
+}
+
+/**
+ * The values of the secrets `names`, from what readSecrets gave for the home `home`. A secrets.env
+ * that could not be read throws its problem, and a name the file lacks throws a sentence that names
+ * the secret and the file, never a value.
+ */
+export function namedSecrets(home: string, read: { secrets: Record<string, string> } | { problem: string }, names: string[]): Record<string, string> {
+  if ("problem" in read) throw new Error(read.problem);
+  const given: Record<string, string> = {};
+  for (const name of names) {
+    const value = read.secrets[name];
+    if (value === undefined) throw new Error(`The trigger names the secret ${name}, and ${homeFiles(home).secrets} has no ${name}.`);
+    given[name] = value;
+  }
+  return given;
 }

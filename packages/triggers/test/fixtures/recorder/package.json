@@ -1,0 +1,8 @@
+{
+  "name": "recorder-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A connector for the report tests of the triggers part: it writes down each report it is sent.",
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}
