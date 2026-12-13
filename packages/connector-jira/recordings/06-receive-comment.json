@@ -1,0 +1,68 @@
+{
+  "verb": "receive",
+  "settings": {
+    "site": "https://acme.atlassian.net",
+    "project": "ENG"
+  },
+  "secrets": {
+    "JIRA_WEBHOOK_SECRET": "test-secret"
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "query": {},
+  "body": {
+    "timestamp": 1796990400000,
+    "webhookEvent": "comment_created",
+    "comment": {
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003/comment/10100",
+      "id": "10100",
+      "author": {
+        "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+        "accountId": "5b10ac8d82e05b22cc7d4ef5",
+        "accountType": "atlassian",
+        "displayName": "Ana Lima",
+        "active": true
+      },
+      "body": "Please start on this.",
+      "created": "2026-12-11T12:00:00.000+0000",
+      "updated": "2026-12-11T12:00:00.000+0000"
+    },
+    "issue": {
+      "id": "10003",
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003",
+      "key": "ENG-3",
+      "fields": {
+        "summary": "Add a dark mode",
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/2/status/3",
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "issuetype": {
+          "id": "10001",
+          "name": "Task"
+        }
+      }
+    }
+  },
+  "prove": {
+    "secret": "JIRA_WEBHOOK_SECRET",
+    "query": "secret"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "comment:10100",
+        "kind": "commented",
+        "item": "jira:ENG-3"
+      }
+    ]
+  }
+}

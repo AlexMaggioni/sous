@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-trusting",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

@@ -407,7 +407,8 @@ service holds back only its own trigger.
 The first poll after a trigger turns on, or after its settings change, has no cursor. Its
 deliveries start nothing and are not saved. It only sets the cursor, and the log gets one
 `baseline` line. The cursor is saved after the deliveries of a poll are handled, and seen ids catch
-a poll repeated after a crash.
+a poll repeated after a crash. An answer in which two deliveries share an id is refused as a whole,
+by the triggers part and by the helper alike, since the second would be dropped as a duplicate.
 
 A failed poll is tried again after 30 seconds, then 1, 2, 4 and up to 30 minutes. After three
 failures in a row, sous raises one desktop notification through `POST /notifications`, and
@@ -510,7 +511,8 @@ The kit checks that:
 6. A `receive` case with a good proof is accepted, and the same case is refused with one byte of
    the proof changed, and again with the proof left out.
 7. A `report` case makes each request its exchanges list, with the body they give. Each exchange
-   that is a POST, PUT or PATCH gives its body, and any other must send none.
+   that is a POST, PUT or PATCH gives its body, and any other must send none. The body rule holds
+   for the exchanges of every case, poll cases too.
 
 Checks 4 and 5 run when `describe` lists `poll`, check 6 when it lists `receive`, and check 7 when
 it lists `report`. `sous connector check <path>` runs the kit on a connector folder and its
@@ -774,7 +776,7 @@ ids and the engine on each machine begins them.
 
 | Command | Call | What it does |
 |---|---|---|
-| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. |
+| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. The call refuses a file that has problems and names no trigger, such as one that does not read as YAML, and gives its problems. A missing file lists none. |
 | `sous trigger on <name> \| --all` | `POST /triggers/on` | Turns triggers on for this machine. Installs an npm connector. |
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |

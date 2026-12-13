@@ -1,8 +1,7 @@
 // The files of the triggers part under the sous home (triggers design 11), the key of a trigger,
 // and the named secrets of ~/.sous/secrets.env (design 8.4, choice 28). The part gets the home
 // folder from its factory, so every path here starts from it. This is the one file of the package
-// that may read process.env or call homedir(), and it needs neither yet. It reads secrets.env and
-// writes nothing.
+// that may read process.env or call homedir(). It reads secrets.env and writes nothing.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -23,7 +22,19 @@ export function homeFiles(home: string) {
     saved: (key: string) => join(dir, "saved", `${key}.jsonl`),
     /** The named secrets, one NAME=value per line. */
     secrets: join(home, "secrets.env"),
+    /** The folder of the installed npm connectors. */
+    connectors: join(home, "connectors"),
+    /**
+     * The folder of the npm connector `name` at `version`: `<name>@<version>` under the connectors
+     * folder. A scoped name keeps its scope, with a plus in place of its slash.
+     */
+    connector: (name: string, version: string) => join(home, "connectors", `${name.replace("/", "+")}@${version}`),
   };
+}
+
+/** The server's environment, which a connector program's environment starts from (design 6.1). */
+export function serverEnv(): Record<string, string | undefined> {
+  return process.env;
 }
 
 /** The first 8 hex characters of the SHA-256 of a project's real path: the project in a webhook's address and a tag. */

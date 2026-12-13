@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-no-cursor",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

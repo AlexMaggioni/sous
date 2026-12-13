@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { MCP_TOOLS } from "../src/mcp.js";
 import { handoff, save, world, type World } from "./helpers/world.js";
 
-const NAMES = ["list_workflows", "check_workflow", "start_run", "list_runs", "get_run", "wait_run", "tell_run", "approve_run", "stop_run", "resume_run", "list_artifacts", "read_artifact"];
+const NAMES = ["list_workflows", "check_workflow", "start_run", "list_runs", "get_run", "wait_run", "tell_run", "approve_run", "stop_run", "resume_run", "list_artifacts", "read_artifact", "list_triggers", "turn_on_triggers", "turn_off_triggers", "test_trigger", "fire_trigger", "read_trigger_log"];
 
 interface Answer {
   jsonrpc: "2.0";
