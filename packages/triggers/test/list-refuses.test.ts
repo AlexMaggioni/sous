@@ -33,7 +33,10 @@ test("list answers 400 with the file's problems when the file does not read, and
     assert.equal(kept.status, 200);
     assert.deepEqual(
       (kept.json as TriggerRow[]).map((row) => [row.name, row.problem]),
-      [["nightly", "broken: workflow is missing, and every trigger needs one."]],
+      [
+        ["nightly", "broken: workflow is missing, and every trigger needs one."],
+        ["broken", "broken: workflow is missing, and every trigger needs one."],
+      ],
     );
   } finally {
     await s.close();
