@@ -122,7 +122,7 @@ const updatedOf = (issue: Found) => Date.parse(jiraTime(issue.fields?.updated ??
 /**
  * The issues a search finds, newest first, down to the first one updated before the floor. floor
  * gets the newest issue's update time and gives the floor's, or null to read every page. A poll
- * reads PAGE_CAP pages at most.
+ * reads PAGE_CAP pages at most, and writes a line to stderr when the cap stops it.
  */
 async function read(site: Site, auth: string, jql: string, floor: (newest: number) => number | null): Promise<Found[]> {
   const issues: Found[] = [];
@@ -137,6 +137,7 @@ async function read(site: Site, auth: string, jql: string, floor: (newest: numbe
     token = page.nextPageToken;
     if (older !== -1 || !token || page.isLast === true) return issues;
   }
+  console.error(`The poll read ${PAGE_CAP} pages of ${PAGE_SIZE} issues and stopped there. Changes of the older issues it did not read are lost.`);
   return issues;
 }
 

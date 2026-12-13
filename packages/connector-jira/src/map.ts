@@ -185,23 +185,27 @@ const words = (text: string | null | undefined) => (text ?? "").split(" ").filte
 
 /**
  * The kind of a status change, from the categories of its two statuses: closed into a done status,
- * reopened out of one. When the old status's category is unknown, as in a webhook, a change that
- * clears the resolution is reopened. Any other change is updated.
+ * reopened out of one. A webhook knows at most the new status's category. When the old status's
+ * category is unknown, a change that clears the resolution is reopened, and when the new one's is
+ * unknown too, a change that sets the resolution is closed. Any other change is updated.
  */
 function statusKind(item: Item, items: Item[], context: Context): string {
   const to = context.categories.get(item.to ?? "");
   const from = context.categories.get(item.from ?? "");
   if (to === "done" && from !== "done") return "closed";
   if (to !== "done" && from === "done") return "reopened";
-  const cleared = items.some((other) => other.field === "resolution" && other.from && !other.to);
-  if (to !== "done" && from === undefined && cleared) return "reopened";
+  const resolution = items.find((other) => other.field === "resolution");
+  if (to !== "done" && from === undefined && resolution?.from && !resolution.to) return "reopened";
+  if (to === undefined && from === undefined && !resolution?.from && resolution?.to) return "closed";
   return "updated";
 }
 
 /** The deliveries of one change, one per changed field, and one per label added or removed. */
 function changeDeliveries(issue: Issue, history: History, at: string, raw: unknown, context: Context): Delivery[] {
   const items = history.items ?? [];
-  const hasStatus = items.some((item) => item.field === "status");
+  const status = items.find((item) => item.field === "status");
+  // A webhook's issue may lack its status. The change's own new status then stands in for it.
+  const now = issue.fields?.status?.name === undefined && typeof status?.toString === "string" ? { state: status.toString } : state(issue);
   const shared = { ...base(issue, context), ...withActor(history.author, context), at: jiraTime(at), raw };
   const id = `history:${history.id}`;
   const deliveries: Delivery[] = [];
@@ -212,18 +216,18 @@ function changeDeliveries(issue: Issue, history: History, at: string, raw: unkno
       const before = words(item.fromString);
       const after = words(item.toString);
       for (const label of before.filter((one) => !after.includes(one))) {
-        deliveries.push({ ...shared, id: `${id}:unlabeled:${label}`, kind: "unlabeled", fields: { label, ...state(issue) } });
+        deliveries.push({ ...shared, id: `${id}:unlabeled:${label}`, kind: "unlabeled", fields: { label, ...now } });
       }
       for (const label of after.filter((one) => !before.includes(one))) {
-        deliveries.push({ ...shared, id: `${id}:labeled:${label}`, kind: "labeled", fields: { label, ...state(issue) } });
+        deliveries.push({ ...shared, id: `${id}:labeled:${label}`, kind: "labeled", fields: { label, ...now } });
       }
     } else if (item.field === "assignee") {
       const assignee = item.to ? (item.toString ?? item.to) : null;
-      deliveries.push({ ...shared, id: `${id}:${field}`, kind: assignee ? "assigned" : "unassigned", fields: { assignee, ...state(issue) } });
+      deliveries.push({ ...shared, id: `${id}:${field}`, kind: assignee ? "assigned" : "unassigned", fields: { assignee, ...now } });
     } else if (item.field === "status") {
       deliveries.push({ ...shared, id: `${id}:${field}`, kind: statusKind(item, items, context), fields: { state: item.toString ?? "" } });
-    } else if (!(item.field === "resolution" && hasStatus)) {
-      deliveries.push({ ...shared, id: `${id}:${field}`, kind: "updated", fields: { field, ...state(issue) } });
+    } else if (!(item.field === "resolution" && status)) {
+      deliveries.push({ ...shared, id: `${id}:${field}`, kind: "updated", fields: { field, ...now } });
     }
   }
   return deliveries;

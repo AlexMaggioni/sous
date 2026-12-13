@@ -96,8 +96,8 @@ twice.
 
 Limits:
 
-- When more than 250 issues changed since the last poll, the poll reads the 250 newest and moves
-  its cursor past the rest. Poll often enough that this does not happen.
+- When more than 250 issues changed since the last poll, the poll reads the 250 newest, writes a
+  line to stderr, and moves its cursor past the rest. Poll often enough that this does not happen.
 - The search gives each issue's recent changelog and comments. An issue changed many times
   between two polls can lose its older events.
 - A change the search shows more than 5 minutes after a later change is lost.
@@ -121,7 +121,8 @@ The events the connector maps are `jira:issue_created` (`opened`), `jira:issue_u
 change of its changelog, and the comment it may carry) and `comment_created` (`commented`). It
 accepts any other event with no deliveries. A webhook names only the issue's current status, so
 a status change is `closed` or `reopened` by that status's category, and a change that clears the
-resolution is `reopened`.
+resolution is `reopened`. When the issue in the webhook has no status, a status change that sets
+the resolution is `closed`, and `fields.state` is the change's new status.
 
 A webhook carries the issue in the form of the REST API's version 2. A description or a comment's
 body is wiki markup text, which a webhook's delivery keeps as it is in `body`. A poll reads the
