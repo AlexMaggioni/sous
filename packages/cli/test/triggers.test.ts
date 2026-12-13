@@ -261,6 +261,14 @@ test("trigger list on a file that does not read exits 2 with the file's problem,
   assert.equal(await ok(w, "trigger", "list"), `${w.projectDir}/.sous/triggers.yaml names no trigger.\n`);
 });
 
+test("trigger list prints the address of a connector trigger without poll, and none for one with poll", async (t) => {
+  // Design 4.2: a connector without poll receives webhooks at the same address. The list reads
+  // the file only, so the connector folder need not exist.
+  const w = await world(t);
+  w.write(".sous/triggers.yaml", "triggers:\n  received:\n    connector: ./connectors/tracker\n    workflow: one\n  polled:\n    connector: ./connectors/tracker\n    poll: 5m\n    workflow: one\n");
+  assert.equal(await ok(w, "trigger", "list"), `received  off  connector  workflow one\n  address: ${addressOf(w, "received")}\npolled  off  connector  workflow one\n`);
+});
+
 test("trigger test and fire refuse a --file over 1 MB in the cli, and name the file", async (t) => {
   const w = await triggerWorld(t);
   const big = join(w.dir, "big.json");
