@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Part } from "@sous-run/sdk";
 import { Lanes, triggersPart } from "../src/index.js";
+import { queuedAnswer } from "./helpers/engine.js";
 import {
   approval,
   approved,
@@ -72,7 +73,7 @@ test("a queued run reports queued only with report.queued: true, then started wh
   const plain = recorderFiles();
   const s = await open(triggersPart, [recorderTrigger("told", told, "report: { to: source, queued: true }"), recorderTrigger("plain", plain)]);
   try {
-    s.engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}`, status: "queued" } });
+    s.engine.answer = (_start, index) => queuedAnswer(`run-${index + 1}`);
     const first = await fire(s, "told", "d-1");
     const second = await fire(s, "plain", "d-2");
     runIs(s, first, "queued", status(1, "queued"));

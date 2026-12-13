@@ -6,10 +6,18 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { EventView, NotificationRequest, ResultView, WorkflowStart } from "@sous-run/sdk";
+import type { EventView, NotificationRequest, ResultView, Started, WorkflowStart } from "@sous-run/sdk";
 
 /** How the stand-in answers one start: a status and a JSON body, now or after a promise. */
 export type StartAnswer = { status: number; json: unknown } | Promise<{ status: number; json: unknown }>;
+
+/**
+ * The answer of POST /runs for a run that waits for a slot, in the shape the engine sends: the sdk's
+ * Started, with `queued` set. The engine sends no `status` field.
+ */
+export function queuedAnswer(id: string, ahead = 0): { status: number; json: Started } {
+  return { status: 201, json: { id, queued: { ahead } } };
+}
 
 export interface FakeEngine {
   url: string;

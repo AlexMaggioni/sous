@@ -14,7 +14,7 @@ import { createClient } from "@sous-run/sdk";
 import { readTriggerFile } from "../src/file.js";
 import { createPipeline } from "../src/pipeline.js";
 import { openStore } from "../src/store.js";
-import { fakeEngine, type FakeEngine } from "./helpers/engine.js";
+import { fakeEngine, type FakeEngine, queuedAnswer } from "./helpers/engine.js";
 
 const DAY = 24 * 60 * 60_000;
 const PLACE = { project: "/work/app", hash: "0a1b2c3d" };
@@ -127,9 +127,9 @@ test("a start the server refuses logs failed with the server's sentence", async 
   assert.equal((await take(delivery("d-1"))).outcome, "duplicate", "the id was seen before the run was asked for");
 });
 
-test("an answer whose status is queued logs queued with the run", async () => {
+test("an answer that says the run waits for a slot logs queued with the run", async () => {
   const { take } = await setup();
-  engine.answer = () => ({ status: 201, json: { id: "run-q", status: "queued" } });
+  engine.answer = () => queuedAnswer("run-q", 2);
   const line = await take(delivery("d-1"));
   assert.equal(line.outcome, "queued");
   assert.equal(line.run, "run-q");
