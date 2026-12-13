@@ -11,7 +11,13 @@
     {
       "request": {
         "method": "POST",
-        "path": "/graphql"
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { team: { key: { eq: $team } } }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { team: { key: { eq: $team } } } }) { nodes { createdAt } } }",
+          "variables": {
+            "team": "ENG"
+          }
+        }
       },
       "response": {
         "status": 200,

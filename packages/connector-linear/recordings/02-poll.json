@@ -11,7 +11,13 @@
     {
       "request": {
         "method": "POST",
-        "path": "/graphql"
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { team: { key: { eq: $team } } }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { team: { key: { eq: $team } } } }) { nodes { createdAt } } }",
+          "variables": {
+            "team": "ENG"
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -38,7 +44,15 @@
     {
       "request": {
         "method": "POST",
-        "path": "/graphql"
+        "path": "/graphql",
+        "body": {
+          "query": "query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: 10, before: $page, orderBy: updatedAt, filter: { team: { key: { eq: $team } }, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { name type } labels(first: 20) { nodes { id name } } creator { id name app } botActor { name type } history(first: 20) { nodes { id createdAt actor { id name app } botActor { name type } addedLabelIds removedLabelIds fromState { name type } toState { name type } toAssignee { id name } fromTitle toTitle updatedDescription } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-10T09:00:00.000Z",
+            "page": null
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -304,7 +318,15 @@
     {
       "request": {
         "method": "POST",
-        "path": "/graphql"
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLabels($ids: [ID!]!) { issueLabels(first: 250, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id name } } }",
+          "variables": {
+            "ids": [
+              "1abe1b09-0000-4000-8000-000000000002"
+            ]
+          }
+        }
       },
       "response": {
         "status": 200,
@@ -325,7 +347,16 @@
     {
       "request": {
         "method": "POST",
-        "path": "/graphql"
+        "path": "/graphql",
+        "body": {
+          "query": "query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: 50, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { team: { key: { eq: $team } } } }) { nodes { id body url createdAt user { id name app } botActor { name type } issue { id identifier title url state { name type } labels(first: 20) { nodes { id name } } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-10T09:00:00.000Z",
+            "upper": "2026-12-11T15:00:00.000Z",
+            "page": null
+          }
+        }
       },
       "response": {
         "status": 200,
