@@ -175,7 +175,21 @@ async function fire(context: Context, body: TriggerTestRequest): Promise<Trigger
   return context.pipeline.take(place, trigger, fired, { replay: true });
 }
 
-/** GET /triggers/log: the lines, newest last, with each run's status now. */
+/** The most lines GET /triggers/log gives, and how many runs it reads at once. */
+const MOST_LINES = 500;
+const READS_AT_ONCE = 8;
+
+/** A log line with its run's status now, `gone` when the server has no such run. */
+async function withStatus(context: Context, line: TriggerLogLine): Promise<TriggerLogView> {
+  if (!line.run) return line;
+  try {
+    return { ...line, status: (await context.client.runs.get(line.run)).status };
+  } catch (error) {
+    return error instanceof SousError && error.status === 404 ? { ...line, status: "gone" } : line;
+  }
+}
+
+/** GET /triggers/log: at most 500 lines, newest last, with each run's status now, read 8 at a time. */
 async function log(context: Context, query: URLSearchParams): Promise<TriggerLogView[]> {
   const asked = query.get("project");
   const real = asked === null ? undefined : realProject(asked);
@@ -186,17 +200,12 @@ async function log(context: Context, query: URLSearchParams): Promise<TriggerLog
   const lines = context.store
     .lines()
     .filter((line) => (project === null || line.project === project) && (trigger === null || line.trigger === trigger))
-    .slice(-limit);
-  return Promise.all(
-    lines.map(async (line): Promise<TriggerLogView> => {
-      if (!line.run) return line;
-      try {
-        return { ...line, status: (await context.client.runs.get(line.run)).status };
-      } catch (error) {
-        return error instanceof SousError && error.status === 404 ? { ...line, status: "gone" } : line;
-      }
-    }),
-  );
+    .slice(-Math.min(limit, MOST_LINES));
+  const shown: TriggerLogView[] = [];
+  for (let start = 0; start < lines.length; start += READS_AT_ONCE) {
+    shown.push(...(await Promise.all(lines.slice(start, start + READS_AT_ONCE).map((line) => withStatus(context, line)))));
+  }
+  return shown;
 }
 
 /** Answers a call of the part: `parts` is the path after /triggers. */

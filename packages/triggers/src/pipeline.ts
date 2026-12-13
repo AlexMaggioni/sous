@@ -1,7 +1,8 @@
 // What happens to a delivery (triggers design 4.4). A trigger's deliveries go one at a time, in
 // the order they came, through bot, duplicate and filtered, then the request for a run. The id is
-// saved as seen before the run is asked for, so a crash between the two never starts it twice.
-// Each delivery appends one line to the delivery log.
+// saved as seen before the run is asked for, so a crash between the two never starts it twice. A
+// clock trigger keeps no seen ids: the minute it last fired keeps a minute from firing twice. Each
+// delivery appends one line to the delivery log.
 
 import type { Delivery } from "@sous-run/connector";
 import { type Client, SousError, type TriggerLogLine, type TriggerOutcome } from "@sous-run/sdk";
@@ -55,9 +56,11 @@ export function createPipeline({ client, store, now }: { client: Client; store: 
       store.log(line);
       return line;
     }
-    store.changeState(key, now(), (state) => {
-      state.seen[delivery.id] = now().toISOString();
-    });
+    if (trigger.source !== "clock") {
+      store.changeState(key, now(), (state) => {
+        state.seen[delivery.id] = now().toISOString();
+      });
+    }
     let line: TriggerLogLine;
     try {
       const answer = await client.runs.start(runRequest({ ...place, trigger, delivery }).request);

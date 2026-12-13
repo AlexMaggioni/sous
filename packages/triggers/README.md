@@ -36,6 +36,6 @@ and its name.
 | File | What it holds |
 |---|---|
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
-| `triggers/state/<key>.json` | The delivery ids the trigger saw in the last 30 days, the clock's last minute, and the file's problem once logged. |
+| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot and duplicate checks and the filter in the last 30 days (none for a clock), the clock's last minute, and the file's problem once logged. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, and one per problem. |
