@@ -1,7 +1,6 @@
 // What a connector trigger's webhook answers when receive cannot take it: a failed call or a
-// secrets.env that does not read answers 503 with an `error` line (choice 29), and a connector whose
-// describe lists no receive is refused at its address with 404, as an address that matches nothing.
-// One receive runs at a time per trigger, in the trigger's lane.
+// secrets.env that does not read answers 503 with an `error` line (choice 29), and so does a
+// connector that has no receive. One receive runs at a time per trigger, in the trigger's lane.
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -129,15 +128,17 @@ test("a connector folder with a problem answers 503 with an error line that name
   }
 });
 
-test("a connector trigger whose connector lists no receive is refused at its address as no trigger is", async () => {
+test("a connector trigger whose connector has no receive answers 503 with the connector's error line", async () => {
   const dir = tempFolder();
   const s = await setup(triggersPart, receiverFile(dir, "accept", POLL_ONLY, []), T0);
   try {
     await turnOn(s);
-    assert.deepEqual(await send(s), NO_HOOK);
+    const answer = await send(s);
+    assert.equal(answer.status, 503);
+    assert.equal((answer.json as { outcome?: string }).outcome, "error");
     const lines = await s.log();
-    assert.deepEqual(lines.map((line) => line.outcome), ["refused"]);
-    assert.match(String(lines[0]!.why), /lists no receive/);
+    assert.deepEqual(lines.map((line) => line.outcome), ["error"]);
+    assert.match(String(lines[0]!.why), /has no verb receive/);
     assert.equal(s.engine.starts.length, 0);
   } finally {
     await s.close();
@@ -153,7 +154,10 @@ test("two webhooks of one trigger at once call receive one at a time", async () 
     await writeFile(join(dir, "hold"), "");
     const first = s.hook([s.hash, "hooked"], { body: JSON.stringify({ ids: ["one"] }) });
     const second = s.hook([s.hash, "hooked"], { body: JSON.stringify({ ids: ["two"] }) });
-    await until(async () => (await calls(dir)).length === 1, "the first receive");
+    await until(async () => (await calls(dir)).length >= 1, "the first receive");
+    // Long enough for a second receive's process to start and log, were it not held back.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal((await calls(dir)).length, 1);
     await rm(join(dir, "hold"));
     const answers = await Promise.all([first, second]);
     assert.deepEqual(answers.map((answer) => answer.status), [202, 202]);
