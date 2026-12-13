@@ -868,6 +868,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     as the scope asks, with no file to keep by hand.
 31. **The doctor does not check a trigger's remote.** That needs git, which the triggers part does
     not run. A run that cannot fetch fails with the reason, and its report says so.
+32. **A fired delivery gets a fresh id, `<id>~fire-<ms>`.** `sous trigger fire` would otherwise
+    stop at the duplicate check for a delivery the trigger already saw. A person who fires by hand
+    wants a run, and the log still shows which delivery it replayed.
 33. **A claim follows the rule of a look.** A request begins now only when a look would begin it
     at the back of the queue. A queued entry that waits for its own trigger's full group then does
     not send a `sous run` in the same project to the queue, and an entry ahead in a group the
