@@ -183,11 +183,12 @@ function skillCheck(home: HomePaths, programs: Program[]): DoctorCheck {
 /**
  * Each check of the doctor, in the order `sous doctor` prints them. `server` is the server's check,
  * which the caller makes, and which fails while an older sous serve runs on the home. A missing
- * program is skipped when the other one passes.
+ * program is skipped when the other one passes. `more` gives the checks of the server's parts, which
+ * come last and run with the others (triggers design 8.8).
  */
-export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doctor> {
+export async function doctor(home: HomePaths, server: DoctorCheck, more: Promise<DoctorCheck[]> = Promise.resolve([])): Promise<Doctor> {
   const names: Program[] = ["claude", "codex"];
-  const [git, states] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program, true)))]);
+  const [git, states, parts] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program, true))), more]);
   const passed = states.some((state) => state.row.ready);
   const shown = names.map((program, i): DoctorCheck => {
     const check = programCheck(program, states[i]!);
@@ -195,6 +196,6 @@ export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doct
   });
   const found = names.filter((_, i) => !states[i]!.missing);
   const older = olderServe(home);
-  const checks = [git, nodeCheck(), ...shown, homeCheck(home), older === undefined ? server : failed("Server", older), skillCheck(home, found)];
+  const checks = [git, nodeCheck(), ...shown, homeCheck(home), older === undefined ? server : failed("Server", older), skillCheck(home, found), ...parts];
   return { ok: checks.every((check) => check.state !== "failed"), checks };
 }
