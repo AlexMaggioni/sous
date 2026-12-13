@@ -47,7 +47,8 @@ const running = new Map<string, Promise<void>>();
  *   temporary folder is renamed into place. A folder that another process put in place first wins,
  *   and the temporary one is removed.
  * - Before it starts npm, the install removes each temporary folder of an install, `.<folder
- *   name>.install-*`, older than INSTALL_LIMIT_MS: a server killed during an install left it.
+ *   name>.install-*`, older than twice INSTALL_LIMIT_MS: a server killed during an install left
+ *   it. An install just past its limit may still be renaming its folder, so it is kept.
  * - On any failure the temporary folder is removed, so the final folder never holds half an
  *   install, and the install fails with a sentence that names the setting. No npm on the PATH says
  *   sous needs npm. npm still running at the limit is stopped with its process group. Another exit
@@ -95,13 +96,13 @@ async function installInto(install: Install, folder: string): Promise<void> {
   }
 }
 
-/** Removes the temporary folders of installs in `parent` older than INSTALL_LIMIT_MS. */
+/** Removes the temporary folders of installs in `parent` older than twice INSTALL_LIMIT_MS. */
 function removeLeftovers(parent: string): void {
   for (const name of readdirSync(parent)) {
     if (!/^\..+\.install-[^/]+$/.test(name)) continue;
     const path = join(parent, name);
     try {
-      if (Date.now() - statSync(path).mtimeMs > INSTALL_LIMIT_MS) rmSync(path, { recursive: true, force: true });
+      if (Date.now() - statSync(path).mtimeMs > 2 * INSTALL_LIMIT_MS) rmSync(path, { recursive: true, force: true });
     } catch {
       // Another install removed or renamed it.
     }

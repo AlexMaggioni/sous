@@ -1,6 +1,6 @@
 // A server killed during an install leaves its temporary folder beside the connectors. The next
-// install removes each such folder older than the install's limit, and keeps a recent one, which
-// another install may still be filling.
+// install removes each such folder older than twice the install's limit, and keeps a recent one,
+// which another install may still be filling.
 
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
