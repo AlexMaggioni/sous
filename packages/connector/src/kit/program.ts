@@ -4,6 +4,7 @@
 
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 
 /** What one call of the program gave: its answer, or a sentence that says how it failed. */
 export type ProgramResult = { answer: unknown } | { failure: string };
@@ -40,14 +41,23 @@ function killGroup(pid: number | undefined): void {
   }
 }
 
+/** How long a call waits for the program's pipes to close once it has exited. */
+const EXIT_GRACE_MS = 250;
+
 /**
  * Calls the program once and answers what it gave. The program starts with `process.execPath`
- * in its own process group, in its folder, so the kit can kill it with its children. When the
- * time limit runs out, or once the program exits, the kit kills the group, so no child of it
- * lives on. A program that exits before it reads its request closes stdin early: the kit ignores
- * that EPIPE. A failure is one sentence that starts with "The connector's <verb>". An error
- * answer with an exit code other than 0 is a failure that quotes its error. Any other answer goes
- * back as it is, for the caller to check with checkAnswer.
+ * in its own process group, in its folder, so the kit can kill it with its children. The rules:
+ *
+ * - The call settles once the pipes close, EXIT_GRACE_MS after the program exits, or at the time
+ *   limit, whichever comes first. It never waits for the pipes past that, since a detached child
+ *   of the program, in a group of its own, may hold them open.
+ * - At the limit, or once the program exits, the kit kills the program's group, so no child of it
+ *   in that group lives on. A program that exited before the limit has answered, and is not late.
+ * - A program that exits before it reads its request closes stdin early: the kit ignores that
+ *   EPIPE.
+ * - A failure is one sentence that starts with "The connector's <verb>". An error answer with an
+ *   exit code other than 0 is a failure that quotes its error. Any other answer goes back as it
+ *   is, for the caller to check with checkAnswer.
  */
 export function runProgram(
   call: { folder: string; entry: string; verb: string; request: unknown; secrets: Record<string, string> },
@@ -68,37 +78,45 @@ export function runProgram(
       return;
     }
     const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    let timedOut = false;
+    const decoder = new StringDecoder("utf8");
+    let stderr = "";
     let exit: { code: number | null; signal: NodeJS.Signals | null } = { code: null, signal: null };
-    let started = true;
+    let exited = false;
+    let grace: NodeJS.Timeout | undefined;
+    let settled = false;
+    const settle = (result: () => ProgramResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      resolve(result());
+    };
+    const answered = () => judgeOutput(who, Buffer.concat(stdout).toString("utf8").trim(), (stderr + decoder.end()).trim(), exit);
     const timer = setTimeout(() => {
-      timedOut = true;
       killGroup(child.pid);
+      if (exited) settle(answered);
+      else settle(() => ({ failure: `${who} gave no answer within ${secondsOf(timeoutMs)}, so the kit stopped it.` }));
     }, timeoutMs);
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr = (stderr + decoder.write(chunk)).slice(-STDERR_TAIL);
+    });
     child.stdin.on("error", () => {
       // A program that exits before it reads its request closes the pipe: EPIPE, which its exit
       // code explains.
     });
-    child.on("error", (error) => {
-      started = false;
-      clearTimeout(timer);
-      resolve({ failure: `${who} could not start: ${error.message}` });
-    });
+    child.on("error", (error) => settle(() => ({ failure: `${who} could not start: ${error.message}` })));
     child.on("exit", (code, signal) => {
       exit = { code, signal };
-      clearTimeout(timer);
+      exited = true;
       killGroup(child.pid);
+      grace = setTimeout(() => settle(answered), EXIT_GRACE_MS);
     });
-    child.on("close", () => {
-      clearTimeout(timer);
-      if (!started) return;
-      const out = Buffer.concat(stdout).toString("utf8").trim();
-      const err = Buffer.concat(stderr).toString("utf8").trim();
-      if (timedOut) resolve({ failure: `${who} gave no answer within ${secondsOf(timeoutMs)}, so the kit stopped it.` });
-      else resolve(judgeOutput(who, out, err, exit));
+    child.on("close", (code, signal) => {
+      exit = { code, signal };
+      settle(answered);
     });
     child.stdin.end(`${JSON.stringify(call.request)}\n`);
   });
