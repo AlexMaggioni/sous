@@ -35,6 +35,8 @@ export interface TriggerState {
   cursorFor?: string;
   /** The polls that failed in a row since the last one that ended well. */
   failures?: number;
+  /** When the trigger turned on, as an ISO time, for the failures: turned on again, it counts from none. */
+  failuresFor?: string;
   /** Whether the part sent its notification for these failures. */
   notified?: boolean;
 }

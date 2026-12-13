@@ -40,6 +40,6 @@ and its name.
 | File | What it holds |
 |---|---|
 | `triggers/on.json` | The triggers that are on: project, name, and when it was turned on. |
-| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot and duplicate checks and the filter in the last 30 days (none for a clock), the clock's last minute, the problem once logged, the connector's cursor with what it belongs to, and the polls that failed in a row. |
+| `triggers/state/<key>.json` | The ids of the deliveries that passed the bot and duplicate checks and the filter in the last 30 days (none for a clock), the clock's last minute, the problem once logged, the connector's cursor with what it belongs to, and the polls that failed in a row since the trigger turned on. |
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, and one per problem. |
