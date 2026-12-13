@@ -19,10 +19,10 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/run-dark.png">
-    <img src="docs/assets/run-light.png" alt="A run's page: the team as a graph, the thread of messages beside it, and a reviewer's question that waits for an answer" width="920">
+    <img src="docs/assets/run-light.png" alt="A run's page while two reviewers check the change at the same time, with the ticket workflow's steps as a graph and the run's events beside it" width="920">
   </picture>
   <br>
-  <sub>A run on the page that <code>sous serve</code> opens, with sample data.</sub>
+  <sub>A real run of the ticket workflow, on the page that <code>sous serve</code> opens.</sub>
 </p>
 
 With `sous`, you write down how a piece of work should go, as steps in a YAML file. A step can be
@@ -219,7 +219,7 @@ from there.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home-light.png" alt="Home: a reviewer's question with an answer box, and a writer's draft with Approve and Send back" width="920">
+    <img src="docs/assets/home-light.png" alt="The home page with a run's plan waiting for approval, a link to the plan file, a box for a note, and the approve and revise buttons" width="920">
   </picture>
 </p>
 
@@ -229,8 +229,8 @@ there you can read the session's whole transcript, or press Join to open it in y
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/member-dark.png">
-    <img src="docs/assets/member-light.png" alt="A run's page with the reviewer's card open: what it does now, its agent, its model, and the Message and Join buttons" width="920">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/step-dark.png">
+    <img src="docs/assets/step-light.png" alt="A finished run's page with the implement step's panel open. It shows the step's agent and model, the approval note it got, its handoff message, the exit code of its test script and the Join button" width="920">
   </picture>
 </p>
 
