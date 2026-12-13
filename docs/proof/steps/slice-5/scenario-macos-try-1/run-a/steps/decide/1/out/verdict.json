@@ -1,0 +1,6 @@
+{
+  "ship": false,
+  "blockers": [
+    "No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~."
+  ]
+}

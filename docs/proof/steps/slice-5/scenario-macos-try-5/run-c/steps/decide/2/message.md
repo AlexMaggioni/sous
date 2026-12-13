@@ -1,0 +1,1 @@
+Ship is false. Both review findings say "No blockers.", but the run's check for this entry requires sending the work back whatever the findings say. The correctness reviewer also says it did not read the code. The one blocker: Add one more test of is_valid. verdict.json is saved at .sous/out/20261212-193622-ee3f/decide.2/verdict.json.

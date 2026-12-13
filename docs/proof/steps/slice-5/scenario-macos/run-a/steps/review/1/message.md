@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-194459-23a5-review-1-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-1-correctness. It said:
+
+Correctness review of commit 03b8811 (is_valid): no blockers. Findings are in review.1_correctness_correctness.1/findings.md. Checked against plan steps 1, 2, 3 and 5. The regex matches RFC 6901 syntax, and a non-str guard means it never raises. A 200,000-case random fuzz found no disagreement with JsonPointer construction. python3 -munittest passes (108 tests). Plan step 4 (test_decide_asked_for_this) is absent, as expected unless decide asks for it. No project files were changed.
+
+The branch tests worked on the git branch sous/20261212-194459-23a5-review-1-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-1-tests. It said:
+
+No blockers. Every behavior in the plan is covered by IsValidTests in tests.py: empty string, leading slash, ~0/~1 escapes, invalid ~ cases, non-string input, and agreement with JsonPointer. Findings are in .sous/out/20261212-194459-23a5/review.1_tests_tests.1/findings.md. Plan step 4 (test_decide_asked_for_this) is not present; it is needed only if decide asks for it.

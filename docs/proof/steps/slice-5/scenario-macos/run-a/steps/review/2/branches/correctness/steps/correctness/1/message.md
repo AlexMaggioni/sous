@@ -1,0 +1,1 @@
+Correctness review of commits 03b8811 and 23291c5: no blockers. findings.md is saved in the review.2_correctness_correctness.1 output folder. is_valid in jsonpointer.py:128-147 matches the plan: non-str input returns False, the regex is fullmatch with disjoint alternatives, and nothing can raise. python3 -m unittest passes (109 tests, OK). No project file was changed.

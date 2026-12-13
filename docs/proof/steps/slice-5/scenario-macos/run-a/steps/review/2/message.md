@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-194459-23a5-review-2-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-2-correctness. It said:
+
+Correctness review of commits 03b8811 and 23291c5: no blockers. findings.md is saved in the review.2_correctness_correctness.1 output folder. is_valid in jsonpointer.py:128-147 matches the plan: non-str input returns False, the regex is fullmatch with disjoint alternatives, and nothing can raise. python3 -m unittest passes (109 tests, OK). No project file was changed.
+
+The branch tests worked on the git branch sous/20261212-194459-23a5-review-2-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-2-tests. It said:
+
+Tests review done. No blockers: every behavior in plan/plan.md has a test in IsValidTests (tests.py): the valid and invalid lists, non-string input returning False, and agreement with JsonPointer. Findings are in .sous/out/20261212-194459-23a5/review.2_tests_tests.1/findings.md. No project file changed. I did not append to notes.md because the shell was denied.

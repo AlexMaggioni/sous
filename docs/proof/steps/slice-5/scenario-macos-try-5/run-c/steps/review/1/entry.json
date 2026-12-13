@@ -1,0 +1,13 @@
+{
+  "kind": "parallel",
+  "startedAt": "2026-12-13T00:37:30.766Z",
+  "from": "implement.1",
+  "turns": 0,
+  "endedWith": [
+    "review.1/correctness/correctness.1",
+    "review.1/tests/tests.1"
+  ],
+  "endedAt": "2026-12-13T00:37:55.480Z",
+  "exit": "decide",
+  "to": "decide"
+}

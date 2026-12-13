@@ -1,0 +1,38 @@
+--- /private/tmp/claude-501/s/217604298411/scratchpad/scenario-try-4.sh	2026-12-12 19:14:56
++++ scenario.sh	2026-12-12 19:44:30
+@@ -27,7 +27,9 @@
+ # agents stay as init wrote them, which the script checks against the installed templates.
+ #
+ # The runs, at once, each started with only `--set model=haiku --set effort=low` (ticket.yaml says
+-# sonnet, and the owner's rule for live runs is haiku at low effort). Each ticket asks for the same
++# sonnet, and the owner's rule for live runs is haiku at low effort), and `--set decide.model=sonnet`:
++# haiku's decide twice let the work through when the ticket asked it to send the work back (run A
++# of try 3, run C of try 6), and the brief allows sonnet at low effort for that one step then. Each ticket asks for the same
+ # small change, is_valid() in jsonpointer.py, and tells some steps what to decide, so that each run
+ # takes the path its gate needs. What a step does is its agent's own work, read from the run's files.
+ #   A (gates 1 and 6): decide sends the work back once, on its entry 1, with one named blocker,
+@@ -224,10 +226,11 @@
+ printf '%s\n' "$TICKET_C" >"$EVIDENCE/ticket-c.txt"
+ printf '%s\n' "$TICKET_D" >"$EVIDENCE/ticket-d.txt"
+ 
+-# start <letter> <ticket>: starts a run of the shipped ticket workflow, on haiku at low effort.
++# start <letter> <ticket>: starts a run of the shipped ticket workflow, on haiku at low effort, with
++# decide alone on sonnet at low effort.
+ start() {
+   local id
+-  id=$(sous run ticket --ticket "$2" --set model=haiku --set effort=low 2>"$WORLD/run-$1.err")
++  id=$(sous run ticket --ticket "$2" --set model=haiku --set effort=low --set decide.model=sonnet 2>"$WORLD/run-$1.err")
+   local code=$?
+   if [ $code -ne 0 ] || [ -z "$id" ]; then
+     bad "sous2 run ticket for run $1 exits 0 (exit $code: $(cat "$WORLD/run-$1.err"))"
+@@ -371,7 +374,9 @@
+ note "A's entries: $(entered "$RUN_A")"
+ same "A's steps in the root frame, in order" "$(entered "$RUN_A" "")" "plan.1 approve-plan.1 implement.1 review.1 decide.1 implement.2 review.2 decide.2 wrap-up.1 "
+ same "the workflow A ran is ticket, from the project" "$(jq -r .workflow.name "$DIR_A/run.json")" ticket
+-same "every agent entry of A ran on haiku" "$(find "$DIR_A" -name entry.json -exec jq -r 'select(.session != null) | .model' {} \; | sort -u | grep -vc haiku)" 0
++same "every agent entry of A but decide's ran on haiku" "$(find "$DIR_A" -name entry.json -not -path '*/steps/decide/*' -exec jq -r 'select(.session != null) | .model' {} \; | sort -u | grep -vc haiku)" 0
++same "A's plan puts decide on sonnet at low effort" "$(jq -r '.plan.steps[] | select(.id=="decide") | "\(.settings.model) \(.settings.effort)"' "$DIR_A/run.json")" "sonnet low"
++same "each decide entry of A ran on sonnet" "$(find "$DIR_A" -name entry.json -path '*/steps/decide/*' -exec jq -r '.model' {} \; | sed 's/claude-sonnet.*/sonnet/' | sort -u | tr '\n' ',')" "sonnet,"
+ check "plan.1 saved plan.md, not empty" test -s "$(entry_dir "$RUN_A" plan.1)/out/plan.md"
+ same "plan.1 handed off to approve-plan" "$(first_event "$RUN_A" '.kind=="handoff" and .entry=="plan.1"' | jq -r .to)" approve-plan
+ same "the approval: approve-plan.1 approved with the exit approve" "$(first_event "$RUN_A" '.kind=="approved"' | jq -r '"\(.entry) \(.exit)"')" "approve-plan.1 approve"

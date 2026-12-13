@@ -1,0 +1,1 @@
+Tests review done. No blockers: every behavior in plan/plan.md steps 1 and 2 has a test in tests.py (IsValidTests). Minor gaps, not blockers: no test for 'a/b' (a slash without a leading slash), no str-subclass test, and the stub in step 3 is unverified (mypy not run). Findings saved to .sous/out/20261212-191529-8369/review.3_tests_tests.1/findings.md. No project file changed.

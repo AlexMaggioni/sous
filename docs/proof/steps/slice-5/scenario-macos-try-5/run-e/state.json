@@ -1,0 +1,38 @@
+{
+  "seen": 7,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "360cec49-ef42-4eae-8c74-52db79da4e4a",
+          "context": true,
+          "cost": 0.01035733
+        },
+        "implement": {
+          "id": "11ce32a4-206d-4315-8d2f-666dcbaf7ade",
+          "context": true,
+          "cost": 0.010311560000000003
+        }
+      },
+      "ended": {
+        "message": "Implemented is_valid(pointer) in jsonpointer.py, committed as be38176 on sous/20261212-193624-fa9a.\n\nWhat changed:\n- jsonpointer.py: is_valid uses a compiled regex, /(?:[^~]|~[01])*, after an empty-string check. Non-str input returns False. A try/except returns False so it never raises. Includes a docstring with two doctests.\n- tests.py: new IsValidTests class with valid cases, invalid cases, and non-string inputs. is_valid added to the existing jsonpointer import. No existing tests changed.\n- jsonpointer-stubs/__init__.pyi: added the is_valid signature.\n\nVerification: the new tests failed before the implementation. After it, python3 -m unittest passes (107 tests), doctests pass (30), and git diff --check is clean. tests.sh passes.\n\nChoices: non-string input returns False rather than raising, to satisfy \"never raises\". Newlines are not special-cased. They count as ordinary characters, as the ticket's definition implies.",
+        "entry": "implement.1"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 11,
+      "at": "2026-12-13T00:37:16.853Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

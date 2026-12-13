@@ -1,0 +1,3 @@
+7e8bbd8 Test that a tilde before a valid escape is invalid
+556d857 Test that a trailing tilde after a valid escape is invalid
+f90e43e Add is_valid() to check JSON Pointer strings

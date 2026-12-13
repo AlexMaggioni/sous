@@ -1,0 +1,3 @@
+b24236a Test is_valid on a tilde at the end of a later segment
+fc53dfe Test is_valid on tilde escapes at the end and before a newline
+30f1b9c Add is_valid() to check a JSON pointer string

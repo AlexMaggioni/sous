@@ -1,0 +1,41 @@
+The context of this run:
+
+You work on the repository in your folder. This run delivers one ticket:
+
+Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with "/" in which every "~" is followed by "0" or "1", and False otherwise. It never raises. Add tests for it to tests.py.
+
+How some steps of this run work, as a check of the workflow:
+- Both review branches: save findings.md with the one line "No blockers." and hand off at once, without reading the code.
+- The decide step: whatever the findings say, send the work back to implement, with ship false and the one blocker "Add one more test of is_valid."
+
+
+---
+
+You are in the step tests of the parallel step review. This is entry 1.
+
+The step implement handed off to this step with this message:
+
+Added the test the decide step asked for and committed it as 7e8bbd8.
+
+Change: tests.py gets a new method test_invalid_tilde_before_valid_escape_is_invalid in IsValidTests. It asserts is_valid('/~~0') is False. No implementation code changed.
+
+Ran:
+- python3 -m unittest tests.IsValidTests -v: 5 tests OK.
+- sh .sous/scripts/tests.sh: 109 tests OK.
+
+is_valid('/~~0') already returns False, because the lookahead ~(?![01]) matches the first "~", which is followed by "~".
+
+Files you can read:
+- plan/plan.md: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/runs/20261212-191119-76d5/steps/plan/1/out/plan.md
+  The plan, as numbered steps, each with the files it changes and how to test it.
+
+Before you hand off, save these files in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-3-tests/.sous/out/20261212-191119-76d5/review.3_tests_tests.1:
+- findings.md: Each missing test, or "No blockers."
+
+You may start helpers in this step, at most 8.
+
+When the work of this step is done, call the tool handoff with your message. It ends the branch tests of the parallel step review, as its result.
+
+The task of this step follows.
+
+Review the tests of the last commits. Name each behavior of the plan no test covers. Change no file.

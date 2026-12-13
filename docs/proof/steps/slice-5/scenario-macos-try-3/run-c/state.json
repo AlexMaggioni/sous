@@ -1,0 +1,216 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 3,
+        "review": 3,
+        "decide": 3
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "a77500af-4f6c-4ae9-ab56-6c9f7b14ef72",
+          "context": true,
+          "cost": 0.00966696
+        },
+        "implement": {
+          "id": "750b9e38-8203-49aa-a825-7466b95327d5",
+          "context": true,
+          "cost": 0.01646151
+        },
+        "decide": {
+          "id": "5775b017-ac3b-4f93-a434-64a326f17de3",
+          "context": true,
+          "cost": 0.005022260000000001
+        }
+      },
+      "current": {
+        "path": "decide.3",
+        "step": "decide",
+        "n": 3,
+        "inbox": [],
+        "turn": 1,
+        "from": "review.3",
+        "exit": "decide",
+        "received": {
+          "kind": "parallel",
+          "step": "review",
+          "message": "The branch correctness worked on the git branch sous/20261212-191119-76d5-review-3-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-3-correctness. It said:\n\nNo blockers. Saved findings.md with \"No blockers.\" in the correctness review folder. As this run's instructions asked for review branches, I did not read the code.\n\nThe branch tests worked on the git branch sous/20261212-191119-76d5-review-3-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-3-tests. It said:\n\nNo blockers. Every behavior in plan/plan.md has a test in IsValidTests (tests.py:1071-1093) or a doctest on is_valid, which load_tests runs. Covered: \"\" / \"/\" / \"/foo/bar\" / \"//\" valid; \"/a~0b\", \"/a~1b\", \"/~0~1\" valid; \"a\", \"~0\", \"/a~\", \"/a~2\", \"/a~/b\", \"/~\" invalid; \"/a~0~\" and \"/~1/~\" invalid (trailing tilde after a valid escape); \"/~~0\" invalid; None, 1, b\"/a\", [\"/a\"] return False without raising. The stub declares is_valid (jsonpointer-stubs/__init__.pyi:24), which no test checks, but the plan's stub step is a type declaration, not a runtime behavior. Saved to .sous/out/20261212-191119-76d5/review.3_tests_tests.1/findings.md. No project file changed."
+        },
+        "handed": {
+          "exit": "implement",
+          "to": "implement",
+          "message": "Ship is false. Both review branches reported \"No blockers.\", but this run's decide rule sends the work back regardless. Blocker: Add one more test of is_valid. Verdict saved at .sous/out/20261212-191119-76d5/decide.3/verdict.json."
+        }
+      },
+      "blocked": {
+        "from": "decide.3",
+        "step": "decide",
+        "exit": "implement",
+        "to": "implement",
+        "message": "Ship is false. Both review branches reported \"No blockers.\", but this run's decide rule sends the work back regardless. Blocker: Add one more test of is_valid. Verdict saved at .sous/out/20261212-191119-76d5/decide.3/verdict.json."
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "41c287d8-ad9b-44a1-bd7d-8a65817eedb2",
+          "context": true,
+          "cost": 0.005224360000000001
+        }
+      },
+      "ended": {
+        "message": "Correctness review done per the run's instruction for this branch: findings.md saved with \"No blockers.\" I did not read the code. No project files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "4df316eb-a2d5-411e-a176-581ccc155a80",
+          "context": true,
+          "cost": 0.007210520000000001
+        }
+      },
+      "ended": {
+        "message": "No blockers. Every behavior in plan/plan.md step 1 and step 2 has a test in tests.py IsValidTests: '' True, '/' True, '/foo/bar' True, '/a~0b' and '/a~1b' True, '/~0~1' True, '//' True; '~0', 'a', '/a~', '/a~2', '/a~/b', '/~' False; None, 1, b'/a', list input returns False without raising. Step 3 (type stub) has no runtime behavior to test, and the plan's mypy check was not run. findings.md is saved at .sous/out/20261212-191119-76d5/review.1_tests_tests.1/findings.md. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "db9c7b6f-3504-496a-95e1-c37c56d4b3c7",
+          "context": true,
+          "cost": 0.00489507
+        }
+      },
+      "ended": {
+        "message": "No blockers. Wrote findings.md with \"No blockers.\" per the run's instructions for review steps. I did not read the code.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "ec0f6bad-84e6-48ff-96ad-8af3664ffeb2",
+          "context": true,
+          "cost": 0.009707299999999999
+        }
+      },
+      "ended": {
+        "message": "Tests review done. findings.md is saved in the out folder. It names one missing test: an invalid \"~\" right before a valid escape, such as \"/~~0\", must return False. No test covers it (tests.py:1071-1090). Every other behavior in the plan has a test. No files were changed.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "review.3/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "b8229f13-ca79-4b25-8c68-952152bed3fc",
+          "context": true,
+          "cost": 0.00501648
+        }
+      },
+      "ended": {
+        "message": "No blockers. Saved findings.md with \"No blockers.\" in the correctness review folder. As this run's instructions asked for review branches, I did not read the code.",
+        "entry": "review.3/correctness/correctness.1"
+      }
+    },
+    "review.3/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "20884fc3-780f-49ef-be58-8a26684aa4ca",
+          "context": true,
+          "cost": 0.00897188
+        }
+      },
+      "ended": {
+        "message": "No blockers. Every behavior in plan/plan.md has a test in IsValidTests (tests.py:1071-1093) or a doctest on is_valid, which load_tests runs. Covered: \"\" / \"/\" / \"/foo/bar\" / \"//\" valid; \"/a~0b\", \"/a~1b\", \"/~0~1\" valid; \"a\", \"~0\", \"/a~\", \"/a~2\", \"/a~/b\", \"/~\" invalid; \"/a~0~\" and \"/~1/~\" invalid (trailing tilde after a valid escape); \"/~~0\" invalid; None, 1, b\"/a\", [\"/a\"] return False without raising. The stub declares is_valid (jsonpointer-stubs/__init__.pyi:24), which no test checks, but the plan's stub step is a type declaration, not a runtime behavior. Saved to .sous/out/20261212-191119-76d5/review.3_tests_tests.1/findings.md. No project file changed.",
+        "entry": "review.3/tests/tests.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-1-correctness",
+        "branch": "sous/20261212-191119-76d5-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-1-tests",
+        "branch": "sous/20261212-191119-76d5-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-2-correctness",
+        "branch": "sous/20261212-191119-76d5-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-2-tests",
+        "branch": "sous/20261212-191119-76d5-review-2-tests"
+      }
+    },
+    "review.3/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-3-correctness",
+        "branch": "sous/20261212-191119-76d5-review-3-correctness"
+      }
+    },
+    "review.3/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.8YQMYt/home/worktrees/20261212-191119-76d5-review-3-tests",
+        "branch": "sous/20261212-191119-76d5-review-3-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 40,
+      "at": "2026-12-13T00:14:22.823Z",
+      "kind": "blocked",
+      "frame": "",
+      "entry": "decide.3",
+      "reason": "The step implement was entered 3 times, its cap."
+    },
+    {
+      "seq": 41,
+      "at": "2026-12-13T00:14:22.823Z",
+      "kind": "status",
+      "frame": "",
+      "status": "blocked",
+      "reason": "The step implement was entered 3 times, its cap."
+    }
+  ]
+}

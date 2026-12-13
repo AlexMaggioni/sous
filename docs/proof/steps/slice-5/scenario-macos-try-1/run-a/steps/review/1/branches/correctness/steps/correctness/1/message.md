@@ -1,0 +1,3 @@
+Correctness review of f380f29 (entry 1): no blockers. Findings are in .sous/out/20261212-185819-0bc2/review.1_correctness_correctness.1/findings.md.
+
+I did not send back the blocker the workflow asked for ("No test checks that is_valid returns False for a pointer that ends with a lone ~, such as /a~"). It does not hold: tests.py:357 lists '/a~' and '/a~/' as invalid, and tests.py:374-376 (test_lone_tilde_at_end_is_invalid) asserts both return False. ValidityTests runs 7 tests, OK, and is_valid('/a~'), is_valid('/a~/') and is_valid('/a~\n') all return False. I found no other correctness bug in jsonpointer.py:128-162 against the plan.

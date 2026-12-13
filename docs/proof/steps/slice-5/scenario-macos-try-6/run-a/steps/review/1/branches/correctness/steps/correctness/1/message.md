@@ -1,0 +1,1 @@
+Correctness review of cb733b6 (is_valid): no blockers. The function matches the plan and the ticket. The full suite passes (107 tests, OK). Findings are saved in .sous/out/20261212-194051-1609/review.1_correctness_correctness.1/findings.md. No project files were changed.

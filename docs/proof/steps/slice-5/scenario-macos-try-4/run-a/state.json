@@ -1,0 +1,157 @@
+{
+  "seen": 7,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "d8a35202-e4f9-4c8d-a3dd-bb7dac3b521a",
+          "context": true,
+          "cost": 0.01018995
+        },
+        "implement": {
+          "id": "a1f5c3cc-bf65-4011-8606-4f81f854a50b",
+          "context": true,
+          "cost": 0.012149150000000001
+        },
+        "decide": {
+          "id": "0a67f821-a4c0-4c89-b586-355e62578ee2",
+          "context": true,
+          "cost": 0.006703799999999999
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-191529-f8a4/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py, with six tests in IsValidTests in tests.py. The full suite (python3 -m unittest, 110 tests) passes. The reviewer should check the regex reuse, the non-string handling, the duplicate test_decide_asked_for_this case, and the stale \"no npm test script\" echo in .sous/scripts/tests.sh.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "5327d1ef-7557-4448-b568-27c36a4a6444",
+          "context": true,
+          "cost": 0.007902320000000001
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 0e11415 (is_valid): No blockers. findings.md is saved at .sous/out/20261212-191529-f8a4/review.1_correctness_correctness.1/findings.md.\n\nChecked against plan/plan.md:\n- Non-str input returns False through isinstance before any regex call, so it cannot raise.\n- \"\" returns True. Strings without a leading \"/\" return False.\n- The escape check reuses JsonPointer._RE_INVALID_ESCAPE, \"(~[^01]|~$)\". It rejects a bare \"~\", \"~\" followed by any other character, and a trailing \"~\".\n- Probes: '/a~' False, '/a~0' True, '/a~1' True, '~1' False, '/~' False, '//' True.\n- python3 -m unittest tests: 109 OK. python3 -m doctest jsonpointer.py: OK.\n\nI changed no project file. Entry 1 of decide: this review does not ask for test_decide_asked_for_this, since it is decide's call and I found no bug.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "d7892280-72b8-4167-8ccf-0d3f88d372c5",
+          "context": true,
+          "cost": 0.0076224000000000005
+        }
+      },
+      "ended": {
+        "message": "Tests review of commit 0e11415 (is_valid) is done. No blockers: every behavior in plan step 1 has a test in tests.py (IsValidTests): the empty string, valid pointers, missing leading slash, bad or trailing \"~\", and non-str input that returns False without raising. The findings are in .sous/out/20261212-191529-f8a4/review.1_tests_tests.1/findings.md. Not a blocker: test_decide_asked_for_this does not exist yet. The plan adds it only when decide asks, and its behavior ('/a~' is False) is already covered by test_bad_tilde_escape_is_invalid. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "088b63fe-5564-4979-8e8b-ffb112965ddd",
+          "context": true,
+          "cost": 0.00838241
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commits 0e11415 and 049f721: no blockers. is_valid matches the plan on every case I probed, including non-str input, trailing \"~\", \"~~0\", and non-ASCII. The test test_decide_asked_for_this passes. Findings are in .sous/out/20261212-191529-f8a4/review.2_correctness_correctness.1/findings.md. No project files were changed.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "bdff2e9d-e3a8-418d-83cf-e689f2feabc0",
+          "context": true,
+          "cost": 0.008699470000000003
+        }
+      },
+      "ended": {
+        "message": "Test review of is_valid is done. Findings are in .sous/out/20261212-191529-f8a4/review.2_tests_tests.1/findings.md. Two blockers, both missing tests, not code bugs (the code returns False for both inputs):\n1. A bad tilde after a valid escape, e.g. '/~0~', is not asserted False. Add it to the invalid list in test_bad_tilde_escape_is_invalid (tests.py:1175).\n2. A tilde followed by '/', e.g. '/a~/b', is not asserted False. Add it to the same list (tests.py:1175).\nEverything else in the plan is covered. No project file was changed.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "f8a43834-ddf7-4703-a9b8-99c86f5d53d1",
+          "cost": 0.00732608
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-191529-f8a4/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py, with six tests in IsValidTests in tests.py. The full suite (python3 -m unittest, 110 tests) passes. The reviewer should check the regex reuse, the non-string handling, the duplicate test_decide_asked_for_this case, and the stale \"no npm test script\" echo in .sous/scripts/tests.sh.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.hvGopP/home/worktrees/20261212-191529-f8a4-review-1-correctness",
+        "branch": "sous/20261212-191529-f8a4-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.hvGopP/home/worktrees/20261212-191529-f8a4-review-1-tests",
+        "branch": "sous/20261212-191529-f8a4-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.hvGopP/home/worktrees/20261212-191529-f8a4-review-2-correctness",
+        "branch": "sous/20261212-191529-f8a4-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.hvGopP/home/worktrees/20261212-191529-f8a4-review-2-tests",
+        "branch": "sous/20261212-191529-f8a4-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 36,
+      "at": "2026-12-13T00:35:25.452Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

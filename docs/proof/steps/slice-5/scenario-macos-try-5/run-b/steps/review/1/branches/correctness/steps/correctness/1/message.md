@@ -1,0 +1,1 @@
+Correctness review of commit 540c4e1 (is_valid): no blockers. The findings are in review.1_correctness_correctness.1/findings.md. The regex matches the rule, non-str input returns False without raising, and the stub matches. The suite passes: 107 tests, run with PYTHONDONTWRITEBYTECODE=1. I changed no project file.

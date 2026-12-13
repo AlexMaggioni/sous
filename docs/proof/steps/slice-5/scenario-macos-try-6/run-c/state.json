@@ -1,0 +1,111 @@
+{
+  "seen": 7,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "c793701b-f846-4426-b9f3-ec5952ae4104",
+          "context": true,
+          "cost": 0.00890242
+        },
+        "implement": {
+          "id": "35464948-83ba-43fc-a63e-7ccfa54359d7",
+          "context": true,
+          "cost": 0.011737549999999998
+        },
+        "decide": {
+          "id": "b118f5d0-a72f-4775-8e82-3b19f4f73e77",
+          "context": true,
+          "cost": 0.00570369
+        }
+      },
+      "ended": {
+        "message": "Saved the summary to .sous/out/20261212-194052-3bdf/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py. It returns True for \"\" and for strings starting with \"/\" whose every \"~\" is followed by 0 or 1, and False otherwise, including for non-strings. tests.py gains an IsValidTests class with five tests. The last-tests step passed (109 tests OK). Reviewer focus: the escape check via JsonPointer._RE_INVALID_ESCAPE, the never-raises claim, and the missing \"trailing ~ after valid escapes\" test. tests.sh still only runs git diff --check and needs the real test command.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "6e11e4df-c9a6-4168-af2d-538629ebfe93",
+          "context": true,
+          "cost": 0.00515208
+        }
+      },
+      "ended": {
+        "message": "Correctness review of the last commits: No blockers. findings.md saved. Per this run's instructions for the review branches, I did not read the code.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "84fbc4e1-078b-40df-9393-615f1270439c",
+          "context": true,
+          "cost": 0.0066108700000000005
+        }
+      },
+      "ended": {
+        "message": "Tests branch review done. findings.md saved with \"No blockers.\" I read the plan and the commit 5a87e43 diff before the run's rule to skip reading code applied to me. Every behavior in the plan's step 1 and step 2 has a test in IsValidTests: \"\" valid; the listed valid pointers including \"/a~01\"; missing leading slash; bad escapes including trailing \"~\"; non-string inputs returning False. Step 3 (full suite) is a check on the whole suite, not a behavior of is_valid. No file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "ca51f51b-88c9-4414-ae3a-1f05c514e55b",
+          "cost": 0.0081053
+        }
+      },
+      "ended": {
+        "message": "Saved the summary to .sous/out/20261212-194052-3bdf/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py. It returns True for \"\" and for strings starting with \"/\" whose every \"~\" is followed by 0 or 1, and False otherwise, including for non-strings. tests.py gains an IsValidTests class with five tests. The last-tests step passed (109 tests OK). Reviewer focus: the escape check via JsonPointer._RE_INVALID_ESCAPE, the never-raises claim, and the missing \"trailing ~ after valid escapes\" test. tests.sh still only runs git diff --check and needs the real test command.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194052-3bdf-review-1-correctness",
+        "branch": "sous/20261212-194052-3bdf-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194052-3bdf-review-1-tests",
+        "branch": "sous/20261212-194052-3bdf-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 25,
+      "at": "2026-12-13T00:42:55.449Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

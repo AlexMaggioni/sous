@@ -1,0 +1,111 @@
+{
+  "seen": 7,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 1,
+        "review": 1,
+        "decide": 1,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "29d68f8b-51a0-4d22-be87-2cef1d78d939",
+          "context": true,
+          "cost": 0.01063239
+        },
+        "implement": {
+          "id": "2cd10e1d-9368-416c-b6f0-7d998f8d8609",
+          "context": true,
+          "cost": 0.011032529999999999
+        },
+        "decide": {
+          "id": "ea4738f8-4fd0-4f34-bcfc-f11516c55121",
+          "context": true,
+          "cost": 0.00655994
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-194051-3457/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py (non-str input returns False; strings are checked with a fullmatch regex), a stub line in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The last test run was 108 tests, all OK. The implement step's sleep-60 check could not be confirmed from this step. Reviewer should check the regex, the non-str behavior, the stub line, and the sous setup files in commit 33f2727, which are outside the ticket.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "9b0e2554-5122-46ba-a8fe-bf969ab75c02",
+          "context": true,
+          "cost": 0.00877366
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 917b6f8 (is_valid): no blockers. Findings are in .sous/out/20261212-194051-3457/review.1_correctness_correctness.1/findings.md. The regex is correct for the spec, non-str input returns False, and the full suite passes (108 tests). Edge cases agree with the JsonPointer parser. No project files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "b0d9b6e8-d1fe-4c68-9c22-39812ffea2bf",
+          "context": true,
+          "cost": 0.009776890000000002
+        }
+      },
+      "ended": {
+        "message": "Test review of commit 917b6f8 (is_valid) is done. Findings are saved in .sous/out/20261212-194051-3457/review.1_tests_tests.1/findings.md. No project file was changed.\n\nNo blockers. Gaps, each with its location in tests.py:\n1. Valid escape at the end of a pointer is untested (tests.py:1073-1076, VALID). Add `/a~0` and `/a~1`. The pattern's boundary is not checked.\n2. Adjacent escapes are partly untested (same lines). Add `/~00`, which is a `~0` escape then a literal `0`.\n3. A bad `~` after a valid escape is untested (tests.py:1077-1079, INVALID). Add `/a~0~` and `/a~1~2`.\n4. \"Never raises\" is checked only for a fixed list of non-str values (tests.py:1091-1095). A str subclass is not covered.\n5. The stub line in jsonpointer-stubs/__init__.pyi has no test. The plan's ast.parse check does not verify the signature.\n\nGaps 1 and 3 are the ones to add before shipping. The rest of the plan's behaviors are covered: valid and invalid cases, non-str inputs, agreement with JsonPointer, and doctests.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "787c2837-99c6-49d1-a189-84642da076c5",
+          "cost": 0.00827541
+        }
+      },
+      "ended": {
+        "message": "Summary saved to .sous/out/20261212-194051-3457/wrap-up.1_summary.1/summary.md. The branch adds is_valid(pointer) to jsonpointer.py (non-str input returns False; strings are checked with a fullmatch regex), a stub line in jsonpointer-stubs/__init__.pyi, and an IsValidTests class in tests.py. The last test run was 108 tests, all OK. The implement step's sleep-60 check could not be confirmed from this step. Reviewer should check the regex, the non-str behavior, the stub line, and the sous setup files in commit 33f2727, which are outside the ticket.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-3457-review-1-correctness",
+        "branch": "sous/20261212-194051-3457-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-3457-review-1-tests",
+        "branch": "sous/20261212-194051-3457-review-1-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 26,
+      "at": "2026-12-13T00:42:58.081Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

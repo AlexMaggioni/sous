@@ -1,0 +1,9 @@
+{
+  "kind": "approval",
+  "startedAt": "2026-12-12T23:58:37.256Z",
+  "from": "plan.1",
+  "turns": 0,
+  "endedAt": "2026-12-13T00:00:48.980Z",
+  "exit": "approve",
+  "to": "implement"
+}

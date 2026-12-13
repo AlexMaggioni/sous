@@ -1,0 +1,5 @@
+is_valid(pointer) is implemented in jsonpointer.py, with a stub in jsonpointer-stubs/__init__.pyi and a new IsValidTests class in tests.py. Decide asked for test_decide_asked_for_this, so that test is in tests.py and checks is_valid('/a~') is False.
+
+Tests run: `python3 -m unittest tests.IsValidTests -v` gives 5 tests, all OK. `python3 -m unittest` gives 109 tests, all OK. `sh .sous/scripts/tests.sh` gives the same 109 OK. `git diff --check` is clean.
+
+Not done: the commit. My `git commit` was denied by the auto-mode permission classifier, so the three changed files are still uncommitted in the worktree. I did not retry the commit another way. The commit message is ready: "Add is_valid(pointer) to check a JSON pointer string", with the Co-Authored-By line for Haiku 5.5. Someone with commit permission needs to commit these files on sous/20261212-193621-296a, or allow the commit so the next entry can do it.

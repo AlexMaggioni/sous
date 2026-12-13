@@ -1,0 +1,19 @@
+--- /private/tmp/claude-501/s/217604298411/scratchpad/scenario-try-2.sh	2026-12-12 19:05:19
++++ scenario.sh	2026-12-12 19:10:54
+@@ -272,8 +272,14 @@
+ approve "$RUN_B"
+ DIR_B=$(run_dir "$RUN_B")
+ T_B=$(entry_dir "$RUN_B" implement.1)/transcript.jsonl
+-# in_the_sleep: implement.1's last tool line is its shell call of the minute, with no result yet.
+-in_the_sleep() { jq -s -e 'map(select(.kind=="toolCall" or .kind=="toolResult")) | length > 0 and (last | .kind=="toolCall" and .toolName=="Bash" and (.text|test("time.sleep\\(60\\)")))' "$T_B"; }
++# in_the_sleep: implement.1 made its shell call of the minute, and that call has no result yet. The
++# agent may send other calls in the same batch, so the shell call need not be the last tool line:
++# from the shell call on, fewer results than calls have come back.
++in_the_sleep() {
++  jq -s -e 'map(select(.kind=="toolCall" or .kind=="toolResult"))
++    | (map(.kind=="toolCall" and .toolName=="Bash" and (.text|test("time.sleep\\(60\\)"))) | index(true)) as $i
++    | $i != null and (.[$i:] | (map(select(.kind=="toolCall")) | length) > (map(select(.kind=="toolResult")) | length))' "$T_B"
++}
+ if poll 900 in_the_sleep; then
+   ok "implement.1 of B is in the middle of its shell call of a minute: $(jq -c 'select(.kind=="toolCall")' "$T_B" | tail -1 | cut -c1-160)"
+   pid=$(jq -r .pid "$DIR_B/run.json")

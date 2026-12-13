@@ -1,0 +1,1 @@
+Ship is false. Blocker: Add one more test of is_valid. The review findings (correctness: no blockers; tests: no blockers) did not decide this. The run's decide rule sends the work back with this one blocker whatever the findings say. verdict.json is saved at .sous/out/20261212-185819-b996/decide.3/verdict.json.

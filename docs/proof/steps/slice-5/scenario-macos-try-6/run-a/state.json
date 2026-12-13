@@ -1,0 +1,157 @@
+{
+  "seen": 6,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "ac0eae3f-7a7a-4d43-8192-b92e22beaa98",
+          "context": true,
+          "cost": 0.01004308
+        },
+        "implement": {
+          "id": "44ca44c5-1666-4fac-bbf6-8e036f4e8753",
+          "context": true,
+          "cost": 0.01277841
+        },
+        "decide": {
+          "id": "d63c2f32-f38f-4044-8bf8-ab03f98bac8a",
+          "context": true,
+          "cost": 0.005578860000000001
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md in .sous/out/20261212-194051-1609/wrap-up.1_summary.1/. is_valid(pointer) is in jsonpointer.py with IsValidTests in tests.py, including test_decide_asked_for_this. Python unittest runs 108 tests, all OK. Reviewer should check the regex, the non-string handling, and that tests.sh still does not run the Python tests.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "a6bfd149-4ba7-413e-aa24-b0813f1d2aef",
+          "context": true,
+          "cost": 0.00674516
+        }
+      },
+      "ended": {
+        "message": "Correctness review of cb733b6 (is_valid): no blockers. The function matches the plan and the ticket. The full suite passes (107 tests, OK). Findings are saved in .sous/out/20261212-194051-1609/review.1_correctness_correctness.1/findings.md. No project files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "f5b850e7-7a4f-4004-bf19-190375b4b3f2",
+          "context": true,
+          "cost": 0.00826613
+        }
+      },
+      "ended": {
+        "message": "Review of the tests for is_valid (commit cb733b6): No blockers. Every behavior in plan/plan.md steps 1 and 2 has a test in IsValidTests: the valid cases, the invalid cases, non-string input returning False, and the doctests run through load_tests. The full suite passes (107 tests, OK). Non-blocking gaps not in the plan: \"/a~/b\", \"/a\\n\", \"/~10\" and \"/a~01\" have no test. Findings saved to .sous/out/20261212-194051-1609/review.1_tests_tests.1/findings.md. No project file was changed.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "59f7e1d9-a986-46f8-8492-a8fe5b39b774",
+          "context": true,
+          "cost": 0.006860190000000001
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commits cb733b6 and 44fe46d against plan/plan.md: no blockers. The full suite runs 108 tests, all OK. I also checked edge cases (trailing newline, lone \"~\", \"/~\\n\", a lone surrogate, \"/a~1\") and non-string input; all return the expected values without raising. Findings are saved at .sous/out/20261212-194051-1609/review.2_correctness_correctness.1/findings.md. No project files were changed.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "78a6fe35-4f80-4f27-b7f0-1ea17b08d6ad",
+          "context": true,
+          "cost": 0.00940539
+        }
+      },
+      "ended": {
+        "message": "Review of the is_valid tests is saved in findings.md under .sous/out/20261212-194051-1609/review.2_tests_tests.1. The suite passes (108 tests, OK) and no project file changed.\n\nNot covered by any test:\n1. A trailing newline. \"/a\\n\" should be True and \"/a~\\n\" False. jsonpointer.py line 448 uses re.fullmatch on purpose, and no test pins it.\n2. A newline inside the pointer, e.g. \"/a\\n/b\" (True).\n3. Tildes in longer runs, e.g. \"/a~10\" and \"/a~01\" (both True).\n4. Non-ASCII input, e.g. \"/é\" (True).\n\nItems 1 and 3 are the ones most likely to hide a regression. Nothing blocks the ticket's stated behavior.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "d116ca93-674d-4096-850a-99dd376b4fb3",
+          "cost": 0.00743237
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md in .sous/out/20261212-194051-1609/wrap-up.1_summary.1/. is_valid(pointer) is in jsonpointer.py with IsValidTests in tests.py, including test_decide_asked_for_this. Python unittest runs 108 tests, all OK. Reviewer should check the regex, the non-string handling, and that tests.sh still does not run the Python tests.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-1-correctness",
+        "branch": "sous/20261212-194051-1609-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-1-tests",
+        "branch": "sous/20261212-194051-1609-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-2-correctness",
+        "branch": "sous/20261212-194051-1609-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.oTwZhU/home/worktrees/20261212-194051-1609-review-2-tests",
+        "branch": "sous/20261212-194051-1609-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 35,
+      "at": "2026-12-13T00:43:30.779Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

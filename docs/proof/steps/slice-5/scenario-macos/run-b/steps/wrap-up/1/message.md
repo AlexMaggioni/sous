@@ -1,0 +1,1 @@
+Summary written to .sous/out/20261212-194459-6980/wrap-up.1_summary.1/summary.md. Added is_valid(pointer) to jsonpointer.py with IsValidTests in tests.py (commit 0475879). The suite runs 108 tests, all passing. The sous setup commit fda7048 is outside the ticket. tests.sh prints a stale notice about only running git diff --check, though its last line already runs the tests.

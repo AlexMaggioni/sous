@@ -1,0 +1,4 @@
+ jsonpointer-stubs/__init__.pyi |  1 +
+ jsonpointer.py                 | 25 +++++++++++++++++++++++++
+ tests.py                       | 36 +++++++++++++++++++++++++++++++++++-
+ 3 files changed, 61 insertions(+), 1 deletion(-)

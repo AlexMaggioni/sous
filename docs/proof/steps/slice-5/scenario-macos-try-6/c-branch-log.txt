@@ -1,0 +1,1 @@
+5a87e43 Add is_valid() to check JSON pointer syntax

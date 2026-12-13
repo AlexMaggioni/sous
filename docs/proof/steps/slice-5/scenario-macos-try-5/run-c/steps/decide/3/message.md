@@ -1,0 +1,1 @@
+Ship is false. Blocker: Add one more test of is_valid. Verdict saved at .sous/out/20261212-193622-ee3f/decide.3/verdict.json.

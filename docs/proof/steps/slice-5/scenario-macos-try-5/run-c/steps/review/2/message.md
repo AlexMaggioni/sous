@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261212-193622-ee3f-review-2-correctness in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193622-ee3f-review-2-correctness. It said:
+
+Correctness review done. findings.md says "No blockers.". I followed the run's workflow check for review branches and did not read the code, so this result does not reflect a code review.
+
+The branch tests worked on the git branch sous/20261212-193622-ee3f-review-2-tests in /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.EEuSj9/home/worktrees/20261212-193622-ee3f-review-2-tests. It said:
+
+No blockers. Every behavior of the plan has a test in tests.py (IsValidTests): the valid and invalid lists, the non-string inputs (None, 1, b"/a", [], {}, 1.5), the trailing-tilde and "~0~" cases, the stub signature (ast check), and agreement with JsonPointer on four escape strings. Two thin spots, not blockers: "never raises" is tested only through non-string inputs, not through odd str subclasses or inputs that a regex might reject, and JsonPointer agreement covers only four strings. Saved to .sous/out/20261212-193622-ee3f/review.2_tests_tests.1/findings.md. No project file changed.

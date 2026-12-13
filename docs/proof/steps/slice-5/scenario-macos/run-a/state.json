@@ -1,0 +1,157 @@
+{
+  "seen": 7,
+  "frames": {
+    "": {
+      "counts": {
+        "plan": 1,
+        "approve-plan": 1,
+        "implement": 2,
+        "review": 2,
+        "decide": 2,
+        "wrap-up": 1
+      },
+      "extra": {},
+      "sessions": {
+        "plan": {
+          "id": "fff4a31c-fb27-423c-b49c-982bcbde1f99",
+          "context": true,
+          "cost": 0.01147626
+        },
+        "implement": {
+          "id": "a8609b56-8c90-4e02-891a-5b6349a02988",
+          "context": true,
+          "cost": 0.01401127
+        },
+        "decide": {
+          "id": "bb408a22-d6fb-40ac-9ed8-cb9a9dd8689c",
+          "context": true,
+          "cost": 0.07541260000000001
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md in .sous/out/20261212-194459-23a5/wrap-up.1_summary.1/. It covers the is_valid change in jsonpointer.py, the stub line, the new IsValidTests class in tests.py, the .sous run files, the test result (109 tests OK), and what the reviewer should check first, including that tests.sh still needs a real test command.",
+        "entry": "wrap-up.1"
+      }
+    },
+    "review.1/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "a956c1ff-c338-4063-8ce8-e07d4bf05bc2",
+          "context": true,
+          "cost": 0.007850150000000002
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commit 03b8811 (is_valid): no blockers. Findings are in review.1_correctness_correctness.1/findings.md. Checked against plan steps 1, 2, 3 and 5. The regex matches RFC 6901 syntax, and a non-str guard means it never raises. A 200,000-case random fuzz found no disagreement with JsonPointer construction. python3 -munittest passes (108 tests). Plan step 4 (test_decide_asked_for_this) is absent, as expected unless decide asks for it. No project files were changed.",
+        "entry": "review.1/correctness/correctness.1"
+      }
+    },
+    "review.1/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "569425ac-e8c0-402d-9122-c3bdd3dc806b",
+          "context": true,
+          "cost": 0.00670102
+        }
+      },
+      "ended": {
+        "message": "No blockers. Every behavior in the plan is covered by IsValidTests in tests.py: empty string, leading slash, ~0/~1 escapes, invalid ~ cases, non-string input, and agreement with JsonPointer. Findings are in .sous/out/20261212-194459-23a5/review.1_tests_tests.1/findings.md. Plan step 4 (test_decide_asked_for_this) is not present; it is needed only if decide asks for it.",
+        "entry": "review.1/tests/tests.1"
+      }
+    },
+    "review.2/correctness": {
+      "counts": {
+        "correctness": 1
+      },
+      "extra": {},
+      "sessions": {
+        "correctness": {
+          "id": "1a93f9c0-cb12-4802-a5af-9dab66d3a68e",
+          "context": true,
+          "cost": 0.008539460000000002
+        }
+      },
+      "ended": {
+        "message": "Correctness review of commits 03b8811 and 23291c5: no blockers. findings.md is saved in the review.2_correctness_correctness.1 output folder. is_valid in jsonpointer.py:128-147 matches the plan: non-str input returns False, the regex is fullmatch with disjoint alternatives, and nothing can raise. python3 -m unittest passes (109 tests, OK). No project file was changed.",
+        "entry": "review.2/correctness/correctness.1"
+      }
+    },
+    "review.2/tests": {
+      "counts": {
+        "tests": 1
+      },
+      "extra": {},
+      "sessions": {
+        "tests": {
+          "id": "1ad7598a-9cae-46a5-907b-b31ed86ff513",
+          "context": true,
+          "cost": 0.010162370000000002
+        }
+      },
+      "ended": {
+        "message": "Tests review done. No blockers: every behavior in plan/plan.md has a test in IsValidTests (tests.py): the valid and invalid lists, non-string input returning False, and agreement with JsonPointer. Findings are in .sous/out/20261212-194459-23a5/review.2_tests_tests.1/findings.md. No project file changed. I did not append to notes.md because the shell was denied.",
+        "entry": "review.2/tests/tests.1"
+      }
+    },
+    "wrap-up.1": {
+      "counts": {
+        "last-tests": 1,
+        "summary": 1
+      },
+      "extra": {},
+      "sessions": {
+        "summary": {
+          "id": "3488c68c-d571-4bdc-972b-c552564ab0fb",
+          "cost": 0.00669377
+        }
+      },
+      "ended": {
+        "message": "Wrote summary.md in .sous/out/20261212-194459-23a5/wrap-up.1_summary.1/. It covers the is_valid change in jsonpointer.py, the stub line, the new IsValidTests class in tests.py, the .sous run files, the test result (109 tests OK), and what the reviewer should check first, including that tests.sh still needs a real test command.",
+        "entry": "wrap-up.1/summary.1"
+      }
+    }
+  },
+  "branches": {
+    "review.1/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-1-correctness",
+        "branch": "sous/20261212-194459-23a5-review-1-correctness"
+      }
+    },
+    "review.1/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-1-tests",
+        "branch": "sous/20261212-194459-23a5-review-1-tests"
+      }
+    },
+    "review.2/correctness": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-2-correctness",
+        "branch": "sous/20261212-194459-23a5-review-2-correctness"
+      }
+    },
+    "review.2/tests": {
+      "worktree": {
+        "folder": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos.eQgsPY/home/worktrees/20261212-194459-23a5-review-2-tests",
+        "branch": "sous/20261212-194459-23a5-review-2-tests"
+      }
+    }
+  },
+  "outbox": [
+    {
+      "seq": 37,
+      "at": "2026-12-13T00:47:31.501Z",
+      "kind": "status",
+      "frame": "",
+      "status": "done"
+    }
+  ]
+}

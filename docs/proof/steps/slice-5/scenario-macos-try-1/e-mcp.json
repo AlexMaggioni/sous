@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "sous2": {
+      "command": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/global/bin/sous2",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "SOUS_HOME": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/home",
+        "PATH": "/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-scenario-macos-try-1.Rk5EM4/global/bin:/Users/alexmaggioni/.paradev/bin:/Users/alexmaggioni/.bun/bin:/Users/alexmaggioni/.antigravity/antigravity/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/Library/TeX/texbin:/Users/alexmaggioni/.bun/bin:/Users/alexmaggioni/.antigravity/antigravity/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/sbin:/Users/alexmaggioni/.local/bin"
+      }
+    }
+  }
+}

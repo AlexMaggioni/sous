@@ -1,0 +1,4 @@
+9c9
+< exec git diff --check
+---
+> exec python3 -m unittest
