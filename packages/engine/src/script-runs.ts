@@ -15,7 +15,7 @@ import type { ScriptEvent } from "@sous-run/sdk";
 import { filesToRead } from "./artifacts.js";
 import { beginBranch } from "./branches.js";
 import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
-import { runEnv, secretsEnv } from "./env.js";
+import { namedSecrets, runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import type { Ctx, Live, Outcome } from "./machine.js";
@@ -224,7 +224,7 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${key}.`);
   const folder = folderOf(ctx.record.folder, ctx.state, key);
   startOut(folder, ctx.record.id, key);
-  const env = { ...scriptEnv(ctx.record, ctx.run, folder, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
+  const env = { ...scriptEnv(ctx.record, ctx.run, folder, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)), ...namedSecrets(ctx.home.secrets, step.secrets ?? []) };
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;

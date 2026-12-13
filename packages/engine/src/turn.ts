@@ -37,7 +37,7 @@
 import { join } from "node:path";
 import { filesToRead } from "./artifacts.js";
 import { addUsage, appendInput, appendTranscript, updateEntry, writeInput, type HistoryLine, type Usage } from "./entries.js";
-import { fillServers, runEnv } from "./env.js";
+import { fillServers, namedSecrets, runEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import { helpersPart, helperName, openHelpers, starterName } from "./helpers.js";
@@ -211,7 +211,8 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
     return { ...line, text: `${shaped.note}\n\n${shaped.prompt}` };
   };
 
-  const env = { ...runEnv(ctx.record), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
+  // The named secrets come after the env file's, so a ${NAME} of an MCP server reads the secret (triggers design 8.4).
+  const env = { ...runEnv(ctx.record), ...namedSecrets(ctx.home.secrets, settings.secrets ?? []), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
   const folder = key === OVERSEER ? ctx.record.folder : folderOf(ctx.record.folder, ctx.state, key);
   const place = placeFor(ctx, key);
   let sessionId: string | undefined;

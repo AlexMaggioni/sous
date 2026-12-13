@@ -51,6 +51,11 @@
         }
       }
     },
+    "secrets": {
+      "description": "Names of secrets in ~/.sous/secrets.env the session gets as variables. ${NAME} in an MCP server's env or headers can name one.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+    },
     "avatar": {
       "description": "{ shape, color }: how the page draws the agent. A key left out is picked from the agent's name.",
       "type": "object",
