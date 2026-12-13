@@ -33,9 +33,10 @@ const SCOPE = "@sous-run";
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
  *  its client. triggers turns outside events into runs, through the server's API only. dispatcher
  *  decides which run begins when, under caps, and knows runs only as ids with groups. connector
- *  holds the protocol a connector program speaks, and the helper to write one. Each connector-*
- *  package is a connector program for one service. view is the page the server sends, which
- *  reads the runs through the sdk. */
+ *  holds the protocol a connector program speaks, the helper to write one, runConnector, which
+ *  starts one for the triggers part and the kit, and the kit. Each connector-* package is a
+ *  connector program for one service. view is the page the server sends, which reads the runs
+ *  through the sdk. */
 const PACKAGES = [
   "cli",
   "connector",
