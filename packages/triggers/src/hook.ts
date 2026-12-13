@@ -1,0 +1,54 @@
+// The part's hook for /hooks/<project>/<trigger> (triggers design 4.2), where <project> is the
+// first 8 hex characters of the SHA-256 of the project's real path. The project is one of those
+// on.json names, and the trigger one of its file. Each answer of the table in 4.2 comes with its
+// log line or none, and a delivery taken answers 202 once the pipeline knows its outcome.
+
+import type { TriggerOutcome } from "@sous-run/sdk";
+import type { Context } from "./calls.js";
+import { projectHash } from "./home.js";
+import { type HookCall, proofProblem, webhookDelivery } from "./webhook.js";
+
+/** A hook's answer. */
+interface Answer {
+  status: number;
+  json: unknown;
+}
+
+/** The answer to an address that matches no trigger. It logs nothing, since no trigger matched. */
+const NO_HOOK: Answer = { status: 404, json: { error: "No trigger takes this hook." } };
+
+/** Answers a request under /hooks/. `path` is the path after /hooks/. */
+export async function hook(context: Context, call: HookCall): Promise<Answer> {
+  if (call.path.length !== 2) return NO_HOOK;
+  const [hash, name] = call.path as [string, string];
+  const project = [...new Set(context.store.on().map((entry) => entry.project))].find((one) => projectHash(one) === hash);
+  if (project === undefined) return NO_HOOK;
+  const file = context.files.of(project);
+  const trigger = file.triggers.find((one) => one.name === name);
+  if (!trigger) return NO_HOOK;
+
+  /** Logs a line without a delivery, and answers `told`, the log's sentence unless given. */
+  const answer = (status: number, outcome: TriggerOutcome, why: string, told = why): Answer => {
+    context.store.log({ at: context.now().toISOString(), project, trigger: name, outcome, why });
+    return { status, json: { outcome, why: told } };
+  };
+  if (file.problems.length) return answer(404, "refused", `${name} does not run, since .sous/triggers.yaml has a problem: ${file.problems.join(" ")}`);
+  if (!context.store.on().some((entry) => entry.project === project && entry.trigger === name)) {
+    return answer(404, "refused", `${name} is off on this machine, and sous trigger on ${name} turns it on.`);
+  }
+  if (trigger.source === "clock") return answer(404, "refused", `${name} is a clock trigger, and a clock takes no webhook.`);
+  if (trigger.poll !== undefined) return answer(404, "refused", `${name} is a connector trigger with poll, and a trigger that polls takes no webhook.`);
+  if (!trigger.webhook) return answer(503, "error", `${name} is a connector trigger that receives webhooks, and this sous cannot hand them to a connector yet.`);
+  if (call.method !== "POST") return answer(405, "refused", `A webhook takes POST, not ${call.method}.`);
+  const problem = proofProblem(trigger.webhook, call, context.secrets());
+  if (problem) return answer(401, "refused", problem, "The request does not prove its sender.");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(call.body.toString("utf8")) as unknown;
+  } catch {
+    return answer(400, "refused", "The body is not JSON.");
+  }
+  const delivery = webhookDelivery(trigger, call, raw, context.now());
+  const line = await context.pipeline.take({ project, hash }, trigger, delivery);
+  return { status: 202, json: line.run === undefined ? { outcome: line.outcome } : { outcome: line.outcome, run: line.run } };
+}
