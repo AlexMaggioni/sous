@@ -2587,3 +2587,59 @@ by rewriting the commits, and the second round found none.
 `pnpm test` passed on 5113a1d3: the architecture test 14 of 14, sdk 13, harnesses 368, view 512,
 engine 443 and cli 96, with the pack test skipped. The pack test, run with `SOUS_PACK=1`, passed 5
 of 5 on the same code before its rebase, which brought in only lines of this file.
+
+### Slice 6
+
+The brief asks for the final scenario again after the switch, since the first pass ran before the
+old code was deleted. A QA agent that wrote none of the code copied slice 5's script to
+`docs/proof/steps/slice-6/scenario.sh` and ran it on 5113a1d3, with the same steps, tickets and
+models: decide on sonnet at low effort, every other step on haiku at low effort. The copy renames
+`sous2` to `sous`, its MCP server and tools, and adds checks. It removes none.
+`from-slice-5.diff` shows each change. It passed all seven gates on macOS and on Linux, with 144
+checks on each, on its first full try.
+
+| Gate | macOS | Linux | Checks on each |
+| --- | --- | --- | --- |
+| 1. The shipped ticket workflow, as `sous init` wrote it, on a real repository | Passed | Passed | 69 |
+| 2. Two runs at once | Passed | Passed | 2 |
+| 3. A run killed and resumed ends done | Passed | Passed | 13 |
+| 4. A run reaches a cap and blocks | Passed | Passed | 10 |
+| 5. An agent edits its handoff script and the handoff still fails | Passed | Passed | 13 |
+| 6. The result arrives with its artifacts | Passed | Passed | 21 |
+| 7. An outside agent drives a run through the MCP server | Passed | Passed | 16 |
+
+Rerun with `bash docs/proof/steps/slice-6/scenario.sh` on macOS, and with
+`bash docs/proof/steps/slice-6/linux/run.sh` for Linux. The logs are `scenario-macos.log` and
+`scenario-linux.log`, and the runs' files are in `scenario-macos/` and `scenario-linux/`.
+
+Gate 1 has ten checks more than slice 5. They check decision 127: each of run A's ten agent
+entries ran in `bypassPermissions`. sous's transcript holds no line with the mode, so the check
+reads `permissionMode` from Claude Code's own session file. The check before the install that no
+`sous` was on the PATH became one after it, that a new shell's `sous` is the installed one, since
+the owner's sous 0.2.0 is on the PATH.
+
+On macOS the runs were A 20261212-215048-eaec, B 20261212-215048-e41f, C 20261212-215048-c357
+and D 20261212-215049-1340, with E driven by `claude -p`. Runs A and B had agents at work at the
+same time in 13 pairs of entries. On Linux, runs A to D started at 20261213-0255. The token
+reached the container only through an env file, deleted after, and none of the proof's 519 files
+holds it.
+
+The owner's skill links are named `sous` too. The script saved where each one points before the
+install, and its exit trap uninstalled sous's copies and put each link back. It then checked each
+against the record, and a difference would fail the script. A dry run with no agent turns,
+`scenario-macos-no-turn.log`, proved that first. After each full run, the three links pointed
+where they did before. Nothing listened on port 4318, and the owner's sous 0.2.0 was not
+touched.
+
+The one failed try was the first dry run, `scenario-macos-no-turn-try-1.log`. The script's
+`command -v sous` found its own shell function named `sous`, and the check now uses `type -P`.
+
+What the QA found outside the gates:
+
+- `sous skill install` refused the owner's Claude Code place, a link to `~/.claude/skills/sous`,
+  which is itself a link to a checkout's skill folder. Install reads one hop of a link, so it
+  took the place for something sous did not put there. The script moved it aside before the
+  install. Ticket 16 follows the whole chain.
+- `sous doctor` says Codex is ready. Codex did not run, since its live proof comes after the
+  factory.
+- `VERSION` reads 0.2.0 at 5113a1d3. `pnpm release` sets it.
