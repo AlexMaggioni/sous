@@ -8,10 +8,10 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runKit } from "../src/kit.js";
-import { assertFails, caseOf, failedChecks, fixture, recordingsOf, recordingsWith } from "./helpers/kit.js";
+import { GOOD_RECORDINGS, assertFails, caseOf, failedChecks, fixture, recordingsOf, recordingsWith } from "./helpers/kit.js";
 
 test("check 6 fails when the connector accepts the case with its proof left out", async () => {
-  const report = await runKit({ folder: fixture("lenient") });
+  const report = await runKit({ folder: fixture("lenient"), recordings: GOOD_RECORDINGS });
   assertFails(report, 6, /^03-receive-labeled\.json, check 6: The connector accepted the case with its proof left out\.$/);
   assert.deepEqual(failedChecks(report), [6]);
 });
