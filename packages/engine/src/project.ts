@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { joined, unreadable } from "./errors.js";
-import { readDefaults, type Defaults, type HomePaths } from "./home.js";
+import { isConcurrency, readConfig, readDefaults, type Defaults, type HomePaths } from "./home.js";
 import { readCopy } from "./workflow.js";
 
 /** The sentence of design 3.5 for a workflow file of sous 0.2.0. */
@@ -77,6 +77,8 @@ export interface ProjectConfig {
   copy: string[];
   setup?: string;
   teardown?: string;
+  /** How many runs of the project may work at once. */
+  concurrency?: number;
 }
 
 /**
@@ -116,7 +118,31 @@ export function readProjectConfig(project: string, problems: string[]): ProjectC
     else if (!isFile(join(project, path))) problems.push(`\`${key}\` in ${file} names ${path}, which is not there.`);
     else config[key] = path;
   }
+  if (values.concurrency !== undefined) {
+    if (isConcurrency(values.concurrency)) config.concurrency = values.concurrency;
+    else problems.push(`\`concurrency\` in ${file} must be a whole number of at least 1.`);
+  }
   return config;
+}
+
+/** The cap of a project when neither its .sous/config.json nor the person's config.json sets one. */
+const CAP = 3;
+
+/**
+ * How many runs of the project may work at once (triggers design 9.5): `concurrency` in its
+ * .sous/config.json, else in the home's config.json, else 3. It is read at each call, so a change
+ * to either file counts at the next start or look. A file that cannot be read, or a bad value,
+ * counts as unset here: the start of a run reports the project's problems, and readConfig the
+ * home's.
+ */
+export function projectCap(home: HomePaths, project: string): number {
+  const own = readProjectConfig(project, [])?.concurrency;
+  if (own !== undefined) return own;
+  try {
+    return readConfig(home).concurrency ?? CAP;
+  } catch {
+    return CAP;
+  }
 }
 
 const git = (project: string, args: string[]): boolean => spawnSync("git", ["-C", project, ...args], { stdio: "ignore" }).status === 0;

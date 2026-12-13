@@ -30,7 +30,7 @@
         "inputs": { "$ref": "#/$defs/inputs" },
         "remote": { "$ref": "#/$defs/remote" },
         "branch": { "$ref": "#/$defs/branch" },
-        "report": { "$ref": "#/$defs/report" },
+        "report": { "$ref": "#/$defs/report", "not": { "$ref": "#/$defs/reportToSource" } },
         "concurrency": { "$ref": "#/$defs/concurrency" }
       }
     },
@@ -46,7 +46,7 @@
         "inputs": { "$ref": "#/$defs/inputs" },
         "remote": { "$ref": "#/$defs/remote" },
         "branch": { "$ref": "#/$defs/branch" },
-        "report": { "$ref": "#/$defs/report" },
+        "report": { "$ref": "#/$defs/report", "not": { "$ref": "#/$defs/reportToSource" } },
         "concurrency": { "$ref": "#/$defs/concurrency" }
       }
     },
@@ -137,6 +137,10 @@
           }
         }
       ]
+    },
+    "reportToSource": {
+      "description": "A report to the source, which only a connector trigger has.",
+      "oneOf": [{ "const": "source" }, { "type": "object", "required": ["to"], "properties": { "to": { "const": "source" } } }]
     },
     "concurrency": { "description": "How many runs of this trigger work at once.", "type": "integer", "minimum": 1 }
   }

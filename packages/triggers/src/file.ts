@@ -128,6 +128,10 @@ function readTrigger(name: string, definition: unknown, say: (sentence: string) 
     }
     READERS[key]!(value, trigger, say);
   }
+  const source = trigger.source;
+  if (trigger.report?.to === "source" && (source === "clock" || source === "webhook")) {
+    say(`report to source is only for a connector trigger, since a ${source} trigger has no service to tell. Give none or a connector.`);
+  }
   return trigger;
 }
 

@@ -5,10 +5,10 @@ name: Release
 #
 # npm takes the packages through trusted publishing: GitHub's OIDC token proves the run is this
 # workflow of this repository, so no npm token is stored. Each of @sous-run/connector,
-# @sous-run/harnesses, @sous-run/sdk, @sous-run/triggers, @sous-run/engine and @sous-run/cli names
-# this repository and release.yml as its trusted publisher on npmjs.com. npm only lets a package
-# that exists have one, so a package's first version is published by hand. CONTRIBUTING.md has the
-# steps.
+# @sous-run/harnesses, @sous-run/sdk, @sous-run/dispatcher, @sous-run/triggers, @sous-run/engine
+# and @sous-run/cli names this repository and release.yml as its trusted publisher on npmjs.com.
+# npm only lets a package that exists have one, so a package's first version is published by hand.
+# CONTRIBUTING.md has the steps.
 on:
   push:
     tags: ["v*"]
@@ -50,7 +50,7 @@ jobs:
           tag="${{ steps.version.outputs.prerelease == 'true' && 'next' || 'latest' }}"
           version="${{ steps.version.outputs.version }}"
           mkdir -p packed
-          for name in connector harnesses sdk triggers engine cli; do
+          for name in connector harnesses sdk dispatcher triggers engine cli; do
             if npm view "@sous-run/$name@$version" version >/dev/null 2>&1; then
               echo "@sous-run/$name@$version is on npm already"
               continue

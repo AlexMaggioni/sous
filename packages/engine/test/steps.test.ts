@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { entryDir, readEntry } from "../src/entries.js";
 import { readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import type { PlanStep } from "../src/plan.js";
 import { agent, exit, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, repliesOf, world, type FakeRule } from "./helpers/world.js";

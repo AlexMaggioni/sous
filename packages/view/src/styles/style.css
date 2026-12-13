@@ -539,6 +539,7 @@ a.chip:hover { background: var(--bg-selected); }
 .run-status b { font-weight: 500; }
 .run-status[data-status="blocked"] b, .run-status[data-status="failed"] b { color: var(--fail); }
 .run-status[data-status="waiting"] b { color: var(--needs-text); }
+.run-status[data-status="queued"] b { color: var(--run); }
 .run-status .reason { min-width: 0; overflow-wrap: anywhere; }
 .artifacts-l { display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
 .artifacts-l .n { color: var(--text-muted); }

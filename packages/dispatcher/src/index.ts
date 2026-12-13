@@ -45,7 +45,8 @@ export interface Claim {
 export interface Dispatcher {
   /**
    * Holds a slot in each group when the request would begin if it were put at the back of the
-   * queue and a look walked it now.
+   * queue and a look walked it now. Given or refused, a claim notes the caps of its groups as the
+   * latest, so a claim released at once sets the caps a look uses and holds nothing.
    */
   claim(groups: Group[]): Claim | undefined;
   /**
