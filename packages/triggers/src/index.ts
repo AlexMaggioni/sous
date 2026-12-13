@@ -10,7 +10,7 @@ import { Lanes } from "./runner.js";
 export interface TriggersOptions {
   /** The clock. Left out, the time now. */
   now?: () => Date;
-  /** How long the doctor waits for a connector's describe, in milliseconds. Left out, 10 seconds. */
+  /** How long the doctor and the reports wait for a connector's describe, in milliseconds. Left out, 10 seconds. */
   describeLimitMs?: number;
   /** The time limit of each call the part makes to the server, such as a run request, in ms. Left out, 2 minutes. */
   requestLimit?: number;

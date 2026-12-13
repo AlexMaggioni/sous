@@ -20,6 +20,7 @@ triggers.
 | `src/hook.ts` | The hook under `/hooks/`: the trigger an address names, and each answer with its log line. |
 | `src/webhook.ts` | A webhook's proof by bearer, token or signature, and the delivery its `map` fills. |
 | `src/reports.ts` | The runs the triggers started: their events read into reports, sent in order and tried again. |
+| `src/report-verbs.ts` | Whether the connector of a trigger with no `report` key reports, from its `describe`, before a run's first report. |
 | `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. `on` installs the npm connectors its triggers run. |
 | `src/doctor.ts` | The doctor's checks of a trigger that is on: each connector it runs answers `describe` within 10 seconds, and each secret its file names is in `secrets.env`. |
 | `src/connector-entry.ts` | The entry of a connector: a local folder's, or an installed npm package's. |
@@ -54,6 +55,6 @@ and its name.
 | `triggers/saved/<key>.jsonl` | The trigger's last 50 deliveries, whole. |
 | `triggers/items.json` | By trigger key, each item a run was made for, with each run's id and when its run request answered. An item whose runs all ended is dropped 30 days after its latest run. |
 | `triggers/reports.json` | Each run the part follows: its trigger, delivery and report target, the count of its events read, and the reports still to send. A file that does not read becomes `reports.json.damaged`. |
-| `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, one per webhook refused, and one per failed report. |
+| `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, one per webhook refused, one per failed report, and one when a connector's `describe` failed at every try of a run's first report. |
 | `secrets.env` | The named secrets a webhook's proof uses, one `NAME=value` per line. The part reads it and never writes it. |
 | `connectors/<name>@<version>/` | An npm connector that `sous trigger on` installed, in its `node_modules`. A scoped name keeps its scope, with a `+` for its slash: `@acme+example@1.2.3`. |

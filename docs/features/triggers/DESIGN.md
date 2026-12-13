@@ -616,6 +616,17 @@ goes into the delivery log as `error`. A report never changes the run. A run kee
 target, settings included, that its trigger had when the run started, so a retry after the file
 changes still uses them.
 
+A trigger with no `report` key reports to its source only when the source's connector reports
+(3.1). Before a run's first report, the part asks the connector `describe` through the trigger's
+lane, with no secret and the doctor's limit of 10 seconds. An answer without `report` drops the
+run's reports with no line in the log. A local connector folder is asked once per run, and an npm
+connector once while the part runs. A `describe` that fails or passes its limit counts as a failed
+try of the run's first report, with no line: the reports wait for the next try, 10 seconds, 1, 5
+and 15 minutes later, and go once it answers. After the fifth failure they are dropped with one
+`error` line, and later runs of that connector whose `describe` fails drop theirs with no line until
+it answers again. A trigger that says `report: source`, or names a connector, is never asked: its
+reports go as above, and a connector without `report` fails each one in the log (choice 45).
+
 The base already raises a desktop notification when a run waits, so an approval in a triggered
 run gives both the `waiting` report and the notification.
 
@@ -993,6 +1004,18 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     The cli then says the server did not answer, while the kit goes on to its end on the server. A
     body that keeps the connection alive would need the server to stream an answer, which no part
     of it does, so the longer limit is the smaller change.
+45. **A trigger with no `report` key asks its connector's `describe` before the run's first
+    report.** Sending to every connector trigger's source gave a connector that only polls a failed
+    report, five tries and five `error` lines for every run. The verbs are asked when the first
+    report would go, since that is when they matter and the call waits its turn in the lane like
+    any other (6.1). A local folder is asked for each run: its files can change between runs, and a
+    run costs far more than one `describe`. An npm connector runs the code of its exact version,
+    which never changes once installed, so its answer is kept while the part runs. A failed
+    `describe` must neither lose a report the connector could take nor log an error per run, so
+    the reports wait through the report's own retry times with no line, and the drop after the
+    last says so once per connector. A connector whose `describe` fails for 21 minutes fails the
+    doctor too. A trigger that names its target is never asked, so a target without `report` shows
+    its errors.
 
 ## 13. Build
 

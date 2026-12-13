@@ -7,10 +7,7 @@ import { connectorsOf } from "./calls.js";
 import { connectorEntry } from "./connector-entry.js";
 import type { Trigger } from "./file.js";
 import { homeFiles, readSecrets, serverEnv } from "./home.js";
-import { callConnector, connectorEnv } from "./runner.js";
-
-/** How long the doctor waits for a connector's describe, in milliseconds. */
-const DESCRIBE_LIMIT_MS = 10_000;
+import { callConnector, connectorEnv, DESCRIBE_LIMIT_MS } from "./runner.js";
 
 /**
  * The checks of one trigger that is on, in the project `project`. The rules:
