@@ -1,6 +1,6 @@
-// The fetch of @sous-run/sdk/node, on node:http with no time limit, and the clients connect gives,
-// which use it. The global fetch of Node.js gives up when an answer's headers take more than 5
-// minutes, and a call such as check-connector can take longer.
+// The fetch of @sous-run/sdk/node, on node:http with a time limit of its own, and the clients
+// connect gives, which use it. The global fetch of Node.js gives up when an answer's headers take
+// more than 5 minutes, and a call such as check-connector can take longer.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ test("httpFetch sends the method, headers and body, and reads the status, header
   assert.equal(typeof httpFetch, "function", "@sous-run/sdk/node exports httpFetch");
   const server = await echo(300);
   try {
-    const answer = await httpFetch!(`${server.url}/api/v1/x?a=1`, { method: "POST", headers: { authorization: "Bearer t", "content-type": "application/json" }, body: '{"path":"/é"}' });
+    const answer = await httpFetch!(`${server.url}/api/v1/x?a=1`, { method: "POST", headers: { authorization: "Bearer t", "content-type": "application/json" }, body: '{"path":"/é"}', limit: 5_000 });
     assert.equal(answer.status, 201);
     assert.equal(answer.ok, true);
     assert.equal(answer.headers.get("X-One"), "1");
