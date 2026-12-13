@@ -37,13 +37,18 @@ import type {
   TranscriptLine,
   TranscriptQuery,
 } from "./contract.js";
-import type { TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
+import type { ConnectorCheckRequest, ConnectorReport, TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
 
 /** What the client gives fetch. */
 export interface FetchInit {
   method: string;
   headers: Record<string, string>;
   body?: string;
+  /**
+   * The most milliseconds the whole answer may take. httpFetch gives up after it, and after 300
+   * seconds when it is left out. The global fetch of Node.js and of browsers ignores it.
+   */
+  limit?: number;
 }
 
 /** What the client reads of fetch's answer. */
@@ -119,6 +124,8 @@ export interface TriggerCalls {
   fire(request: TriggerTestRequest): Promise<TriggerLogLine>;
   /** The delivery log, newest last, with each run's status now. */
   log(query?: TriggerLogQuery): Promise<TriggerLogView[]>;
+  /** Runs the conformance kit on a connector folder and gives its report. A run of a slow connector can take minutes. */
+  checkConnector(request: ConnectorCheckRequest): Promise<ConnectorReport>;
 }
 
 /** The client: one method per call of design 9.3. */
@@ -176,6 +183,13 @@ function runsQueryOf(query: RunsQuery | undefined): string {
 /** The path of a call on run `id`. */
 const runPath = (id: string, call = "") => `/runs/${encodeURIComponent(id)}${call ? `/${call}` : ""}`;
 
+/**
+ * How long the client waits for check-connector: 60 minutes (triggers design 6.4, choice 44). The
+ * kit gives each call of the connector 60 seconds, and calls it once to describe and at most four
+ * times a case. The largest folder of recordings holds 14 cases, so 57 calls, plus a margin.
+ */
+const CHECK_CONNECTOR_MS = 60 * 60_000;
+
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** A client of the server at `url`. */
@@ -184,9 +198,10 @@ export function createClient(options: ClientOptions): Client {
   const fetcher: Fetch = options.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
 
   /** Sends one call and gives its answer, or throws a SousError. */
-  async function send(method: string, path: string, body?: unknown): Promise<FetchResponse> {
+  async function send(method: string, path: string, body?: unknown, limit?: number): Promise<FetchResponse> {
     const headers: Record<string, string> = { authorization: `Bearer ${options.token}` };
     const init: FetchInit = { method, headers };
+    if (limit !== undefined) init.limit = limit;
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -204,7 +219,8 @@ export function createClient(options: ClientOptions): Client {
     throw new SousError(response.status, sentence);
   }
 
-  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => JSON.parse(await (await send(method, path, body)).text()) as T;
+  const call = async <T>(method: string, path: string, body?: unknown, limit?: number): Promise<T> =>
+    JSON.parse(await (await send(method, path, body, limit)).text()) as T;
   const get = <T>(path: string) => call<T>("GET", path);
   const post = <T>(path: string, body: unknown = {}) => call<T>("POST", path, body);
 
@@ -270,6 +286,7 @@ export function createClient(options: ClientOptions): Client {
       test: (request) => post("/triggers/test", request),
       fire: (request) => post("/triggers/fire", request),
       log: (query) => get(`/triggers/log${queryOf(query)}`),
+      checkConnector: (request) => call("POST", "/triggers/check-connector", request, CHECK_CONNECTOR_MS),
     },
   };
 }

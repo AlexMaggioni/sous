@@ -1,0 +1,41 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-standin-event": "unlabeled"
+  },
+  "query": {},
+  "bodyText": "{\"id\":3,\"kind\":\"unlabeled\",\"ticket\":{\"id\":1,\"title\":\"Fix the login\",\"body\":\"The login page fails on Safari.\",\"state\":\"open\",\"labels\":[],\"assignee\":null},\"actor\":{\"name\":\"alice\",\"bot\":false},\"at\":\"2026-12-13T19:12:09.299Z\",\"label\":\"agent\"}",
+  "prove": {
+    "secret": "STAND_IN_WEBHOOK_SECRET",
+    "header": "x-standin-signature",
+    "hmac": "sha256",
+    "prefix": "sha256="
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "3",
+        "kind": "unlabeled",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "alice",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.299Z",
+        "labels": [],
+        "fields": {
+          "state": "open",
+          "label": "agent"
+        }
+      }
+    ]
+  }
+}

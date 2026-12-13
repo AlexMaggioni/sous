@@ -1,11 +1,12 @@
-// A small stand-in for the engine's server, on loopback: it takes POST /api/v1/runs and answers
-// GET /api/v1/runs/<id> and GET /api/v1/runs/<id>/events?after=<n>, as the triggers part calls them
-// through the sdk client. Each test sets how it answers a start, a run's status, results and
-// events, and reads back each start it took and each call it got.
+// A small stand-in for the engine's server, on loopback: it takes POST /api/v1/runs, answers
+// GET /api/v1/runs/<id> and GET /api/v1/runs/<id>/events?after=<n>, and takes
+// POST /api/v1/notifications, as the triggers part calls them through the sdk client. Each test
+// sets how it answers a start, a run's status, results and events, and reads back each start it
+// took, each notification and each call it got.
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { EventView, ResultView, WorkflowStart } from "@sous-run/sdk";
+import type { EventView, NotificationRequest, ResultView, WorkflowStart } from "@sous-run/sdk";
 
 /** How the stand-in answers one start: a status and a JSON body, now or after a promise. */
 export type StartAnswer = { status: number; json: unknown } | Promise<{ status: number; json: unknown }>;
@@ -19,6 +20,8 @@ export interface FakeEngine {
   answer: (start: WorkflowStart, index: number) => StartAnswer;
   /** The status GET /runs/<id> gives for a run. A run not here is gone, a 404. */
   statuses: Map<string, string>;
+  /** Each notification the stand-in took, in order. */
+  notifications: NotificationRequest[];
   /** The named results GET /runs/<id> gives for a run (design 8.5), as a list. A run not here gives none. */
   results: Map<string, ResultView[]>;
   /**
@@ -30,6 +33,8 @@ export interface FakeEngine {
   calls: string[];
   /** Left out, GET /runs/<id> answers at once. Set, it answers once this promise settles. */
   beforeStatus?: () => Promise<void>;
+  /** The runs whose status GET /runs/<id> cannot give: it answers 500 for them. */
+  unreadable: Set<string>;
   close(): Promise<void>;
 }
 
@@ -53,6 +58,8 @@ export async function fakeEngine(): Promise<FakeEngine> {
     starts: [],
     answer: (_start, index) => ({ status: 201, json: { id: `run-${index + 1}` } }),
     statuses: new Map(),
+    notifications: [],
+    unreadable: new Set(),
     results: new Map(),
     events: new Map(),
     calls: [],
@@ -69,10 +76,15 @@ export async function fakeEngine(): Promise<FakeEngine> {
         const { status, json } = await engine.answer(start, index);
         return send(response, status, json);
       }
+      if (request.method === "POST" && url.pathname === "/api/v1/notifications") {
+        engine.notifications.push((await bodyOf(request)) as NotificationRequest);
+        return send(response, 200, { sent: true });
+      }
       const run = /^\/api\/v1\/runs\/([^/]+)(\/events)?$/.exec(url.pathname);
       if (request.method === "GET" && run) {
         const id = decodeURIComponent(run[1]!);
         await engine.beforeStatus?.();
+        if (engine.unreadable.has(id)) return send(response, 500, { error: `The status of ${id} does not read.` });
         const status = engine.statuses.get(id);
         if (status === undefined) return send(response, 404, { error: `There is no run ${id}.` });
         if (run[2]) {

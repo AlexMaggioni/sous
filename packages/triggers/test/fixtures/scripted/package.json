@@ -1,0 +1,8 @@
+{
+  "name": "scripted-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A connector whose polls the triggers part's tests steer with files.",
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

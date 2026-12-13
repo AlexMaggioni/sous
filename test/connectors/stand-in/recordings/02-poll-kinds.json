@@ -1,0 +1,280 @@
+{
+  "verb": "poll",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_TOKEN": "test-token"
+  },
+  "cursor": {
+    "from": "01-poll-baseline.json"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/events?after=1&limit=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "events": [
+            {
+              "id": 2,
+              "kind": "labeled",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "open",
+                "labels": [
+                  "agent"
+                ],
+                "assignee": null
+              },
+              "actor": {
+                "name": "alice",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.295Z",
+              "label": "agent"
+            },
+            {
+              "id": 3,
+              "kind": "unlabeled",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "open",
+                "labels": [],
+                "assignee": null
+              },
+              "actor": {
+                "name": "alice",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.299Z",
+              "label": "agent"
+            },
+            {
+              "id": 4,
+              "kind": "commented",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "open",
+                "labels": [],
+                "assignee": null
+              },
+              "actor": {
+                "name": "bob",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.312Z",
+              "comment": "Please look at this one."
+            },
+            {
+              "id": 5,
+              "kind": "assigned",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "open",
+                "labels": [],
+                "assignee": "carol"
+              },
+              "actor": {
+                "name": "bob",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.325Z",
+              "assignee": "carol"
+            },
+            {
+              "id": 6,
+              "kind": "closed",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "closed",
+                "labels": [],
+                "assignee": "carol"
+              },
+              "actor": {
+                "name": "carol",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.331Z"
+            },
+            {
+              "id": 7,
+              "kind": "reopened",
+              "ticket": {
+                "id": 1,
+                "title": "Fix the login",
+                "body": "The login page fails on Safari.",
+                "state": "open",
+                "labels": [],
+                "assignee": "carol"
+              },
+              "actor": {
+                "name": "alice",
+                "bot": false
+              },
+              "at": "2026-12-13T19:12:09.336Z"
+            },
+            {
+              "id": 8,
+              "kind": "opened",
+              "ticket": {
+                "id": 2,
+                "title": "Bump the deps",
+                "body": "",
+                "state": "open",
+                "labels": [
+                  "chore"
+                ],
+                "assignee": null
+              },
+              "actor": {
+                "name": "deps[bot]",
+                "bot": true
+              },
+              "at": "2026-12-13T19:12:09.341Z"
+            }
+          ],
+          "latest": 8
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "2",
+        "kind": "labeled",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "alice",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.295Z",
+        "labels": [
+          "agent"
+        ],
+        "fields": {
+          "state": "open",
+          "label": "agent"
+        }
+      },
+      {
+        "id": "3",
+        "kind": "unlabeled",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "alice",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.299Z",
+        "labels": [],
+        "fields": {
+          "state": "open",
+          "label": "agent"
+        }
+      },
+      {
+        "id": "4",
+        "kind": "commented",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "bob",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "Please look at this one.",
+        "at": "2026-12-13T19:12:09.312Z",
+        "labels": [],
+        "fields": {
+          "state": "open",
+          "comment": "Please look at this one."
+        }
+      },
+      {
+        "id": "5",
+        "kind": "assigned",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "bob",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.325Z",
+        "labels": [],
+        "fields": {
+          "state": "open",
+          "assignee": "carol"
+        }
+      },
+      {
+        "id": "6",
+        "kind": "closed",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "carol",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.331Z",
+        "labels": [],
+        "fields": {
+          "state": "closed"
+        }
+      },
+      {
+        "id": "7",
+        "kind": "reopened",
+        "item": "stand-in:1",
+        "actor": {
+          "name": "alice",
+          "bot": false
+        },
+        "title": "Fix the login",
+        "body": "The login page fails on Safari.",
+        "at": "2026-12-13T19:12:09.336Z",
+        "labels": [],
+        "fields": {
+          "state": "open"
+        }
+      },
+      {
+        "id": "8",
+        "kind": "opened",
+        "item": "stand-in:2",
+        "actor": {
+          "name": "deps[bot]",
+          "bot": true
+        },
+        "title": "Bump the deps",
+        "at": "2026-12-13T19:12:09.341Z",
+        "labels": [
+          "chore"
+        ],
+        "fields": {
+          "state": "open"
+        }
+      }
+    ],
+    "cursor": "8"
+  }
+}

@@ -660,8 +660,9 @@ export interface HoldRequest {
 
 /**
  * The answer of POST /runs/<id>/hold. The server waits up to 60 s for the worker to give the hold,
- * well under the 300 s that Node's fetch waits for an answer. When the hold is not given by then,
- * given is false, the hold stays marked, and the caller asks again with the same pid.
+ * well under the 300 s that httpFetch, the fetch of the cli and `sous mcp`, waits for an answer by
+ * default. When the hold is not given by then, given is false, the hold stays marked, and the
+ * caller asks again with the same pid.
  */
 export interface HoldAnswer {
   /** True once no program of the worker has the session open, so the caller may open it. */
