@@ -1947,7 +1947,8 @@ Each choice the scope left open, the option taken, and why.
 125. The MCP tools `start_run` and `resume_run` take `set`, a list of `[<step>.]<key>=<value>`
      texts that the API takes as `--set` gives them on `sous run` and `sous resume`. Slice 5's
      QA found that an outside agent could not run the shipped ticket workflow on a model of its
-     choice.
+     choice. A `set` that is not a list of strings is refused before the API is called, with
+     "<tool> takes `set` as a list of strings, such as ["model=haiku"]."
 126. `sous init` makes each script it writes runnable by its owner, its group and others, since
      a packed install can lose the template's mode. Slice 5's QA found
      `.sous/scripts/tests.sh` written without its execute bit from the packed sous.
