@@ -236,8 +236,9 @@ sous trigger off issues-labeled
 with one repository then do not both answer one ticket.
 
 The triggers part reads each project's `triggers.yaml` again when the file changes. A trigger
-removed from the file stops. A trigger whose file has a problem stops, the delivery log records the
-problem once, and `sous doctor` shows it.
+removed from the file stops, and starts again if the file names it again, since only `sous trigger
+off` turns it off (choice 41). A trigger whose file has a problem stops, the delivery log records
+the problem once, and `sous doctor` shows it.
 
 ## 4. Deliveries
 
@@ -307,7 +308,7 @@ request to the connector's `receive`, which proves the sender and gives the deli
 
 | Condition | Holds when |
 |---|---|
-| `text`, a number or a boolean | the value equals it |
+| `text`, a number or a boolean | the value equals it, compared as text |
 | a list | the value equals one of them |
 | `{ contains: x }` | a list value has `x`, or a text value has `x` in it |
 | `{ starts: x }` | a text value starts with `x` |
@@ -315,8 +316,9 @@ request to the connector's `receive`, which proves the sender and gives the deli
 | `{ exists: true }` | the path has a value |
 | `{ not: condition }` | the condition does not hold |
 
-`labels` is a list, so `labels: { contains: sous }` matches a ticket with that label. A filter
-that fails names its first failing path in the delivery log.
+`labels` is a list, so `labels: { contains: sous }` matches a ticket with that label. A number
+or a boolean compares as its text, so `fields.count: 3` holds for a webhook field `"3"` (choice
+40). A filter that fails names its first failing path in the delivery log.
 
 ### 4.4 What happens to a delivery
 
@@ -794,6 +796,10 @@ trigger, the delivery's id, item and title, the outcome, the run when one was ma
 
 A `<key>` is the webhook address's project hash, a dash and the trigger's name.
 
+Each file but the log is written whole, to a temporary name and then renamed, so a crash never
+leaves half a file. `log.jsonl` grows a line at a time. A reader skips a line a crash cut short,
+and the next line starts on a line of its own.
+
 ## 12. Choices
 
 The scope fixed the behavior. These are the choices of form it left, each with its reason.
@@ -904,6 +910,16 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     a bot's would do that too, but a person who runs sous with their own token would then see
     their own labels start nothing. So a report marks its comment, and the connector knows the
     mark. A person who gives sous a machine account names it in the trigger's settings.
+39. **`npm install` of a connector runs with `--ignore-scripts`.** A connector is a Node.js
+    program written with the helper, and needs no build step at install. An install script of
+    the connector or of one of its dependencies would run with the person's rights before
+    `describe` or the kit ever saw the code.
+40. **`when` compares a number or a boolean as its text.** A webhook's mapped fields are text
+    (4.2), so with strict equality `fields.count: 3` would never hold, and the reader could not
+    say so. Comparing as text holds for a field `3` from a connector and `"3"` from `map` alike.
+41. **A trigger the file no longer names stays on.** The tick skips it, and only `sous trigger
+    off` removes it from `on.json`. A `git checkout` of a branch without the file, a drive not
+    mounted, or a file saved half way would otherwise turn a person's triggers off for good.
 
 ## 13. Build
 
