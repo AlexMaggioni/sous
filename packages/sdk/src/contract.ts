@@ -711,3 +711,15 @@ export interface Project {
   /** Set when the folder no longer exists, so its catalog would answer 404 (decision 112). */
   gone?: true;
 }
+
+/** The body of POST /notifications, a desktop notification (triggers design 8.7). Its answer is NotificationSent. */
+export interface NotificationRequest {
+  title: string;
+  text: string;
+}
+
+/** The answer of POST /notifications. */
+export interface NotificationSent {
+  /** False when the `notifications` setting of config.json is off, so nothing was sent. */
+  sent: boolean;
+}

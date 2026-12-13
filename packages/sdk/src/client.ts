@@ -22,6 +22,8 @@ import type {
   Join,
   JoinApps,
   JoinQuery,
+  NotificationRequest,
+  NotificationSent,
   OpenRequest,
   Project,
   ReleaseRequest,
@@ -134,6 +136,8 @@ export interface Client {
   projects(): Promise<Project[]>;
   /** The terminal apps that runs.open can open on this machine. */
   joinApps(): Promise<JoinApps>;
+  /** Sends a desktop notification, unless the person turned notifications off. */
+  notify(request: NotificationRequest): Promise<NotificationSent>;
 }
 
 /** A query string from the fields that are set, with its "?", or "" for none. */
@@ -230,5 +234,6 @@ export function createClient(options: ClientOptions): Client {
     init: (request) => post("/init", request),
     projects: () => get("/projects"),
     joinApps: () => get("/join-apps"),
+    notify: (request) => post("/notifications", request),
   };
 }
