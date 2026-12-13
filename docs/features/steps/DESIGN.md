@@ -397,8 +397,8 @@ The harness package already takes each setting per turn, in `Step` of
 | `mcp_servers` | the `mcpServers` option, beside the person's own servers | `mcp_servers` in the thread's config, beside the person's own |
 | a `/goal` prompt | runs as typed | ends after the handoff, through `protocol.reportedDone`, which the engine sets to "this entry handed off" |
 | `skills` | the `skills` option: only the listed skills | not passed. The adapter notes it, and `sous check` warns |
-| `tools.deny` | `disallowedTools` and a hook | for an MCP tool, `disabled_tools`. For a built-in tool, a refused approval request |
-| `tools.allow` | `tools` and `allowedTools` | approval requests outside the list are refused |
+| `tools.deny` | `disallowedTools` and a hook | for an MCP tool, `disabled_tools`. A built-in tool stops nothing, since Codex asks for no approval (decision 127) |
+| `tools.allow` | `tools` and `allowedTools` | stops nothing, since Codex asks for no approval (decision 127) |
 
 The old engine dropped an agent file's skills and MCP servers before they reached the harness:
 `ResolvedAgent` in `packages/cli/src/store.ts` has no field for them. The new engine keeps them in
@@ -1181,8 +1181,8 @@ call, 3 when it waits for the person, 4 when it was stopped, 5 when the timeout 
 it is blocked.
 
 A turn gets `SOUS_RUN_ID` and `SOUS_ENTRY` in its environment, so an agent's own `sous` call from
-its shell is recorded with the entry that made it. On Codex such a call needs an escalated
-request, since the sandbox has no network, and the system lines say so (5.1).
+its shell is recorded with the entry that made it. On Codex such a call needs no escalated
+request, since the session runs with no sandbox (decision 127).
 
 The skill folder stays in the CLI's package, where `sous skill` reads it.
 
@@ -1952,10 +1952,14 @@ Each choice the scope left open, the option taken, and why.
      prompt and no classifier: Claude Code in `bypassPermissions`, and Codex in
      `agent-full-access`, which never asks for approval and has no sandbox. The owner chose this
      on 2026-12-12, after Claude Code's auto mode classifier refused a step's `git commit` in
-     slice 5's try 5 on macOS and a step's file edit in its first Linux try. sous's own hook
-     still checks each call against the step's tool lists and the sous tools its message grants,
-     in every mode. A Codex session no longer gets the lines on escalated commands, since nothing
-     asks. `sous join` keeps the mode the person's own settings give, since the person is there.
+     slice 5's try 5 on macOS and a step's file edit in its first Linux try. On Claude Code,
+     sous's own hook still checks each call against the step's tool lists and the sous tools its
+     message grants, in every mode. On Codex, the adapter used to enforce a step's `tools.allow`
+     and built-in `tools.deny` by refusing approval requests, and Codex now sends none, so those
+     entries stop nothing there. The scope accepts built-in tool lists on Claude Code only, and
+     `sous check` warns about them on Codex (3.6). An MCP tool in `tools.deny` is still turned off
+     through `disabled_tools`. A Codex session no longer gets the lines on escalated commands,
+     since nothing asks. `sous join` keeps the mode the person's own settings give, since the person is there.
 126. `sous init` makes each script it writes runnable by its owner, its group and others, since
      a packed install can lose the template's mode. Slice 5's QA found
      `.sous/scripts/tests.sh` written without its execute bit from the packed sous.
