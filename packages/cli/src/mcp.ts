@@ -100,7 +100,7 @@ export const MCP_TOOLS: Tool[] = [
   tool(
     "wait_run",
     `Waits until the run is done, failed, stopped, interrupted or blocked, or until something in it waits for an answer or an approval, or until the timeout passes. Gives the run's status, result, waits, artifacts and scripts as JSON. ${fromSous("A wait")}`,
-    { run: RUN, timeout_seconds: { type: "number", description: `The most seconds to wait. Left out, ${WAIT_SECONDS}. At most ${WAIT_MOST}. The status is running when it passed.` } },
+    { run: RUN, timeout_seconds: { type: "number", description: `The most seconds to wait. Left out, ${WAIT_SECONDS}. At most ${WAIT_MOST}. When the timeout passes, the status is the run's status then, such as running or queued.` } },
     ["run"],
   ),
   tool(

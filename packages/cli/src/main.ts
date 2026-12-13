@@ -33,7 +33,7 @@ Commands:
   sous catalog                                 Lists what a run here can use.
   sous init                                    Writes a working example workflow into the project.
   sous doctor                                  Says whether this machine is ready to run.
-  sous trigger list [--json]                   Lists the project's triggers, on or off, with each webhook's address and last delivery.
+  sous trigger list [--json]                   Lists the project's triggers, on or off, with each webhook's address and last log line.
   sous trigger on <name>... | --all            Turns the named triggers on for this machine, and installs their npm connectors.
   sous trigger off <name>... | --all           Turns the named triggers off on this machine.
   sous trigger test <name> [--delivery <id> | --file <path>] [--json]
@@ -74,7 +74,7 @@ Options:
   --limit N            trigger log: the most lines, the newest. Left out, 50. The server gives 500 at most.
 
 wait and run --wait exit 0 when the run is done, 1 when it failed, 2 on a wrong call, 3 when it waits for you, 4 when it was stopped, 5 when the timeout passed and 6 when it is blocked.
-trigger fire exits 1 when its outcome is failed, and connector check exits 1 when a check or a case fails.
+trigger fire exits 1 when its outcome is failed, and connector check exits 1 when a check or a case fails or the kit cannot run the connector.
 
 The tools of sous mcp: ${joined(MCP_TOOLS.map((tool) => tool.name))}. Claude Code adds it with: claude mcp add sous -- sous mcp
 
