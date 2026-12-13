@@ -14,19 +14,13 @@ export interface Reply {
 const ok = (text: string): Reply => ({ text, accepted: true });
 const no = (text: string): Reply => ({ text, accepted: false });
 
-/** Where a Codex session's folder is in git, for its lines on escalated git commands. */
-export interface CodexGit {
-  linked: boolean;
-  branch?: string;
-}
-
 /**
  * The lines sous adds to a session's system prompt, after the role instructions (5.1). They are
- * the same for every step of a run. A hands-off run says nobody answers in place of the ask line.
- * A Codex session in a git repository adds the lines on escalated commands.
+ * the same for every step of a run, on either program. A hands-off run says nobody answers in
+ * place of the ask line.
  */
-export function systemLines(folder: string, options: { handsOff?: boolean; codexGit?: CodexGit } = {}): string {
-  const lines = [
+export function systemLines(folder: string, options: { handsOff?: boolean } = {}): string {
+  return [
     "You work in a sous workflow run. The run moves through steps, and you do the work of one step at a time.",
     "Each step's task comes as a message. Before the task, sous says which step it is, what the step received, the files to read, the files to save and the step's exits.",
     "The MCP server sous gives you these tools:",
@@ -37,17 +31,7 @@ export function systemLines(folder: string, options: { handsOff?: boolean; codex
     "- mcp__sous__start(name, prompt) and mcp__sous__tell(helper, message): start a helper for a side task and write to one you started, in a step whose message says you may. A helper's result and its questions come to you as messages. To wait for them, end your turn without a handoff.",
     "Only you call these tools. A subagent of yours never does.",
     `The notes file of the run is ${folder}/.sous/notes.md. Write your decisions and assumptions there, in one or two lines each, and read what the others wrote.`,
-  ];
-  if (options.codexGit) {
-    const { linked, branch } = options.codexGit;
-    lines.push(
-      `Codex's sandbox lets you write the folder you work in but not its git data, ${linked ? "which lies outside the worktree" : "which Codex keeps read-only"}. Ask for escalated permissions on the first try of each git command that writes, such as git add, commit, branch, tag, stash or rebase. Codex's reviewer judges each such request. ${
-        branch === undefined ? "The folder you work in has a detached HEAD, on no branch." : `The folder you work in is on the branch ${branch}.`
-      }`,
-      "A sous command from your shell needs escalated permissions too, since it calls the sous server on this machine.",
-    );
-  }
-  return lines.join("\n");
+  ].join("\n");
 }
 
 /**

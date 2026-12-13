@@ -75,7 +75,7 @@ export function hasChanges(dir: string, leaveOut: string[] = []): boolean {
  * checkout's .git, so git gives it a git dir apart from the common dir, or in a main checkout, and
  * the branch HEAD names, none on a detached HEAD. Undefined for a folder in no repository.
  */
-export function gitPlace(dir: string): { linked: boolean; branch?: string } | undefined {
+function gitPlace(dir: string): { linked: boolean; branch?: string } | undefined {
   let dirs: string[];
   try {
     dirs = git(dir, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir").split("\n");

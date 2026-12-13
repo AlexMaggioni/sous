@@ -41,7 +41,6 @@ import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import { helpersPart, helperName, openHelpers, starterName } from "./helpers.js";
 import { agentStep, seatOf, sessionOf, settingsOf, type Ctx, type Live } from "./machine.js";
-import { gitPlace } from "./place.js";
 import type { SessionSettings } from "./plan.js";
 import { outFolder, scriptName } from "./scripts.js";
 import { entryAt, entryPart, folderOf, frameKind, frameOf, OVERSEER, planOf, runnerOf, type RunState, type Seat, type SessionState } from "./state.js";
@@ -206,7 +205,6 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
   const env = { ...runEnv(ctx.record), SOUS_RUN_ID: ctx.record.id, SOUS_ENTRY: key };
   const folder = key === OVERSEER ? ctx.record.folder : folderOf(ctx.record.folder, ctx.state, key);
   const place = placeFor(ctx, key);
-  const codexGit = settings.harness === "codex" ? gitPlace(folder) : undefined;
   let sessionId: string | undefined;
   let model: string | undefined;
   let usage: Usage | undefined;
@@ -229,7 +227,7 @@ export async function runTurn(ctx: Ctx, key: string): Promise<void> {
         protocol: {
           url: place.url,
           token: place.token,
-          instructions: systemLines(folder, { handsOff: !!ctx.record.handsOff || key === OVERSEER, ...(codexGit ? { codexGit } : {}) }),
+          instructions: systemLines(folder, { handsOff: !!ctx.record.handsOff || key === OVERSEER }),
           reportedDone: (turnId) => seatOf(ctx.state, key)?.handed?.turnId === turnId,
         },
         env,

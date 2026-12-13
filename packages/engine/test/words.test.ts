@@ -1,10 +1,13 @@
-// What an agent reads (design 5.1 and 5.2), as whole strings: the system lines, the note of an
-// entry in each of its shapes, and the prompts that make a turn go on. The parts on files come with
-// the ticket that adds them.
+// What an agent reads (design 5.1 and 5.2), as whole strings: the system lines, also those a Codex
+// session gets on a run, the note of an entry in each of its shapes, and the prompts that make a
+// turn go on. The parts on files come with the ticket that adds them.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { startRun } from "../src/runs.js";
 import { CONTINUE, CONTINUE_TASK, capReason, entryNote, systemLines } from "../src/words.js";
+import { agent, plan } from "./helpers/plan.js";
+import { handoff, world } from "./helpers/world.js";
 
 const LINES = [
   "You work in a sous workflow run. The run moves through steps, and you do the work of one step at a time.",
@@ -27,16 +30,13 @@ test("a hands-off run says nobody answers in place of the ask line", () => {
   assert.equal(systemLines("/work/app", { handsOff: true }), lines.join("\n"));
 });
 
-test("a Codex session in a git repository gets the lines on escalated commands", () => {
-  assert.equal(
-    systemLines("/work/app", { codexGit: { linked: true, branch: "sous/r1" } }),
-    [
-      ...LINES,
-      "Codex's sandbox lets you write the folder you work in but not its git data, which lies outside the worktree. Ask for escalated permissions on the first try of each git command that writes, such as git add, commit, branch, tag, stash or rebase. Codex's reviewer judges each such request. The folder you work in is on the branch sous/r1.",
-      "A sous command from your shell needs escalated permissions too, since it calls the sous server on this machine.",
-    ].join("\n"),
-  );
-  assert.match(systemLines("/work/app", { codexGit: { linked: false } }), /which Codex keeps read-only\. .* The folder you work in has a detached HEAD, on no branch\.\n/);
+test("a Codex session in a git repository gets the same lines, with none on escalated commands", async (t) => {
+  const w = world(t, [{ match: "Fix the dates\\.$", program: "codex", calls: [handoff("Fixed.")] }]);
+  const { id } = startRun(w.home, plan("dates", [agent("fix", "Fix the dates.", { harness: "codex" })]), { project: w.projectDir });
+  assert.equal(await w.settled(id), "done");
+  const turn = w.turns().find((line) => line.program === "codex")!;
+  assert.equal(turn.system, LINES.join("\n").replace("/work/app", w.record(id).folder));
+  assert.doesNotMatch(turn.system!, /escalated|sandbox|reviewer/);
 });
 
 test("the first entry of a new session gets the context, and nothing received", () => {
