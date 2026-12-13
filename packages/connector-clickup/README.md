@@ -55,6 +55,9 @@ Poll reads `GET /v2/team/{team}/task` with `order_by=updated`, `subtasks=true` a
   with the same ids, and sous drops them as duplicates. When the fifth page stops a poll whose 500
   tasks all share one time, the cursor is that time, and the tasks of that time past the fifth
   page are lost.
+- sous saves the id of a delivery only when it passes every check, so a report's update that one
+  poll gave as a bot's is no duplicate when it comes again. When the next poll gives it past the
+  fiftieth comment read, inside a group of tasks with one `date_updated`, it reads as a person's.
 - One poll makes at most 55 requests: 5 pages and 50 comment reads. ClickUp allows a token 100
   requests a minute on most plans, and every call with the same token counts, reports too. So
   these numbers stay under the limit with `poll: 1m` or slower. A busy workspace polled every
@@ -91,6 +94,15 @@ report. Poll gives that update as a bot's when the task's newest comment ends wi
 mark and came within 2 seconds of `date_updated`, so a trigger that filters on labels or state
 alone does not start again. A person's change and a report's comment between the same two polls
 give one update, the report's, which is then a bot's. Use the webhook to see each change.
+
+A poll's `updated` has no actor, so the mark is all that tells a report's update from a person's.
+When the check misses, the update reads as a person's. That happens past the fiftieth comment read
+in a poll, or when ClickUp records the update more than 2 seconds after the report's comment. A
+trigger whose `when` matches such an update, one with no `kind` or with `kind: updated`, then starts
+a run on the task once its last run has ended. That run's reports update the task again, so the
+runs can follow each other with no end. A trigger on `kind: opened` or `kind: closed` is safe,
+since a report's update gives neither. For any other poll trigger, use the webhook, or have the
+workflow change what `when` matches, such as by removing the tag.
 
 ## Webhooks
 

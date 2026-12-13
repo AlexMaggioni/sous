@@ -28,8 +28,8 @@ with a sentence that names it.
 | `report` | `JIRA_EMAIL` and `JIRA_API_TOKEN` |
 
 `JIRA_EMAIL` is the Atlassian account's email and `JIRA_API_TOKEN` an API token of that account,
-which you make at https://id.atlassian.com/manage-profile/security/api-tokens. The connector signs in with
-Basic auth. `JIRA_WEBHOOK_SECRET` is any long random text that you also put in the webhook's
+which you make at https://id.atlassian.com/manage-profile/security/api-tokens. The connector signs
+in with Basic auth. `JIRA_WEBHOOK_SECRET` is any long random text that you also put in the webhook's
 address. Each goes in `~/.sous/secrets.env` as `NAME=value`.
 
 ## What a delivery holds
@@ -180,11 +180,18 @@ and a report.
 
 ## Jira's documentation
 
-- Issue search: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/#api-rest-api-3-search-jql-get
-- The current user, to find an account id: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/#api-rest-api-3-myself-get
-- Comment properties, which the search and webhooks leave out: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comment-properties/
-- Statuses: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-workflow-statuses/#api-rest-api-3-status-get
-- Comments: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-post
+- Issue search:
+  https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/#api-rest-api-3-search-jql-get
+- The current user, to find an account id:
+  https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/#api-rest-api-3-myself-get
+- Comment properties, which the search and webhooks leave out:
+  https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comment-properties/
+- Statuses:
+  https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-workflow-statuses/#api-rest-api-3-status-get
+- Comments:
+  https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-post
 - Webhooks: https://developer.atlassian.com/cloud/jira/platform/webhooks/
-- The Atlassian document format: https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/
-- Basic auth with an API token: https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/
+- The Atlassian document format:
+  https://developer.atlassian.com/cloud/jira/platform/apis/document/structure/
+- Basic auth with an API token:
+  https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/

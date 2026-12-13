@@ -63,6 +63,12 @@ again. `sous` does that carrying for you, and it does it the same way every time
   You can join any step's session in your terminal and talk to it, and the run carries on when you
   leave. Each run has a process of its own, and if one dies, say when your machine restarts, the
   server resumes that run once it's back.
+- **Runs that start on their own.** A trigger in `.sous/triggers.yaml` starts a workflow on a
+  clock, a webhook, or a change to a ticket in GitHub, GitLab, Jira, Linear or ClickUp. Say yours
+  watches your Linear team for the label `sous`. Add it to a ticket and a run starts on that
+  ticket, and `sous` comments there when the run starts, when it waits for you and when it ends.
+  You turn a trigger on with `sous trigger on`, on one machine, so two laptops with the same
+  repository don't both take the ticket.
 
 ## Get started
 

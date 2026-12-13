@@ -127,9 +127,10 @@ on, past an issue. So a poll that read any issue of such a time ends there, and 
 that time again from its first page and skips the issues read. A poll that reads none of them goes
 past that time. A poll can list about 4,700 issues of one update time. Near that size the polls get
 slow before they fail: each poll reads one issue fewer for each page it lists again, so 4,700 issues
-take about 445 polls, about 7 hours at `1m`, and no other label event comes in that time. With more,
-a poll fails with a message that names the project, the time and the issues read, sous logs it and
-tells you, and the label events stop there until some of those issues change.
+take about 445 polls, about 7 and a half hours at `1m`, and no other label event comes in that time.
+The cursor then reaches about 350,000 characters. With more, a poll fails with a message that names
+the project, the time and the issues read, sous logs it and tells you, and the label events stop
+there until some of those issues change.
 
 The cursor is a JSON text: the mark of each event list, where the next issue list starts,
 the issues read since that time, the time after which a label event is new, and the label events
@@ -146,8 +147,7 @@ With quiet event lists, a poll reads the label events of about 45 issues, so a b
 issues takes about N / 45 polls. Issues of one update time take longer past the first page, since
 each poll lists that time again from its first page: 1,000 took 24 polls, and 2,200 took 63.
 Without a `Date` header, as in a recording, each issue of a burst shorter than 5 seconds is read
-twice, so the burst takes twice as many polls. The deliveries of a
-poll come oldest first.
+twice, so the burst takes twice as many polls. The deliveries of a poll come oldest first.
 
 When the baseline finds no event the token may see, that list's mark is the newest issue update,
 and a later poll gives the events after that time.
@@ -185,11 +185,11 @@ push or a note on a merge request, is accepted with no delivery.
 
 ## Reports
 
-A report posts its text as a note on the item's issue, with `POST
-/projects/:id/issues/:iid/notes`. A finished run's link goes on a line of its own after the text.
-The note's last line is the mark `<!-- sous -->`, so its own Note Hook and its poll give `bot: true`,
-whoever the token's user is. A report whose item is not `gitlab:<project>#<iid>` fails with a
-sentence.
+A report posts its text as a note on the item's issue, with
+`POST /projects/:id/issues/:iid/notes`. A finished run's link goes on a line of its own after the
+text. The note's last line is the mark `<!-- sous -->`, so its own Note Hook and its poll give
+`bot: true`, whoever the token's user is. A report whose item is not `gitlab:<project>#<iid>` fails
+with a sentence.
 
 ## GitLab's documentation
 
@@ -202,7 +202,9 @@ field:
 - Notes API, creating an issue note: https://docs.gitlab.com/api/notes/
 - Markdown, HTML comments are hidden when rendered: https://docs.gitlab.com/user/markdown/
 - Webhooks, the `X-Gitlab-Token` header: https://docs.gitlab.com/user/project/integrations/webhooks/
-- Webhook events, Issue and Comment events: https://docs.gitlab.com/user/project/integrations/webhook_events/
-- Project access tokens and their bot users: https://docs.gitlab.com/user/project/settings/project_access_tokens/
+- Webhook events, Issue and Comment events:
+  https://docs.gitlab.com/user/project/integrations/webhook_events/
+- Project access tokens and their bot users:
+  https://docs.gitlab.com/user/project/settings/project_access_tokens/
 - Pagination, `page`, `per_page` and `x-next-page`: https://docs.gitlab.com/api/rest/
 - GitLab.com's rate limits: https://docs.gitlab.com/user/gitlab_com/rate_limits/

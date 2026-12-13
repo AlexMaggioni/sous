@@ -42,14 +42,35 @@ that code can break, and fails when a change breaks one.
 | Engine | `packages/engine` | Run one workflow run: steps, exits, handoff scripts, approvals, sessions, artifacts, the worktree, stop and resume. | Where the work came from, any tracker or code host. Outside `dispatch.ts`, how many runs exist, the caps and the queue. |
 | Server | `packages/engine` (`server.ts`, `api.ts`) | One API for every client. Host the webhook entry and the parts' timer. | Logic of its own. It routes calls to the engine and to the parts. |
 | Dispatcher | `packages/dispatcher`, reached through `packages/engine/src/dispatch.ts` | Take every request to start a worker, queue it, apply the caps, and say when it may begin. `dispatch.ts` reads the caps, builds the groups, keeps the queue file and starts the worker. | What a run, a step or a delivery is. The package touches nothing on the machine. |
-| Triggers | `packages/triggers` | Turn a delivery into a request for a run: filter, drop duplicates, keep work items and the delivery log. Send each run's status to its report target. | How a run executes. It uses the API only. |
-| Connectors | `packages/connector-*`, written with `packages/connector` | Speak one outside service: fetch or receive its deliveries in the common shape, and write a status back. | sous's internals. A connector is a separate program. |
+| Triggers | `packages/triggers` | Turn a delivery into a request for a run: filter, drop duplicates, keep work items and the delivery log. Send each run's status to its report target. `report-verbs.ts` gives a trigger with no `report` key its default target, by asking whether its connector's `describe` lists the `report` verb. | How a run executes. It uses the API only. |
+| Connector protocol | `packages/connector` | Hold the protocol's types and the checks of a delivery and an answer, `defineConnector` to write a connector, and the kit at `@sous-run/connector/kit` that `sous connector check` runs. | sous's internals. It imports nothing. |
+| Connectors | `packages/connector-clickup`, `-github`, `-gitlab`, `-jira` and `-linear` | Speak one outside service: fetch or receive its deliveries in the common shape, and write a status back. | sous's internals. A connector is a separate program, written with `packages/connector`. |
 | Harnesses | `packages/harnesses` | Turn "run this step with this agent, prompt, skills and MCP servers" into a Claude Code or Codex session. | Workflows. An adapter sees one session at a time. |
 | Clients | `packages/cli`, `packages/view`, `sous mcp`, `packages/sdk` | Let a person or a program start, watch, steer and answer runs. | State. A client reads everything from the API. |
 
 `packages/sdk` holds the API's types, the `Part` type and the client, which every client and the
 triggers part use.
 `sous serve`, in the cli, puts the server and the triggers part together in one process.
+
+## What each package may import
+
+`test/architecture.test.mjs` holds this table as `MAY_IMPORT`, and fails on any other import.
+
+| Package | Our packages | Outside libraries |
+|---|---|---|
+| `cli` | `sdk`, `triggers`, and from `engine` only `serve`, `homePaths` and the types `ServeOptions`, `Served`, `ServerFile` and `HomePaths` | none |
+| `engine` | `dispatcher`, `harnesses`, `sdk` | `yaml`, `smol-toml` |
+| `harnesses` | none | `@anthropic-ai/claude-agent-sdk`, `typebox`, `yaml`, `smol-toml` |
+| `dispatcher` | none | none |
+| `sdk` | none | none |
+| `triggers` | `connector`, `sdk` | `yaml` |
+| `connector` | none | none |
+| each `connector-*` | `connector` | none |
+| `view` | `sdk` | `react`, `react-dom`, `@tanstack/react-router`, `@tanstack/react-query`, `@base-ui/react`, `@xyflow/react`, `cmdk`, `react-markdown`, `remark-gfm` and three font packages |
+
+The same test lists, in `TOUCHES_MACHINE`, each file that may import a node module for files,
+processes, the system or the network. The dispatcher and the five connectors have no such file. A
+connector reaches its service with node's `fetch`.
 
 ## The interfaces
 

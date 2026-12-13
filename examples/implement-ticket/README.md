@@ -23,6 +23,8 @@ A sous workflow that takes a Linear ticket to a pull request. Its steps:
 - `.sous/agents/`: `test-writer`, `implementer`, `reviewer` and `verifier`.
 - `.sous/scripts/`: `lock-tests.sh`, `checks.sh` and `open-pr.sh`. The comment at the top of each
   says what it does.
+- `.sous/triggers.yaml`: the trigger `ticket-labeled`, which starts a run when a ticket gets the
+  label `sous`.
 
 ## Run it on a ticket
 
@@ -54,3 +56,21 @@ Other inputs:
 
 `sous status` lists the run, and `sous log <run> -f` follows it. The questions of the test writer
 and the implementer come to you. Answer with `sous tell <run> "<answer>"`.
+
+## Start it from a label
+
+`.sous/triggers.yaml` polls your Linear team every minute. When a ticket gets the label `sous`, it
+starts `implement-ticket` with the ticket's address as `ticket`. It comments on the ticket when
+the run starts, when it waits for you and when it ends.
+
+1. Set `team` in the file to your team's key, such as `ENG`.
+2. Put a Linear personal API key in `~/.sous/secrets.env`, as the line
+   `LINEAR_API_KEY=lin_api_...`.
+3. Push the `.sous` folder. A trigger's run starts from the latest commit of the remote's default
+   branch.
+4. In the project folder, run `sous trigger on ticket-labeled`.
+
+The first poll starts nothing. It records the time of the team's latest change, so a label added
+before you turned the trigger on starts no run. `sous trigger log` shows each change the trigger
+saw and what it did. The connector's
+[README](../../packages/connector-linear/README.md) has its settings, webhooks and limits.

@@ -33,8 +33,9 @@ triggers:
 LINEAR_API_KEY=lin_api_...
 ```
 
-A personal API key comes from Linear's [Security & access](https://linear.app/settings/account/security)
-settings. It acts as you: polls read what you can see, and reports comment as you.
+A personal API key comes from Linear's
+[Security & access](https://linear.app/settings/account/security) settings. It acts as you: polls
+read what you can see, and reports comment as you.
 
 ## Settings
 
@@ -62,10 +63,10 @@ Each verb gets its own secrets only. A trigger that receives webhooks and report
 The cursor is a time: the poll has given every event up to it. When a poll stops at a cap, the
 cursor is a small JSON object instead, with where each list goes on.
 
-Each poll first asks for the team's latest updated issue and its latest comment. The later of the two
-times is the poll's upper time. The poll gives only events at or before it, and it becomes the next
-cursor. A change made while the poll reads its pages is newer than the upper time, so the next poll
-gives it.
+Each poll first asks for the team's latest updated issue and its latest comment. The later of the
+two times is the poll's upper time. The poll gives only events at or before it, and it becomes the
+next cursor. A change made while the poll reads its pages is newer than the upper time, so the next
+poll gives it.
 
 The first poll, with no cursor, is the baseline. It answers no deliveries and gives the upper time
 as the cursor, or `1970-01-01T00:00:00.000Z` for a team with nothing yet. Turning a trigger on never
@@ -85,10 +86,10 @@ alone reads no issues and a new label alone reads no comments:
    (`comments` with `createdAt: { gt: <cursor>, lte: <upper time> }`).
 
 The issues come 10 a page and the comments 50 a page. Each list goes on while Linear's
-`pageInfo.hasPreviousPage` says more records come, up to 5 pages, so one poll reads at most 50 issues
-and 250 comments. A list that reaches the cap stops there, and the next poll goes on from the last
-record it read, or from the upper time when that record changed after it. The poll reads that time
-again, and sous drops the events it already had by their ids. A busy team takes a few polls to
+`pageInfo.hasPreviousPage` says more records come, up to 5 pages, so one poll reads at most 50
+issues and 250 comments. A list that reaches the cap stops there, and the next poll goes on from the
+last record it read, or from the upper time when that record changed after it. The poll reads that
+time again, and sous drops the events it already had by their ids. A busy team takes a few polls to
 catch up, and no issue or comment is skipped.
 
 One limit stays. A poll reads at most 270 history entries of one issue, the newest ones. An issue
@@ -115,13 +116,13 @@ points an hour. What a poll costs depends on what changed:
 - A quiet poll sends `SousLatest` alone: 5 points and 1 request. At one poll a minute that is 300
   points and 60 requests an hour.
 - A poll that finds a new label reads one page of issues: about 2,130 points in 2 requests, plus 301
-  when an entry names a label its issue no longer has. One that finds a new comment reads one page of
-  comments: about 1,640 points. One that finds both costs about 3,770, so a change of each every
+  when an entry names a label its issue no longer has. One that finds a new comment reads one page
+  of comments: about 1,640 points. One that finds both costs about 3,770, so a change of each every
   minute comes to about 226,000 points and 180 requests an hour.
-- A poll at every cap reads 5 pages of issues, 5 more pages of history for each of the 50 issues, the
-  names of labels and 5 pages of comments: about 132,000 points in 262 requests. An API key's hourly
-  limit covers about 22 such polls by points and 9 by requests. A team that changes faster than that
-  for an hour is better served by webhooks.
+- A poll at every cap reads 5 pages of issues, 5 more pages of history for each of the 50 issues,
+  the names of labels and 5 pages of comments: about 132,000 points in 262 requests. An API key's
+  hourly limit covers about 22 such polls by points and 9 by requests. A team that changes faster
+  than that for an hour is better served by webhooks.
 
 Linear makes a history entry along with a new issue, such as the one that sets its first state. The
 poll gives `opened` alone for a new issue, as a webhook does: it drops every entry made within a
@@ -198,10 +199,10 @@ Webhooks.
 ## Reports
 
 report posts the text, then a blank line and the link when there is one, then a blank line and the
-mark `Reported by sous.`, as a comment on the issue, with the `commentCreate` mutation. Linear takes the identifier, such as `ENG-12`, as the issue id.
-An item that is not `linear:<identifier>`, or a report with no item, is an error with a sentence and
-sends nothing. Linear's refusal, a failed `commentCreate`, or an address that answers nothing is an
-error that names what went wrong.
+mark `Reported by sous.`, as a comment on the issue, with the `commentCreate` mutation. Linear takes
+the identifier, such as `ENG-12`, as the issue id. An item that is not `linear:<identifier>`, or a
+report with no item, is an error with a sentence and sends nothing. Linear's refusal, a failed
+`commentCreate`, or an address that answers nothing is an error that names what went wrong.
 
 ## Bots
 
@@ -254,12 +255,13 @@ The shapes came from these pages:
   10,000 points, and the points an API key gets each hour.
 - [Filtering](https://linear.app/developers/filtering): `filter` with a date comparator such as
   `{ gt: <time> }`, and filters on related records such as an issue's team.
-- The schema reference, at
-  [Apollo Studio](https://studio.apollographql.com/public/Linear-API/variant/current/schema/reference):
-  `Issue`, `IssueHistory`, `Comment`, `User` (`app`, `isMe`), `ActorBot`, `WorkflowState`,
-  `IssueFilter`, `CommentFilter`, `DateComparator`, `CommentCreateInput` and `commentCreate`.
+- The schema reference, at [Apollo Studio][schema]: `Issue`, `IssueHistory`, `Comment`, `User`
+  (`app`, `isMe`), `ActorBot`, `WorkflowState`, `IssueFilter`, `CommentFilter`, `DateComparator`,
+  `CommentCreateInput` and `commentCreate`.
 - The SDK's schema file,
   [schema.graphql](https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql):
   `EntityWebhookPayload`, `IssueWebhookPayload`, `CommentWebhookPayload`,
   `UserActorWebhookPayload`, `OauthClientActorWebhookPayload` and
   `IntegrationActorWebhookPayload`.
+
+[schema]: https://studio.apollographql.com/public/Linear-API/variant/current/schema/reference

@@ -119,15 +119,21 @@ as left behind.
 ### 2.3 Rows of the architecture test
 
 - `PACKAGES` gains `dispatcher`, `triggers`, `connector` and one entry per first-party connector.
-- `MAY_IMPORT`: `engine` may import `dispatcher`, `triggers` may import `sdk` and `connector`,
-  each connector may import `connector`, and `cli` may import `triggers`.
+- `MAY_IMPORT`: `engine` may import `dispatcher`, `triggers` may import `sdk`, `connector` and the
+  outside `yaml`, each connector may import `connector` alone, and `cli` may import `triggers`.
 - `HOMES` gains "importing the dispatcher", the pattern `@sous-run/dispatcher`, home
   `packages/engine/src/dispatch.ts`, and "starting a run's worker", the pattern
-  `startWorker\(|worker-entry`, same home.
-- `HOMES` "reading the environment" and "finding the user's home folder" gain
-  `packages/triggers/src/home.ts` and `packages/connector/src/helper.ts`.
-- `TOUCHES_MACHINE` gains `triggers` and `connector` (the kit runs a program and a local server).
-  The dispatcher is not in it.
+  `startWorker\(|worker-entry`, homes `dispatch.ts` and `packages/engine/src/worker-entry.ts`. The
+  worker's entry is in the home because it names its own file.
+- `HOMES` "finding the user's home folder" gains `packages/triggers/src/home.ts`. "Reading the
+  environment" gains `packages/triggers/src/home.ts`, `packages/connector/src/helper.ts` and
+  `packages/connector/src/kit/program.ts`. The helper reads a connector's secrets from its
+  environment, and the kit passes `PATH`, `HOME`, `TMPDIR` and `LANG` to the program it runs.
+- `TOUCHES_MACHINE` gains the files of 2a that use files, processes or the network:
+  `packages/cli/src/triggers.ts`, `engine/src/dispatch.ts` and `engine/src/remote.ts`, the kit's
+  `folder.ts`, `program.ts` and `replay.ts`, and the triggers part's `connector-entry.ts`,
+  `home.ts`, `install.ts`, `projects.ts`, `runner.ts` and `store.ts`. The dispatcher and the five
+  connectors have no file in it.
 - A test checks that the `dispatcher` package has no import of ours, through `MAY_IMPORT`.
 
 ## 3. The trigger file
@@ -559,20 +565,34 @@ own word as its kind, such as GitHub's `milestoned`.
 
 | Connector | Poll | Webhook | Report | Item |
 |---|---|---|---|---|
-| GitHub | `GET /repos/{repo}/issues/events`, newest first, cursor the last event id | `X-Hub-Signature-256` | an issue comment | `github:<repo>#<number>` |
-| GitLab | `GET /projects/{id}/events?target_type=issue`, cursor the last event id | `X-Gitlab-Token` | an issue note | `gitlab:<project>#<iid>` |
-| ClickUp | `GET /team/{team}/task?date_updated_gt=` with the task's history, cursor the time | `X-Signature` HMAC | a task comment | `clickup:<task id>` |
-| Jira | `GET /rest/api/3/search/jql` on `updated >=`, with the changelog, cursor the time and the seen keys | a secret in the address | an issue comment | `jira:<key>` |
-| Linear | GraphQL `issueHistory` on `updatedAt >`, cursor the time | `Linear-Signature` HMAC | an issue comment | `linear:<identifier>` |
+| GitHub | `GET /repos/{repo}/issues/events`, newest first, 100 a page and 10 pages at most, cursor the newest event id | `X-Hub-Signature-256` | an issue comment | `github:<repo>#<number>` |
+| GitLab | the project's events with `target_type=issue` and `target_type=note`, then `GET /projects/{id}/issues?updated_after=` and each listed issue's `resource_label_events`, cursor a JSON text of where each list stopped | `X-Gitlab-Token` | an issue note | `gitlab:<project>#<iid>` |
+| ClickUp | `GET /v2/team/{team}/task?order_by=updated&date_updated_gt=`, the kind taken from the task's own times, cursor the time in milliseconds | `X-Signature` HMAC | a task comment | `clickup:<task id>` |
+| Jira | `GET /rest/api/3/search/jql` on `updated >=`, with the changelog, cursor a time 5 minutes behind the newest change and the ids given after it | a secret in the address | an issue comment | `jira:<key>` |
+| Linear | GraphQL `issues` updated after the cursor, with each issue's `history`, and `comments` created after it, cursor the time, or a JSON text when a list stops at its cap | `Linear-Signature` HMAC | an issue comment | `linear:<identifier>` |
 
 Each marks a delivery with `bot: true` in three cases: the service flags its account as a bot or
 an app, it is a comment that sous's own report wrote, or its account is one the trigger's settings
-name as sous's own. A report puts a mark in its comment, such as `<!-- sous -->` where the service
-hides HTML comments, so a later poll or webhook knows it. A connector does not mark every action
-of its token's user, since on one person's machine that token is often the person's own.
+name as sous's own. That setting is `self` for GitHub, `user` for GitLab, ClickUp and Linear, and
+`account` for Jira. A report ends its comment with a mark, so a later poll or webhook knows it.
+GitHub and GitLab hide the mark `<!-- sous -->`. ClickUp, Jira and Linear show no HTML comment, so
+their mark is the visible last line `Reported by sous.`. A connector does not mark every action of
+its token's user, since on one person's machine that token is often the person's own.
 
 A service's poll may lack some kinds. GitHub's issue events have no `opened` and no `commented`,
-so a GitHub trigger that needs them receives webhooks.
+and the GitHub connector gives `renamed` and `edited` as `updated`. ClickUp's API has no task history, so its
+poll gives only `opened`, `closed` and `updated`, from the task's times. A trigger that needs the
+other kinds receives webhooks.
+
+A poll and a webhook may name one change by different ids. A GitHub webhook's id is its
+`X-GitHub-Delivery` header, and a GitHub poll's id is the event id. A trigger with `poll` refuses
+webhooks, so the duplicate check of one trigger never compares ids from both.
+
+ClickUp's poll gives `updated` with no actor, so the mark is the only sign of a report's update.
+When the check misses, past the fiftieth comment read of a poll or when ClickUp records the update
+more than 2 seconds after the comment, the update reads as a person's. A poll trigger that matches
+`updated` then starts a run once the last one has ended, and that run's reports update the task
+again. The ClickUp connector's README names the triggers that are safe from it.
 
 ### 6.6 The stand-in connector
 
@@ -866,6 +886,11 @@ Each file but the log is written whole, to a temporary name and then renamed, so
 leaves half a file. `log.jsonl` grows a line at a time. A reader skips a line a crash cut short,
 and the next line starts on a line of its own.
 
+Nothing trims `log.jsonl`. Each delivery adds a line, whatever its outcome, and so does each
+request to a trigger's address that the part refuses. A sender that can reach the address can
+grow the file without end. The server listens on 127.0.0.1, so only a program on the machine, or
+a tunnel the person opens, reaches it.
+
 ## 12. Choices
 
 The scope fixed the behavior. These are the choices of form it left, each with its reason.
@@ -1025,6 +1050,20 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     restart then logs one more line for a connector still failing, which costs one line per restart
     and tells the person, who may have restarted to fix it, that it still fails. A trigger that
     names its target is never asked, so a target without `report` shows its errors.
+46. **A trigger with `poll` takes no webhook.** A poll and a webhook can name one change by
+    different ids. GitHub's poll gives the issue event's id, and its webhook gives the
+    `X-GitHub-Delivery` header. A trigger that took both would see one change twice, and its
+    duplicate check would not know it, so it could start a second run. Refusing the webhook keeps
+    the seen ids of one trigger from one source, and asks no connector to make its two ids agree.
+    The part answers such a webhook 404 and logs it `refused`.
+47. **ClickUp's poll takes an update as a report's by the task's newest comment.** ClickUp's task
+    list names no one who updated a task, so the comments are the only sign. Posting a comment
+    moves the task's `date_updated` to about the comment's time, so the check allows 2 seconds
+    between them. The poll reads the comments of 50 tasks at most, since ClickUp allows 100 requests
+    a minute on most plans and a poll also reads up to 5 pages. An update the check misses reads as
+    a person's, and a poll trigger that matches `updated` can then start runs one after another
+    (6.5). The webhook names who made each change, and a poll trigger on `opened` or `closed` never
+    matches a report's update, so the connector's README sends a person to those.
 
 ## 13. Build
 
@@ -1066,4 +1105,60 @@ place exist, and otherwise waits for the owner, with its steps in `docs/proof/tr
 
 ## 15. State
 
-Written before the build. Each slice updates this section.
+As of 2026-12-13, on the branch `event-triggers-step-2a-a687b178`. The branch is not merged to
+`main`, and no version with triggers is released.
+
+### What is built
+
+1. The clock pipeline. Ticket 1 added the architecture rows of the triggers package. Ticket 2 gave
+   a run's start `from`, attached files, `tags` and `title`. Ticket 3 added server parts, hooks,
+   the timer, the doctor's checks and `POST /notifications`. Ticket 4 built the triggers part,
+   with its file, templates, filter, clock and log. Ticket 5 added `sous trigger`, the part in
+   `sous serve`, and the MCP tools.
+2. The generic webhook. Ticket 6 added `/hooks/`, the three proofs, `map`, seen ids and bots. Its
+   follow-up has the part answer 413 to a body over 1 MB and log it `refused`.
+3. The dispatcher. Ticket 7 added the package's architecture rows, ticket 8 the package, and
+   ticket 9 the queue in `dispatch.ts`. A fix from slice 3's QA logs and answers `queued` for a
+   delivery whose run waits for a slot.
+4. Work items and reports. Tickets 10 and 10b built `@sous-run/connector`. Ticket 11a added the
+   connector runner and the stand-in, and ticket 11b the poll schedule and `receive`, one call at
+   a time per trigger. Ticket 12a added named secrets and a step's results, ticket 12b work
+   items, and ticket 13 reports. A fix from slice 4's QA sends `started` from the start's answer.
+5. The kit. Ticket 14 built the kit, ticket 14b `sous connector check` through the server, and
+   ticket 15 npm connectors and the doctor's connector checks. A trigger with no `report` key
+   reports only to a connector whose `describe` lists `report` (choice 45). Two fixes from slice
+   5's QA have check 7's body rule hold for a poll case too, and have `sous trigger list` give an
+   address to a connector trigger without `poll`.
+6. The connectors. `@sous-run/connector-github`, `-gitlab`, `-clickup`, `-jira` and `-linear`
+   each poll, receive and report, and pass the kit on their recordings.
+
+### The gates
+
+Each script ran twice, and each run has its log beside it, the second with `-pass-2` in its name.
+
+| Gate | Proof under `docs/proof/triggers/` | Result |
+|---|---|---|
+| 1 and 7, the clock | `slice-1/gate-1-clock.sh` | Passed, 48 checks each time. |
+| 5 and 7, the generic webhook | `slice-2/gate-5-webhook.sh`, `slice-2/gate-7-webhook.sh` | Passed, 148 checks each time. |
+| 4 and 7, the queue | `slice-3/gate-4-queue.sh` | Passed, 150 checks each time. |
+| 2, 3, 5, 6 and 7, the stand-in | `slice-4/gate-2-3-6-standin.sh` | Passed, 188 checks each time. |
+| The kit part of part 1 | `slice-5/kit.sh` | Passed at edcc285a, 203 checks each time. At 768521d0 it failed 3 of them, since the case `linear-poll-no-body` passed the kit. The fix of check 7 is merged. |
+| Part 1, gates 1 to 7 and the kit | `part-1.sh`, logs `part-1.log`, `part-1-pass-2.log` and `part-1/` | Passed at edcc285a, each time with no failed check. Gate 1 had 47 checks, gate 2 28, gate 3 17, gate 4 49, gate 5 55, gate 6 39, gate 7 231 and the kit 204, with 151 more beside the gates. |
+| Part 2, GitHub | `live-github.md`, `live-github-part-a.sh` | Part A, by polling, passed against real GitHub on 2026-12-13 at 768521d0, 79 checks each time. Part B, by webhook, waits for the owner and a public address. |
+| Part 2, GitLab | `live-gitlab.md` | Waits for the owner, a token and a test project. |
+| Part 2, ClickUp | `live-clickup.md` | Waits for the owner, a token and a test workspace. |
+| Part 2, Jira | `live-jira.md` | Waits for the owner, a site and a token. |
+| Part 2, Linear | `live-linear.md` | Waits for the owner, a key and a test team. |
+
+### What is left
+
+- The owner runs GitHub's part B and the GitLab, ClickUp, Jira and Linear stories. The owner also
+  deletes the GitHub story's repository, which its token cannot delete.
+- `KINDS` in `packages/connector/src/protocol.ts` lacks `unassigned`, which 6.5 lists and the
+  GitHub, GitLab and Jira connectors give.
+- The triggers runner (`triggers/src/runner.ts`) and the kit (`connector/src/kit/program.ts`)
+  each start a connector program with their own copy of the rules of 6.1. Whether the runner
+  should call the kit's function is not decided.
+- Nothing trims `log.jsonl` (section 11), which matters once a trigger's address is public.
+- Nine packages have no version on npm yet, and trusted publishing cannot publish a first
+  version. `CONTRIBUTING.md` names the owner's step.

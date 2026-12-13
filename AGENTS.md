@@ -14,10 +14,21 @@ The code and its tests are the current state. When prose and code disagree, fix 
 
 ## Rules
 
-- The repository has five packages: `engine` (the runs, the workflow reader and the server),
-  `harnesses` (a turn on Claude Code or Codex), `sdk` (the API's types and its client), `cli`
-  (the `sous` command, `sous mcp` and the skill) and `view` (the page `sous serve` sends). The
-  architecture test keeps their imports, outside libraries and exports in line.
+- The repository has thirteen packages in `packages/`:
+  - `engine`: the runs, the workflow reader and the server.
+  - `harnesses`: a turn on Claude Code or Codex.
+  - `dispatcher`: which run begins when, as pure code with no file, process or network.
+  - `sdk`: the API's types and its client.
+  - `triggers`: the server part that turns clocks, polls and webhooks into run requests and
+    reports back.
+  - `connector`: the protocol a connector program answers, the helper to write one, and the kit
+    that checks one.
+  - `connector-clickup`, `connector-github`, `connector-gitlab`, `connector-jira` and
+    `connector-linear`: one connector each, for that service's tasks or issues.
+  - `cli`: the `sous` command, `sous mcp` and the skill.
+  - `view`: the page `sous serve` sends.
+
+  The architecture test keeps their imports, outside libraries and exports in line.
 - The architecture test lives in `test/architecture.test.mjs`. Change its tables only in a commit
   of their own, and never to turn a red test green.
 - Keep the default tests deterministic and free of credentials. Live tests stay behind their
