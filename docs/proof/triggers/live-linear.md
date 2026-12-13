@@ -128,7 +128,8 @@ Run each command in the project folder.
 | 9 | The pull request on GitHub | One pull request, `A line for SL-1`. |
 | 10 | Wait two polls, then `sous trigger log linear-labeled` | The two report comments give `commented` deliveries marked `bot`, since each ends with the mark, and no run. Your own label gave a run although the key is yours. The label gave its delivery once. |
 | 11 | Stop `sous serve`. Remove the label and add it again. Start `sous serve` | The log gives an `unlabeled` delivery as `filtered` and a `labeled` one as `started`, each once. That is the restart. |
-| 12 | `sous trigger off linear-labeled` | The trigger is off. |
+| 12 | Create a new issue in `SL`, then wait one poll and run `sous trigger log linear-labeled` | One `opened` delivery for the new issue, as `filtered`, and no `updated` delivery for it. The history entry Linear makes with the issue gives nothing. |
+| 13 | `sous trigger off linear-labeled` | The trigger is off. |
 
 ## Part B: webhooks
 

@@ -59,43 +59,57 @@ Each verb gets its own secrets only. A trigger that receives webhooks and report
 
 ## Poll
 
-The cursor is a time, the latest `updatedAt` or `createdAt` the connector has read.
+The cursor is a time: the poll has given every event up to it. When a poll stops at a cap, the
+cursor is a small JSON object instead, with where each list goes on.
 
-The first poll, with no cursor, is the baseline. It reads the team's latest updated issue and its
-latest comment, answers no deliveries, and gives the later of the two times as the cursor, or
-`1970-01-01T00:00:00.000Z` for a team with nothing yet. Turning a trigger on never starts a run for
-old work.
+Each poll first asks for the team's latest updated issue and its latest comment. The later of the two
+times is the poll's upper time. The poll gives only events at or before it, and it becomes the next
+cursor. A change made while the poll reads its pages is newer than the upper time, so the next poll
+gives it.
 
-Each later poll makes two lists, each newest first:
+The first poll, with no cursor, is the baseline. It answers no deliveries and gives the upper time
+as the cursor, or `1970-01-01T00:00:00.000Z` for a team with nothing yet. Turning a trigger on never
+starts a run for old work.
+
+Each later poll reads two lists, each oldest first:
 
 1. The team's issues updated after the cursor (`issues` with `updatedAt: { gt: <cursor> }`, ordered
-   by `updatedAt`), each with the 50 newest entries of its history (`Issue.history`, Linear's
-   `IssueHistory`).
-2. The comments created after the cursor on the team's issues (`comments` with
-   `createdAt: { gt: <cursor> }`).
+   by `updatedAt`), each with its labels and the 20 newest entries of its history (`Issue.history`,
+   Linear's `IssueHistory`). When an issue has more new entries than that, the poll reads 50 more a
+   page, up to 5 pages, until it reaches the cursor.
+2. The comments created after the cursor and at or before the upper time on the team's issues
+   (`comments` with `createdAt: { gt: <cursor>, lte: <upper time> }`).
 
-Each list asks 50 records a page and stops at a record at or before the cursor, at its last page,
-or after 5 pages. The deliveries come back oldest first, and the new cursor is the latest time the
-poll read.
+The issues come 10 a page and the comments 50 a page, up to 5 pages each, so one poll reads at most
+50 issues and 250 comments. A list that reaches the cap stops there, and the next poll goes on from
+the last record it read. Nothing is skipped: a busy team takes a few polls to catch up. The
+deliveries come back oldest first.
 
-The caps have a cost. A poll reads at most 250 issues and 250 comments. When more changed since the
-last poll, the oldest of them are skipped, since the cursor moves past them. An issue with more than
-50 history entries since the last poll loses the oldest ones the same way. A poll every minute or
-so stays well inside both caps.
+The pages are small because Linear refuses a query over 10,000 points of complexity. Each field
+costs 0.1 point and each object 1, and a list multiplies its records' points by its page size. A page
+of issues costs about 2,600 points, and a page of comments about 1,600. `test/cost.test.ts` reckons
+each query by those rules. Linear allows an API key 3,000,000 points an hour, so a poll every minute
+uses at most a few percent of it.
+
+Linear makes a history entry along with a new issue, such as the one that sets its first state. The
+poll gives `opened` alone for a new issue, as a webhook does: it drops an entry made within a second
+of the issue's creation.
 
 | Kind | From | Id | Actor | Fields |
 |---|---|---|---|---|
 | `opened` | an issue created after the cursor | `<issue id>:opened` | the creator | `state` |
-| `labeled` | a history entry's `addedLabels`, one per label | `<entry id>:labeled:<label id>` | the entry's actor | `label`, `state` |
-| `unlabeled` | a history entry's `removedLabels`, one per label | `<entry id>:unlabeled:<label id>` | the entry's actor | `label`, `state` |
+| `labeled` | a history entry's `addedLabelIds`, one per label | `<entry id>:labeled:<label id>` | the entry's actor | `label`, `state` |
+| `unlabeled` | a history entry's `removedLabelIds`, one per label | `<entry id>:unlabeled:<label id>` | the entry's actor | `label`, `state` |
 | `assigned` | a history entry with `toAssignee` | `<entry id>:assigned` | the entry's actor | `assignee` (the name), `state` |
-| `closed` | a history entry whose `toState` is of type `completed` or `canceled` | `<entry id>:closed` | the entry's actor | `state` |
-| `reopened` | a history entry whose `fromState` is completed or canceled and whose `toState` is not | `<entry id>:reopened` | the entry's actor | `state` |
+| `closed` | a history entry whose `toState` is of type `completed`, `canceled` or `duplicate` | `<entry id>:closed` | the entry's actor | `state` |
+| `reopened` | a history entry whose `fromState` is closed and whose `toState` is not | `<entry id>:reopened` | the entry's actor | `state` |
 | `updated` | any other move of state, and an entry that gives no kind above, such as a new title | `<entry id>:updated` | the entry's actor | `state` |
 | `commented` | a comment created after the cursor | `<comment id>:commented` | the comment's author | `comment`, `state` |
 
 `state` is the name of the issue's current workflow state, such as `In Progress`. One history
-entry can give several deliveries, such as a label and an assignee changed at once.
+entry can give several deliveries, such as two labels and an assignee changed at once. Each has the
+label's id in its own id, so no two are the same. A label that was deleted or is hidden has no name
+in the entry, so its `label` field is its id.
 
 Every delivery has `source: linear`, `item: linear:<identifier>` such as `linear:ENG-12`, the
 issue's `title`, its labels' names in `labels`, and `at`, Linear's own time of the event. For an
@@ -121,8 +135,8 @@ whose id it has seen, so a replayed webhook starts nothing.
 | `labeled` | Issue `update` whose `updatedFrom.labelIds` lacks a label the issue has | `<issue id>:labeled:<label id>:<updatedAt>` | `label`, `state` |
 | `unlabeled` | Issue `update` whose `updatedFrom.labelIds` has a label the issue lost | `<issue id>:unlabeled:<label id>:<updatedAt>` | `label` (the label's id), `state` |
 | `assigned` | Issue `update` with `updatedFrom.assigneeId` and an assignee now | `<issue id>:assigned:<user id>:<updatedAt>` | `assignee`, `state` |
-| `closed` | Issue `update` with `updatedFrom.stateId`, now completed or canceled | `<issue id>:closed:<state id>:<updatedAt>` | `state` |
-| `reopened` | Issue `update` with `updatedFrom.stateId`, out of a completed or canceled state | `<issue id>:reopened:<state id>:<updatedAt>` | `state` |
+| `closed` | Issue `update` with `updatedFrom.stateId`, now completed, canceled or a duplicate | `<issue id>:closed:<state id>:<updatedAt>` | `state` |
+| `reopened` | Issue `update` with `updatedFrom.stateId`, out of a closed state | `<issue id>:reopened:<state id>:<updatedAt>` | `state` |
 | `updated` | Issue `update` that changes another state, removes the assignee, or changes the title, description, priority, estimate, due date, project, milestone, cycle, parent or team | `<issue id>:updated:<updatedAt>` | `state` |
 | `commented` | Comment `create` | `<comment id>:commented`, as a poll gives it | `comment` |
 
@@ -201,8 +215,10 @@ The shapes came from these pages:
   `webhookTimestamp`), and the example Comment payload.
 - [GraphQL](https://linear.app/developers/graphql): the endpoint, personal API keys and the
   `Authorization: <key>` header.
-- [Pagination](https://linear.app/developers/pagination): `first`, `after`, `pageInfo`, newest
-  first, and `orderBy: updatedAt`.
+- [Pagination](https://linear.app/developers/pagination): `first`, `after`, `last`, `before`,
+  `pageInfo`, newest first with `first` and oldest first with `last`, and `orderBy: updatedAt`.
+- [Rate limiting](https://linear.app/developers/rate-limiting): the complexity of a query, at most
+  10,000 points, and the points an API key gets each hour.
 - [Filtering](https://linear.app/developers/filtering): `filter` with a date comparator such as
   `{ gt: <time> }`, and filters on related records such as an issue's team.
 - The schema reference, at
