@@ -82,10 +82,10 @@ gets its first version by hand, once, from a machine logged in to npm with an ac
 `sous-run` org. `@sous-run/engine` and `@sous-run/sdk` are new in 0.4.0, and
 `@sous-run/connector`, the five first-party connectors, `@sous-run/dispatcher` and
 `@sous-run/triggers` are new with triggers. Each needs its first version by hand. Do this after the
-merge and before you push the tag, on the machine that made the tag. Check out the tagged commit itself,
-so a later merge to `main` can't reach npm in a first version. The loop publishes only the packages
-`npm view` does not find, so the tag's workflow still publishes the rest, with its tests and
-provenance:
+merge and before you push the tag, on the machine that made the tag. Check out the tagged commit
+itself, so a later merge to `main` can't reach npm in a first version. The loop publishes only the
+packages `npm view` does not find, so the tag's workflow still publishes the rest, with its tests
+and provenance:
 
 ```sh
 git checkout v0.4.0

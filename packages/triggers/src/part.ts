@@ -1,7 +1,8 @@
 // The triggers part of the server (triggers design 2.1): its calls, its webhooks, its tick every
 // second and its doctor checks (8.8). The tick reads on.json and each project's trigger file again
 // when they change, fires the clock triggers whose minute came, and starts their run requests
-// without waiting. It also starts the reports' work of each run they follow (reports.ts).
+// without waiting. It also starts the reports' work of each run they follow (reports.ts). Once a
+// day it starts a look that drops old work items (design choice 42).
 
 import { createClient, type DoctorCheck, type Fetch, type Part, type PartContext } from "@sous-run/sdk";
 import { answer, type Context } from "./calls.js";
@@ -9,11 +10,15 @@ import { dueMinute, tickOf } from "./clock.js";
 import { triggerChecks } from "./doctor.js";
 import { hook } from "./hook.js";
 import { projectHash, readSecrets, serverEnv, triggerKey } from "./home.js";
+import { prune } from "./items.js";
 import { createPipeline } from "./pipeline.js";
 import { projectFiles } from "./projects.js";
 import { createReports } from "./reports.js";
 import type { Lanes } from "./runner.js";
 import { openStore, type OnEntry } from "./store.js";
+
+/** How often the tick looks for work items to drop, in ms. */
+const LOOK_EVERY = 24 * 60 * 60_000;
 
 /** What the part takes besides the server's context. */
 export interface PartOptions {
@@ -49,6 +54,9 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
   const pipeline = createPipeline({ client, store, now, limit, onRun: reports.follow });
   const context: Context = { client, home, store, files: projectFiles(), pipeline, now, url, secrets };
   let stopped = false;
+  /** When the tick last looked for old work items, in ms, and that look, which stop waits for. */
+  let looked: number | undefined;
+  let looking: Promise<void> = Promise.resolve();
 
   /** The on triggers of each project. */
   function byProject(): Map<string, OnEntry[]> {
@@ -102,6 +110,10 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
     hook: (call) => hook(context, call),
     async tick() {
       if (stopped) return;
+      if (looked === undefined || now().getTime() - looked >= LOOK_EVERY) {
+        looked = now().getTime();
+        looking = looking.then(() => prune(client, store, now())).catch(() => undefined);
+      }
       for (const [project, entries] of byProject()) {
         const problems = context.files.of(project).problems;
         if (problems.length) noteProblem(project, entries, problems.join(" "));
@@ -128,6 +140,7 @@ export function makePart({ url, token, home }: PartContext, { now, limit, descri
       stopped = true;
       await context.pipeline.idle();
       await reports.stop();
+      await looking;
     },
   };
 }

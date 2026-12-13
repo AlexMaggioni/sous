@@ -21,6 +21,8 @@ export function homeFiles(home: string) {
     state: (key: string) => join(dir, "state", `${key}.json`),
     /** A trigger's last 50 deliveries, whole. */
     saved: (key: string) => join(dir, "saved", `${key}.jsonl`),
+    /** Each trigger's work items, with the runs each started. */
+    items: join(dir, "items.json"),
     /** Each run a trigger started that the part follows, with its reports to send. */
     reports: join(dir, "reports.json"),
     /** The named secrets, one NAME=value per line. */
