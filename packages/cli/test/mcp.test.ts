@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { MCP_TOOLS } from "../src/mcp.js";
+import { VERSION } from "./helpers/version.js";
 import { handoff, save, world, type World } from "./helpers/world.js";
 
 const NAMES = ["list_workflows", "check_workflow", "start_run", "list_runs", "get_run", "wait_run", "tell_run", "approve_run", "stop_run", "resume_run", "list_artifacts", "read_artifact", "list_triggers", "turn_on_triggers", "turn_off_triggers", "test_trigger", "fire_trigger", "read_trigger_log", "check_connector"];
@@ -89,7 +90,7 @@ test("sous mcp answers initialize, ping and tools/list with no server, and names
   const w = await world(t);
   const mcp = client(w);
   const init = await mcp.call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-  assert.deepEqual(init.result, { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "sous", version: "0.2.0" } });
+  assert.deepEqual(init.result, { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "sous", version: VERSION } });
   const other = await mcp.call("initialize", { protocolVersion: "1999-01-01" });
   assert.equal(other.result!.protocolVersion, "2025-11-25");
 
