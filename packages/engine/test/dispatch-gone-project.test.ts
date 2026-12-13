@@ -44,6 +44,7 @@ test("a queued run that wants a worktree works in the project folder when the fo
   const queued = startRun(w.home, plan("quick", [script("work", { run: "true" })]), { project: w.projectDir }).id;
   assert.equal(shownStatus(w.record(busy)), "running");
   assert.equal(w.record(queued).status, "queued");
+  assert.equal(w.record(queued).place, "worktree");
 
   rmSync(`${w.projectDir}/.git`, { recursive: true, force: true });
   release(w, "go-busy");
@@ -64,6 +65,7 @@ test("a queued run that wants a worktree fails when its project is a repository 
   const queued = startRun(w.home, plan("quick", [script("work", { run: "true" })]), { project: w.projectDir }).id;
   assert.equal(shownStatus(w.record(busy)), "running");
   assert.equal(w.record(queued).status, "queued");
+  assert.equal(w.record(queued).place, "worktree");
 
   rmSync(`${w.projectDir}/.git`, { recursive: true, force: true });
   git(w.projectDir, "init", "--quiet");
