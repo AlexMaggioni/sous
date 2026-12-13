@@ -245,7 +245,7 @@ test("a trigger whose file has a problem stops, logs the problem once, and fails
   });
 });
 
-test("a trigger removed from the file stops, and the clock never fires a webhook or connector trigger", async () => {
+test("a trigger removed from the file stops but stays on, and the clock never fires a webhook or connector trigger", async () => {
   await within(async (s) => {
     await s.call("POST", ["on"], { body: { project: s.project, all: true } });
     await s.write(FILE.replace(/ {2}nightly:\n(?: {4}.*\n)+/, ""));
@@ -263,8 +263,9 @@ test("a trigger removed from the file stops, and the clock never fires a webhook
     );
     const onFile = JSON.parse(await readFile(join(s.home, "triggers", "on.json"), "utf8")) as Array<{ trigger: string }>;
     assert.deepEqual(
-      onFile.map((entry) => entry.trigger),
-      ["deploy-hook", "ticket"],
+      onFile.map((entry) => entry.trigger).sort(),
+      ["deploy-hook", "nightly", "ticket"],
+      "only off turns a trigger off (choice 41)",
     );
   });
 });

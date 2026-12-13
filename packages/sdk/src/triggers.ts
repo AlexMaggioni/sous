@@ -138,7 +138,7 @@ export interface TriggerLogQuery {
   project?: string;
   /** Only the lines of the trigger of this name. */
   trigger?: string;
-  /** The most lines, the newest ones. Left out, 50. */
+  /** The most lines, the newest ones. Left out, 50. The part gives 500 at most. */
   limit?: number;
 }
 

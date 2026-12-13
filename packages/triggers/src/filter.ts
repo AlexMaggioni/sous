@@ -9,8 +9,11 @@ export type Scalar = string | number | boolean;
 /** A condition of `when`, as the trigger file gives it. */
 export type Condition = Scalar | Scalar[] | { contains: Scalar } | { starts: string } | { matches: string } | { exists: boolean } | { not: Condition };
 
-/** Whether two values are equal. A scalar of the file equals the same text, number or boolean, and nothing else. */
-const equals = (value: unknown, expected: Scalar) => value === expected;
+/**
+ * Whether a value equals a scalar of the file. A text, number or boolean compares as its text
+ * (choice 40), so `3` equals `"3"`. Nothing else equals a scalar.
+ */
+const equals = (value: unknown, expected: Scalar) => ["string", "number", "boolean"].includes(typeof value) && String(value) === String(expected);
 
 /** Whether `condition` holds for `value`, the delivery's value at the condition's path. */
 function holds(condition: Condition, value: unknown): boolean {
