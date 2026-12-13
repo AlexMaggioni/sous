@@ -1,36 +1,40 @@
 // A worker killed while it makes the worktree of a parallel step's branch or of an approved helper
 // with place: worktree, on the fakes with a real worker process (design 8.2, 8.3 and decisions 122
 // and 124). The make writes the record's line, which names the frame that holds the worktree, then
-// adds the git branch and the folder, then writes the state's. A helper under ask has its line from
-// the moment its approval is asked, marked unmade, and the make first writes the line without that
-// mark. A kill before or after any of those writes,
-// also one that left the git branch with no folder, resumes: the resume takes up the line, the
-// branch and the folder it finds for that frame, and the run ends done with one worktree and one
-// line per branch or helper. A worktree numbered -2, since another frame holds its name, resumes to
-// that numbered name. A later frame of the same name never takes up the worktree a killed make left
-// for another frame, and a resume never adds a second checkout of a git branch that a worktree
-// outside the run has checked out.
+// makes the git branch, then adds the worktree on it, then writes the state's. A helper under ask
+// has its line from the moment its approval is asked, marked unmade, and the make first writes the
+// line without that mark. A kill before or after any of those steps, also one that left the git
+// branch with no folder, resumes: the resume takes up the line, the branch and the folder it finds
+// for that frame, and the run ends done with one worktree and one line per branch or helper. The
+// branch the killed make left is the run's own, so the resume works on it, never on a numbered
+// one, and discard then leaves no git branch of the run. A worktree numbered -2, since another
+// frame holds its name, resumes to that numbered name. A later frame of the same name never takes
+// up the worktree a killed make left for another frame, and a resume never adds a second checkout
+// of a git branch that a worktree outside the run has checked out.
 
 import assert from "node:assert/strict";
-import { realpathSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { approveRun, resumeRun } from "../src/control.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
-import { shownStatus, startRun } from "../src/runs.js";
+import { discardRun, shownStatus, startRun } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, withEnv, world, type FakeCallRule, type World } from "./helpers/world.js";
 
-// A file URL, so a path with a space stays one word of NODE_OPTIONS.
+// File URLs, so a path with a space stays one word of NODE_OPTIONS.
 const KILLER = new URL("./helpers/kill-after-save.mjs", import.meta.url).href;
+const BRANCH_KILLER = new URL("./helpers/kill-after-branch.mjs", import.meta.url).href;
 
 /** Where the kill comes, as the variables of the kill helper, for the worktree whose git branch ends with `name`. */
 interface Point {
   label: string;
   vars: (name: string) => Record<string, string>;
-  /** What the kill left: the record's line that says the make began, and the git branch with its folder. */
-  left: { line: boolean; branch: boolean };
+  /** The kill helper, kill-after-save.mjs when left out. */
+  hook?: string;
+  /** What the kill left: the record's line that says the make began, the git branch, and the worktree git lists on it. */
+  left: { line: boolean; branch: boolean; worktree: boolean };
   /** True when the test deletes the worktree's folder after the kill, so only the git branch is left. */
   noFolder?: true;
 }
@@ -45,26 +49,35 @@ const POINTS: Point[] = [
   {
     label: "before the record lists the worktree to make",
     vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: making(name), SOUS_TEST_KILL_BEFORE: "1" }),
-    left: { line: false, branch: false },
+    left: { line: false, branch: false, worktree: false },
   },
   {
     label: "after the record lists the worktree to make, before git makes it",
     vars: (name) => ({ SOUS_TEST_KILL_FILE: "run.json", SOUS_TEST_KILL_MATCH: making(name) }),
-    left: { line: true, branch: false },
+    left: { line: true, branch: false, worktree: false },
+  },
+  {
+    label: "after git makes the branch, before git adds the worktree on it",
+    vars: (name) => ({ SOUS_TEST_KILL_BRANCH: `-${name}$` }),
+    hook: BRANCH_KILLER,
+    left: { line: true, branch: true, worktree: false },
   },
   {
     label: "after git makes the worktree, before the state has it",
     vars: (name) => ({ SOUS_TEST_KILL_MATCH: naming(name), SOUS_TEST_KILL_BEFORE: "1" }),
-    left: { line: true, branch: true },
+    left: { line: true, branch: true, worktree: true },
   },
   {
     label: "with the git branch made and its folder gone, before the state has it",
     vars: (name) => ({ SOUS_TEST_KILL_MATCH: naming(name), SOUS_TEST_KILL_BEFORE: "1" }),
-    left: { line: true, branch: true },
+    left: { line: true, branch: true, worktree: true },
     noFolder: true,
   },
-  { label: "after the state has the worktree", vars: (name) => ({ SOUS_TEST_KILL_MATCH: naming(name) }), left: { line: true, branch: true } },
+  { label: "after the state has the worktree", vars: (name) => ({ SOUS_TEST_KILL_MATCH: naming(name) }), left: { line: true, branch: true, worktree: true } },
 ];
+
+/** The variables that start a worker with the kill of `point`, for the worktree whose git branch ends with `name`. */
+const killing = (point: Point, name: string): Record<string, string> => ({ NODE_OPTIONS: `--import ${point.hook ?? KILLER}`, ...point.vars(name) });
 
 /** The record's line of the worktree and git branch named `name` after the run's id, which the frame `frame` holds (decision 122). */
 function placeOf(w: World, id: string, name: string, frame: string): { folder: string; branch: string; frame: string } {
@@ -93,7 +106,17 @@ async function afterKill(w: World, id: string, pid: number, point: Point, place:
     point.left.line ? "the kill came after the record listed the worktree to make" : "the kill came before the record listed the worktree to make",
   );
   assert.equal(git(w.projectDir, "branch", "--list", place.branch).replace(/^[*+ ]+/, ""), point.left.branch ? place.branch : "", point.left.branch ? "the kill came after git made the branch" : "the kill came before git made the branch");
+  const listed = git(w.projectDir, "worktree", "list", "--porcelain").split("\n").includes(`branch refs/heads/${place.branch}`);
+  assert.equal(listed, point.left.worktree, point.left.worktree ? "the kill came after git added the worktree" : "the kill came before git added the worktree");
+  assert.equal(existsSync(place.folder), point.left.worktree, point.left.worktree ? "the worktree's folder is there" : "the worktree's folder is not there yet");
   if (point.noFolder) rmSync(place.folder, { recursive: true, force: true });
+}
+
+/** Discards the run, and checks that it leaves no git branch and no worktree of the run. */
+async function discarded(w: World, id: string): Promise<void> {
+  await discardRun(w.home, id);
+  assert.equal(git(w.projectDir, "branch", "--list", `sous/${id}*`), "", "discard leaves no git branch of the run");
+  assert.deepEqual(readdirSync(w.home.worktrees), [], "discard leaves no worktree of the run");
 }
 
 /** A ticket whose review runs the branches a and b at once. */
@@ -104,7 +127,7 @@ const TICKET = plan("ticket", [
 ]);
 
 for (const point of POINTS) {
-  test(`a kill ${point.label}, for the worktree of a parallel step's branch, resumes to done with each worktree once`, async (t) => {
+  test(`a kill ${point.label}, for the worktree of a parallel step's branch, resumes to done with each worktree once, and discard leaves no branch of the run`, async (t) => {
     const w = world(t, [
       { match: "Implement the ticket\\.$", calls: [handoff("Implemented.")] },
       { match: "Review A\\.$", calls: [handoff("A done.")] },
@@ -112,7 +135,7 @@ for (const point of POINTS) {
       { match: "^Continue the task\\.$", calls: [handoff("Resumed.")] },
       { match: "Report\\.$", calls: [handoff("Reported.")] },
     ]);
-    const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("review-1-b") }, () => startRun(w.home, TICKET, { project: w.projectDir }));
+    const { id, pid } = withEnv(killing(point, "review-1-b"), () => startRun(w.home, TICKET, { project: w.projectDir }));
     const a = placeOf(w, id, "review-1-a", "review.1/a");
     const b = placeOf(w, id, "review-1-b", "review.1/b");
     await afterKill(w, id, pid!, point, b);
@@ -122,6 +145,7 @@ for (const point of POINTS) {
     assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, a, b]);
     assert.equal(turnOf(w, "Review B.").cwd, b.folder);
     assert.equal(git(b.folder, "branch", "--show-current"), b.branch);
+    await discarded(w, id);
   });
 }
 
@@ -132,7 +156,7 @@ const ASKS = plan("ticket", [agent("implement", "Implement the ticket.", { helpe
 const START: FakeCallRule = { tool: "start", args: { name: "scout", prompt: "Find the parser.", place: "worktree" } };
 
 for (const point of POINTS) {
-  test(`a kill ${point.label}, for the worktree of an approved helper with place worktree, resumes to done with the worktree once`, async (t) => {
+  test(`a kill ${point.label}, for the worktree of an approved helper with place worktree, resumes to done with the worktree once, and discard leaves no branch of the run`, async (t) => {
     const w = world(t, [
       { match: "Implement the ticket\\.$", calls: [START] },
       { match: "Find the parser\\.$", calls: [handoff("Found it.")] },
@@ -140,7 +164,7 @@ for (const point of POINTS) {
     ]);
     const { id } = startRun(w.home, ASKS, { project: w.projectDir });
     assert.equal(await w.settled(id), "waiting");
-    withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("implement-1-scout") }, () => approveRun(w.home, id, {}));
+    withEnv(killing(point, "implement-1-scout"), () => approveRun(w.home, id, {}));
     const scout = placeOf(w, id, "implement-1-scout", "implement.1/~scout");
     await afterKill(w, id, w.record(id).pid!, point, scout, true);
 
@@ -150,6 +174,7 @@ for (const point of POINTS) {
     assert.deepEqual(w.record(id).worktrees, [{ folder: join(w.home.worktrees, id), branch: `sous/${id}` }, scout]);
     assert.equal(turnOf(w, "Find the parser.").cwd, scout.folder);
     assert.equal(git(scout.folder, "branch", "--show-current"), scout.branch);
+    await discarded(w, id);
   });
 }
 
@@ -168,7 +193,7 @@ for (const point of POINTS) {
       { match: "^Continue the task\\.$", calls: [handoff("Resumed.")] },
       { match: "Report\\.$", calls: [handoff("Reported.")] },
     ]);
-    const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("r-1-1-x-2") }, () => startRun(w.home, SAME, { project: w.projectDir }));
+    const { id, pid } = withEnv(killing(point, "r-1-1-x-2"), () => startRun(w.home, SAME, { project: w.projectDir }));
     const one = placeOf(w, id, "r-1-1-x", "r.1/1-x");
     const two = placeOf(w, id, "r-1-1-x-2", "r-1.1/x");
     await afterKill(w, id, pid!, point, two);
@@ -206,7 +231,7 @@ for (const point of POINTS) {
     const two = placeOf(w, id, "a-1-1-x-2", "a-1.1/~x");
     const approval = readEvents(w.run(id)).find((event) => event.kind === "approval");
     assert.ok(approval?.kind === "approval" && approval.text.includes(`on the new branch ${two.branch}, made from`), "the approval names the numbered branch");
-    withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("a-1-1-x-2") }, () => approveRun(w.home, id, {}));
+    withEnv(killing(point, "a-1-1-x-2"), () => approveRun(w.home, id, {}));
     await afterKill(w, id, w.record(id).pid!, point, two, true);
 
     await resumeRun(w.home, id);
@@ -234,7 +259,7 @@ test("a kill in the make of a helper's worktree at its start leaves that worktre
     agent("report", "Report."),
   ]);
   const point = POINTS.find((one) => one.label === "after git makes the worktree, before the state has it")!;
-  const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("a-1-1-x") }, () => startRun(w.home, p, { project: w.projectDir }));
+  const { id, pid } = withEnv(killing(point, "a-1-1-x"), () => startRun(w.home, p, { project: w.projectDir }));
   const helper = placeOf(w, id, "a-1-1-x", "a.1/~1-x");
   const branch = placeOf(w, id, "a-1-1-x-2", "a-1.1/x");
   await afterKill(w, id, pid!, point, helper);
@@ -257,7 +282,7 @@ test("a resume never adds a second checkout of a git branch that a worktree outs
     { match: "Report\\.$", calls: [handoff("Reported.")] },
   ]);
   const point = POINTS.find((one) => one.noFolder)!;
-  const { id, pid } = withEnv({ NODE_OPTIONS: `--import ${KILLER}`, ...point.vars("review-1-b") }, () => startRun(w.home, TICKET, { project: w.projectDir }));
+  const { id, pid } = withEnv(killing(point, "review-1-b"), () => startRun(w.home, TICKET, { project: w.projectDir }));
   const b = placeOf(w, id, "review-1-b", "review.1/b");
   await afterKill(w, id, pid!, point, b);
   // The person checks the branch out in a worktree of their own.
