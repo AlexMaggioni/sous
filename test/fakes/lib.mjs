@@ -1,5 +1,5 @@
-// Shared parts of the fake claude and codex programs: the answer a request gets, the value
-// built from a JSON schema, the rules file and the request log. Node only, no dependencies.
+// Shared parts of the fake claude and codex programs: the answer a request gets, the rules file
+// and the request log. Node only, no dependencies.
 //
 // FAKE_LOG    a file. Each request appends one JSON line to it, with the program's `pid`, so a
 //             test can tell which turns shared a process. A user message with more than one text
@@ -10,10 +10,7 @@
 //             newline. A rule may also name a `program` (claude or codex), and on Claude a
 //             `model`, the session's --model or null for none, so helpers that differ only in
 //             their model can take rules of their own.
-//               answer     the text, or the value when the request has a schema. A turn on
-//                          sous's server takes its schema from the note block's line "The result
-//                          of mcp__sous__report must fit this JSON schema: <schema>" when the
-//                          request has none of its own, and its text stays the rule's words.
+//               answer     the text. A value that is not a string goes as JSON.
 //               delayMs    wait this long before answering
 //               initDelayMs  Claude only: wait this long between command_lifecycle started and
 //                          the turn's init. Claude Code 2.1.332 took about five seconds.
@@ -130,7 +127,7 @@
 //                          the log entry keeps the answer in approval. Each call is an
 //                          mcpToolCall item, completed or failed.
 //                          A rule with no calls in a session that has the sous server
-//                          reports by itself (see Reports below). calls: [] makes no call, a
+//                          hands off by itself (see Handoffs below). calls: [] makes no call, a
 //                          silent turn.
 //               hooks      false: the turn runs no Stop hook, as when the hook could not run
 //               sleep      { ms, after }: after its calls and before its answer, the turn sleeps
@@ -170,33 +167,12 @@
 //                          A canary word is an all-caps word of four letters or more, with an
 //                          optional dash and number: PLUM, KIWI, PELICAN-4417. With none the
 //                          answer is "Nothing to recall." A fork's earlier messages start with
-//                          its parent's. With a schema the words go in the value's "result"
-//                          field, or in its first string field when it has none.
-//                          A room turn, whose text starts with "Round <n>. " or whose schema has
-//                          decision and next, also reads this turn's prompt, since that holds
-//                          what the other members said. It says the words to all with
-//                          mcp__sous__say, or says nothing when it finds none, and reports done.
-//                          The decider's report carries { decision, next }: the decision is the
-//                          words, or an object with the words in its first string field, and
-//                          null when it finds none. It names no member to speak next.
-//               status     a list of statuses the rule answers in turn, one per matching request,
-//                          counted as times counts. The last one repeats once the list runs out.
-//                          An entry is a status ("done", "working" or "question") or an object
-//                          { status, result, message }. The answer is the status object. A field
-//                          the entry gives, null included, stays as given. Left out, "done" has
-//                          message null and the result the schema makes, and "working" and
-//                          "question" have result null and a made-up message. With a schema the
-//                          object goes over the value the schema makes. On sous's server the
-//                          turn reports the entry (see Reports).
-//                          Without a status rule, an answer that is a status object goes as it
-//                          is, and on sous's server it is reported as a status entry.
+//                          its parent's.
 //               goal       Claude: N. The rule matches only a prompt that starts with "/goal".
 //                          The turn plays N model turns. Between two of them the session gets a
 //                          user message that starts "Stop hook feedback:", as the goal's Stop
 //                          hook sends. One result comes after the last. Each model turn logs a
-//                          line { goal: { turn, of } }. With a schema the turn stops after its
-//                          first model turn and answers the status "working", as the real
-//                          program does when the schema cuts the goal short.
+//                          line { goal: { turn, of } }.
 //                          Codex: N turns that thread/goal/set plays by itself, each with its own
 //                          turn/started and turn/completed. The rule sees "/goal <objective>".
 //                          Without a goal rule the goal plays one turn. test/fakes/codex says more.
@@ -353,14 +329,11 @@
 //                          FAKE_DEBUG, with the SOUS_STOP_GATE the hook got, when it is set.
 // FAKE_DEBUG  a file. Each program appends what it reads and writes, for debugging.
 //
-// Reports. A turn in a session that has a server named sous, whose rule answers and gives no calls,
-// no goal, no listTools and no subagent, calls report once before its answer, as a model on sous's protocol
-// does. A status rule's entry, or an answer that is a status object, gives the report its status,
-// its result when the status is done (the entry's result when set, else the value the schema
-// makes) and its message when it is a string. Otherwise, with a schema, of the request or of the
-// note block, it is { status: "done", result: <the value> }. With none it is { status: "done" },
-// so the step's result is the turn's text. The turn logs its line when it starts, as a turn with no
-// calls does, and the report in a line of its own after it: { sessionId, calls, autoReport: true }.
+// Handoffs. A turn in a session that has a server named sous, whose rule answers and gives no
+// calls, no goal, no listTools and no subagent, calls handoff once before its answer, as an agent
+// in a step does, so the step ends. The message is the turn's text, or "Done." when the text is
+// empty. The turn logs its line when it starts, as a turn with no calls does, and the handoff in a
+// line of its own after it: { sessionId, calls, autoHandoff: true }.
 //
 // Steering. A message sent into a running turn (Claude: a user message with priority next,
 // Codex: turn/steer) adds a line to FAKE_LOG with `steer: { id, text }` and a `state`. Claude
@@ -492,13 +465,11 @@ function loadRules() {
 
 /** The words that stand in for memory: all caps, four letters or more, maybe a dash and a number. */
 const CANARY = /\b[A-Z]{4,}(?:-[0-9]+)?\b/g;
-/** sous's schema note, a line of its note block, which recall skips: its words are sous's, not the session's. */
-const SCHEMA_NOTE = /^The result of mcp__sous__report must fit this JSON schema:.*$/gm;
 
 /** The canary words in some texts, each once, in the order they first come. */
 export function canaryWords(texts) {
   const words = [];
-  for (const text of texts) for (const word of String(text).replace(SCHEMA_NOTE, "").match(CANARY) ?? []) if (!words.includes(word)) words.push(word);
+  for (const text of texts) for (const word of String(text).match(CANARY) ?? []) if (!words.includes(word)) words.push(word);
   return words;
 }
 
@@ -519,46 +490,6 @@ export function sessionMessages(file) {
     .map((entry) => entry.text);
 }
 
-/** A status object from a status entry: a status, or { status, result, message }. A "done" with
- *  no result leaves it out, so the value the schema makes gives it. */
-export function statusObject(entry) {
-  const fields = typeof entry === "string" ? { status: entry } : (entry ?? {});
-  const status = fields.status ?? "done";
-  const done = status === "done";
-  const result = "result" in fields ? { result: fields.result } : done ? {} : { result: null };
-  return { status, ...result, message: "message" in fields ? fields.message : done ? null : `Fake status ${status}.` };
-}
-
-/** True when a request is a room turn: its text starts with the round, or its schema is the decider's, with decision and next. */
-function isRoomTurn(prompt, schema) {
-  const properties = schema?.properties;
-  return /^Round \d+\. /.test(prompt) || Boolean(properties && typeof properties === "object" && "decision" in properties && "next" in properties);
-}
-
-/** A room turn's calls that say `words`: one say to all, then a done report, with the decider's decision when the schema is the decider's. */
-function roomTurn(schema, words) {
-  const said = words.join(" ");
-  const calls = words.length ? [{ tool: "say", args: { to: "all", text: said } }] : [];
-  if (!schema?.properties || !("decision" in schema.properties)) return [...calls, { tool: "report", args: { status: "done" } }];
-  const made = fabricate(schema).decision;
-  const object = made && typeof made === "object" && !Array.isArray(made);
-  const key = object ? (Object.keys(made).find((name) => typeof made[name] === "string") ?? "result") : undefined;
-  const decision = !words.length ? null : object ? { ...made, [key]: said } : said;
-  return [...calls, { tool: "report", args: { status: "done", result: { decision, next: null } } }];
-}
-
-/** True when a value is a status object already: a status, and no field but result and message. */
-function isStatus(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.status !== "string") return false;
-  return Object.keys(value).every((name) => name === "status" || name === "result" || name === "message");
-}
-
-/** The value a schema makes, with fields laid over it when it makes an object. */
-export function valueWith(schema, fields) {
-  const made = schema ? fabricate(schema) : undefined;
-  return made && typeof made === "object" && !Array.isArray(made) ? { ...made, ...fields } : { ...fields };
-}
-
 /** True when a rule's session field names this session. */
 function sameSession(wanted, session) {
   if (typeof session !== "string") return false;
@@ -567,7 +498,7 @@ function sameSession(wanted, session) {
 }
 
 /**
- * The answer for one request. Returns { rule, kind, text, value, delayMs, hold, message,
+ * The answer for one request. Returns { rule, kind, text, delayMs, hold, message,
  * resetsAt, resetsIn, first, silent, usage, approval, listTools, tool, notSteerable, noSteer,
  * mark, stop, errorInfo, code, goal, ask, files, run }. kind is "answer", "fail", "limit", "auth"
  * or "exit".
@@ -577,43 +508,13 @@ function sameSession(wanted, session) {
  * text, which a slash rule reads (the whole prompt when it is left out). A program that
  * leaves it out gets no match from a rule with session or system, and recalls nothing.
  */
-export function decide(program, prompt, schema, context = {}) {
-  const asked = schema ?? (context.sous ? noteSchema(prompt) : undefined) ?? undefined;
-  const decision = { ...decideRule(program, prompt, asked, { ...context, noted: !schema && asked !== undefined }), schema: asked };
+export function decide(program, prompt, context = {}) {
+  const decision = decideRule(program, prompt, context);
   if (!context.sous || decision.kind !== "answer" || decision.calls !== undefined || decision.goal !== undefined || decision.listTools || decision.subagent) return decision;
-  return { ...decision, calls: [{ tool: "report", args: reportOf(asked, decision) }], autoReport: true };
+  return { ...decision, calls: [{ tool: "handoff", args: { message: decision.text?.trim() ? decision.text : "Done." } }], autoHandoff: true };
 }
 
-/** The schema a turn's note block gives the result of report, or undefined when it gives none. */
-function noteSchema(prompt) {
-  const line = /^The result of mcp__sous__report must fit this JSON schema: (.*)$/m.exec(prompt);
-  return line ? parseJson(line[1]) : undefined;
-}
-
-function parseJson(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The report a turn on sous's server makes by itself when its rule has no calls. A status rule's
- * entry, or an answer that is a status object, gives its status, its result when the status is
- * done and the result is set (else the value the schema makes), and its message when it is a
- * string. Otherwise it is done with the value for a schema, and done with no result with none, so
- * the step's result is the turn's text.
- */
-function reportOf(schema, decision) {
-  const fields = decision.fields ?? (isStatus(decision.value) ? decision.value : undefined);
-  if (!fields) return schema ? { status: "done", result: decision.value } : { status: "done" };
-  const set = fields.result !== undefined && fields.result !== null;
-  const result = fields.status !== "done" ? {} : set ? { result: fields.result } : schema ? { result: fabricate(schema) } : {};
-  return { status: fields.status, ...result, ...(typeof fields.message === "string" ? { message: fields.message } : {}) };
-}
-
-function decideRule(program, prompt, schema, context) {
+function decideRule(program, prompt, context) {
   const rules = loadRules();
   const earlier = readLines();
   let picked;
@@ -630,7 +531,7 @@ function decideRule(program, prompt, schema, context) {
     if (rule.model !== undefined && rule.model !== context.model) continue;
     const used = earlier.filter((line) => line.rule === index).length;
     if (rule.times !== undefined && used >= rule.times) continue;
-    picked = { index, rule, used };
+    picked = { index, rule };
     break;
   }
   const rule = picked?.rule ?? {};
@@ -639,28 +540,12 @@ function decideRule(program, prompt, schema, context) {
   if (rule.limit) return { ...out, kind: "limit", resetsAt: rule.limit.resetsAt, resetsIn: rule.limit.resetsIn, first: rule.limit.first === true, silent: rule.limit.silent === true };
   if (rule.auth) return { ...out, kind: "auth" };
   if (rule.fail) return { ...out, kind: "fail", message: rule.fail };
-  let fields;
-  if (Array.isArray(rule.status) && rule.status.length) fields = statusObject(rule.status[Math.min(picked.used, rule.status.length - 1)]);
   if (rule.recall) {
-    if (isRoomTurn(prompt, schema)) return { ...out, kind: "answer", text: `Fake ${program} answer.`, calls: roomTurn(schema, canaryWords([...(context.earlier ?? []), prompt])) };
     const words = canaryWords(context.earlier ?? []);
-    const said = words.length ? words.join(" ") : "Nothing to recall.";
-    if (!schema && !fields) return { ...out, kind: "answer", text: said };
-    const value = valueWith(schema, fields ?? {});
-    const key = "result" in value || !schema ? "result" : (Object.keys(value).find((name) => typeof value[name] === "string") ?? "result");
-    value[key] = said;
-    return { ...out, kind: "answer", text: JSON.stringify(value), value };
+    return { ...out, kind: "answer", text: words.length ? words.join(" ") : "Nothing to recall." };
   }
-  if (fields) {
-    const value = valueWith(schema, fields);
-    return { ...out, kind: "answer", text: JSON.stringify(value), value, fields };
-  }
-  let value;
-  if (schema) {
-    value = rule.answer === undefined ? fabricate(schema) : typeof rule.answer === "string" ? parseOr(rule.answer) : rule.answer;
-  } else if (isStatus(rule.answer)) value = rule.answer;
-  const text = schema && !context.noted ? JSON.stringify(value) : typeof rule.answer === "string" ? rule.answer : rule.answer === undefined ? `Fake ${program} answer.` : JSON.stringify(rule.answer);
-  return { ...out, kind: "answer", text, value };
+  const text = typeof rule.answer === "string" ? rule.answer : rule.answer === undefined ? `Fake ${program} answer.` : JSON.stringify(rule.answer);
+  return { ...out, kind: "answer", text };
 }
 
 /** Makes a decision's edits in `cwd`, as a model's would: writes its files, by their path from
@@ -682,14 +567,6 @@ export function makeEdits(decision, cwd) {
 /** The first limit rule for a program, for a program that reads its limits on request. */
 export function limitRule(program) {
   return loadRules().find((rule) => rule.limit && (!rule.program || rule.program === program))?.limit;
-}
-
-function parseOr(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -714,61 +591,6 @@ export async function sleepTurn(rule, woken, stopped) {
   const more = Date.now() + (ended === "input" ? (rule.after ?? 0) : 0);
   while (Date.now() < more && !stopped()) await sleep(Math.min(50, more - Date.now()));
   return ended;
-}
-
-/**
- * A value that fits a JSON schema, built the same way every time. Const first, then the first
- * enum value, the default, the first variant; objects get every property, arrays get one to
- * three items, strings follow their format and length limits.
- */
-export function fabricate(schema, hint = "value", depth = 0) {
-  if (!schema || typeof schema !== "object" || depth > 16) return null;
-  if ("const" in schema) return schema.const;
-  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
-  if ("default" in schema) return schema.default;
-  for (const key of ["anyOf", "oneOf", "allOf"]) {
-    if (Array.isArray(schema[key]) && schema[key].length) {
-      const variant = schema[key].find((item) => item && item.type !== "null") ?? schema[key][0];
-      return fabricate(variant, hint, depth + 1);
-    }
-  }
-  let type = schema.type;
-  if (Array.isArray(type)) type = type.find((item) => item !== "null") ?? type[0];
-  if (!type && schema.properties) type = "object";
-  if (!type && schema.items) type = "array";
-  switch (type) {
-    case "object": {
-      const out = {};
-      for (const [name, sub] of Object.entries(schema.properties ?? {})) out[name] = fabricate(sub, name, depth + 1);
-      for (const name of schema.required ?? []) if (!(name in out)) out[name] = `fake-${name}`;
-      return out;
-    }
-    case "array": {
-      const count = Math.min(Math.max(schema.minItems ?? 1, 1), schema.maxItems ?? 3, 3);
-      return Array.from({ length: count }, (_, i) => fabricate(schema.items ?? {}, `${hint}-${i + 1}`, depth + 1));
-    }
-    case "string": {
-      if (schema.format === "uri" || schema.format === "url") return "https://example.invalid/fake";
-      if (schema.format === "date-time") return "2024-01-01T00:00:00Z";
-      if (schema.format === "date") return "2024-01-01";
-      let text = `fake-${hint}`;
-      if (schema.minLength && text.length < schema.minLength) text = text.padEnd(schema.minLength, "x");
-      if (schema.maxLength !== undefined && text.length > schema.maxLength) text = text.slice(0, schema.maxLength);
-      return text;
-    }
-    case "integer":
-    case "number":
-      if (schema.minimum !== undefined) return schema.minimum;
-      if (schema.exclusiveMinimum !== undefined) return schema.exclusiveMinimum + 1;
-      if (schema.maximum !== undefined && schema.maximum < 1) return schema.maximum;
-      return 1;
-    case "boolean":
-      return true;
-    case "null":
-      return null;
-    default:
-      return null;
-  }
 }
 
 /** MCP servers by name and transport, from a map of name to config. */

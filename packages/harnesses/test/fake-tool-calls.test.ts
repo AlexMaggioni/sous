@@ -111,6 +111,36 @@ describe("the stand-ins' scripted tool calls", () => {
     }
   });
 
+  test("a rule with no calls on a server named sous calls handoff with the turn's text, or Done. for an empty text, on claude and on codex", async () => {
+    const server = await mcpServer(TOKEN);
+    try {
+      const sous = { name: "sous", type: "http" as const, url: server.url, headers: { Authorization: TOKEN } };
+      for (const id of ["claude", "codex"] as const) {
+        const c = fakeCase(ROOT, id, [
+          { match: "^Fix", answer: "Fixed the sign." },
+          { match: "^Tidy", answer: "" },
+        ]);
+        const harness = createHarness(id, c.options);
+        assert.equal((await harness.run(c.step({ prompt: "Fix the sign.", mcpServers: [sous] }))).text, "Fixed the sign.");
+        await harness.run(c.step({ prompt: "Tidy up.", mcpServers: [sous] }));
+        assert.deepEqual(
+          callLines(c.lines()).map((call) => ({ tool: call.tool, args: call.args })),
+          [
+            { tool: "handoff", args: { message: "Fixed the sign." } },
+            { tool: "handoff", args: { message: "Done." } },
+          ],
+          id,
+        );
+      }
+      assert.deepEqual(
+        server.calls().map((call) => call.tool),
+        ["handoff", "handoff", "handoff", "handoff"],
+      );
+    } finally {
+      await server.close();
+    }
+  });
+
   test("codex asks nothing about a server or a tool set to approve, reads -c overrides and a bearer token variable, and refuses under never", async () => {
     const server = await mcpServer(TOKEN);
     try {

@@ -4,12 +4,14 @@
 // neither yes nor no, the check says sous cannot tell, and does not fail. A yes or a no is kept one
 // minute for the whole process, and calls at the same time share it. The doctor asks each program
 // afresh for its models and its login, and keeps the new answers for the catalog (decision 100).
+// The server's check fails while a sous serve of an older sous runs on the home (design 13).
 
 import type { Doctor, DoctorCheck, HarnessRow } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION, personEnv, type HomePaths } from "./home.js";
+import { alive } from "./lock.js";
 import { harnessOf, modelsOf } from "./programs.js";
 import { EFFORTS, PROGRAM_NAMES, loginChecks, type Login, type Program } from "./settings.js";
 
@@ -136,6 +138,25 @@ function homeCheck(home: HomePaths): DoctorCheck {
   }
 }
 
+/**
+ * What to do about a sous serve of an older sous that still runs on the home, or undefined when
+ * none runs (design 13). sous 0.2.0's serve writes <home>/serve.json with its pid and address while
+ * it runs. Such a server would take the runs of this sous for its own, so the server does not
+ * start while one runs, and the doctor fails its server check.
+ */
+export function olderServe(home: HomePaths): string | undefined {
+  let data: { pid?: unknown; url?: unknown };
+  try {
+    data = (json(readFileSync(join(home.home, "serve.json"), "utf8")) ?? {}) as { pid?: unknown; url?: unknown };
+  } catch {
+    return undefined;
+  }
+  const pid = data.pid;
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0 || pid === process.pid || !alive(pid)) return undefined;
+  const at = typeof data.url === "string" ? ` at ${data.url}` : "";
+  return `The sous serve of an older sous still runs, as process ${pid}${at}, and it would take the runs of this sous for its own. Stop it with \`kill ${pid}\`. If the service of sous 0.2.0 starts it at each login, remove that service with \`npx @sous-run/cli@0.2.0 service uninstall\`.`;
+}
+
 /** The skill's name and its folder's, as sous skill install writes it (decision 106). */
 const SKILL = "sous";
 
@@ -161,7 +182,8 @@ function skillCheck(home: HomePaths, programs: Program[]): DoctorCheck {
 
 /**
  * Each check of the doctor, in the order `sous doctor` prints them. `server` is the server's check,
- * which the caller makes. A missing program is skipped when the other one passes.
+ * which the caller makes, and which fails while an older sous serve runs on the home. A missing
+ * program is skipped when the other one passes.
  */
 export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doctor> {
   const names: Program[] = ["claude", "codex"];
@@ -172,6 +194,7 @@ export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doct
     return states[i]!.missing && passed ? { ...check, state: "skipped" } : check;
   });
   const found = names.filter((_, i) => !states[i]!.missing);
-  const checks = [git, nodeCheck(), ...shown, homeCheck(home), server, skillCheck(home, found)];
+  const older = olderServe(home);
+  const checks = [git, nodeCheck(), ...shown, homeCheck(home), older === undefined ? server : failed("Server", older), skillCheck(home, found)];
   return { ok: checks.every((check) => check.state !== "failed"), checks };
 }

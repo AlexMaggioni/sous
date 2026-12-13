@@ -10,11 +10,11 @@ import { connect, type Client } from "@sous-run/sdk/node";
 /** The version of this sous, from its package.json. src/ and dist/ both sit one folder below it. */
 export const VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
-/** The home's folder in the person's home folder, until the switch (design 13). */
-const HOME_FOLDER = ".sous2";
+/** The home's folder in the person's home folder (design 13). */
+const HOME_FOLDER = ".sous";
 
 /**
- * The sous home: SOUS_HOME, else ~/.sous2. A relative SOUS_HOME is read from the folder sous
+ * The sous home: SOUS_HOME, else ~/.sous. A relative SOUS_HOME is read from the folder sous
  * runs in, and written back whole, so the server and the workers this process starts find the
  * same home from any folder.
  */

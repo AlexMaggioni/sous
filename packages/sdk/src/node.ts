@@ -22,7 +22,7 @@ export type { Client } from "./client.js";
 
 /** What connect takes. Each is optional. */
 export interface ConnectOptions {
-  /** The sous home. Left out, SOUS_HOME, else ~/.sous2 until the switch. */
+  /** The sous home. Left out, SOUS_HOME, else ~/.sous. */
   home?: string;
   /** The command that starts sous, as a list, before the words `serve --no-open`. Left out, SOUS_BIN, else `sous`. */
   command?: string[];
@@ -41,8 +41,8 @@ interface ServerFile {
 
 /** This package's version. src/ and dist/ both sit one folder below package.json. */
 const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
-/** The home's folder in the person's home folder, and the command, until the switch (design 13). */
-const HOME_FOLDER = ".sous2";
+/** The home's folder in the person's home folder, and the command (design 13). */
+const HOME_FOLDER = ".sous";
 const COMMAND = "sous";
 /** The time a holder of server.lock may take for its health checks, on top of the stop of an old server and the start of a new one. */
 const SPARE_MS = 10_000;

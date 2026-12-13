@@ -1,5 +1,5 @@
-// The home is SOUS_HOME, else ~/.sous2 until the switch moves the new engine to ~/.sous (design
-// 13). Only home.ts picks it, and only home.ts reads the environment.
+// The home is SOUS_HOME, else ~/.sous (design 13). Only home.ts picks it, and only home.ts reads
+// the environment.
 
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -19,10 +19,10 @@ function restoreAfter(t: { after(fn: () => void): void }, names: string[]): void
   });
 }
 
-test("the home is SOUS_HOME, else .sous2 in the person's home folder until the switch", (t) => {
+test("the home is SOUS_HOME, else .sous in the person's home folder", (t) => {
   restoreAfter(t, ["SOUS_HOME"]);
   delete process.env.SOUS_HOME;
-  assert.equal(homePaths().home, join(process.env.HOME!, ".sous2"));
+  assert.equal(homePaths().home, join(process.env.HOME!, ".sous"));
   process.env.SOUS_HOME = "/elsewhere/home";
   assert.equal(homePaths().home, "/elsewhere/home");
   assert.equal(homePaths("/given").home, "/given", "a home the caller names wins");

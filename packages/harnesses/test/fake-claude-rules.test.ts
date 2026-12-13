@@ -1,4 +1,4 @@
-// The fake claude's rules for the scenario tests: recall, fork, slash, status, system, session,
+// The fake claude's rules for the scenario tests: recall, fork, slash, system, session,
 // goal, a person who steps in by hand, the native question tool, the program's own subagent, and the uuid fields of a result. Each test drives the fake
 // through the Claude adapter where the adapter can, and through the SDK or a plain spawn where it
 // cannot yet (fork, ask, by hand). test/fakes/lib.mjs documents each rule.
@@ -40,17 +40,6 @@ interface LogLine {
 /** The line Claude Code 2.1.332 writes as the tool result of a tool the client denied with interrupt. */
 const REJECTED =
   "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
-
-const STATUS_SCHEMA = {
-  type: "object",
-  properties: {
-    status: { type: "string", enum: ["done", "working", "question"] },
-    result: { type: ["string", "null"] },
-    message: { type: ["string", "null"] },
-  },
-  required: ["status", "result", "message"],
-  additionalProperties: false,
-};
 
 /** A folder with the fake's log, rules and sessions, and the adapter on it. */
 function newCase() {
@@ -345,27 +334,6 @@ describe("the fake claude's rules", () => {
     assert.equal((await c.run({ prompt: "x /y" })).text, "Fake claude answer.");
   });
 
-  test("status answers the status schema with the given statuses in turn", async () => {
-    const c = newCase();
-    c.rules([{ status: ["working", "working", { status: "done", result: "ok", message: "All tests pass." }] }]);
-    // The adapter sends no output schema, so the SDK sends the turns with one, as Claude Code takes it.
-    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
-    const values: { status: string; result: unknown; message: unknown }[] = [];
-    let resume: string | undefined;
-    for (const prompt of ["Do the task.", "Continue the task.", "Continue the task."]) {
-      const end = (await sdkTurn(c.cwd, prompt, { outputFormat, ...(resume ? { resume } : {}) })).find((message) => message.type === "result");
-      resume = end?.session_id;
-      values.push((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string; result: unknown; message: unknown });
-    }
-    assert.deepEqual(
-      values.map((value) => value.status),
-      ["working", "working", "done"],
-    );
-    assert.equal(values[0]?.result, null);
-    assert.equal(typeof values[0]?.message, "string");
-    assert.deepEqual(values[2], { status: "done", result: "ok", message: "All tests pass." });
-  });
-
   test("system and session matchers pick the rule for one session", async () => {
     const c = newCase();
     const plain = await c.run({ prompt: "Start." });
@@ -419,18 +387,6 @@ describe("the fake claude's rules", () => {
     const plain = await c.run({ prompt: "the tests pass /goal" });
     assert.equal(plain.text, "Fake claude answer.");
     assert.equal(c.lines().filter((line) => line.goal).length, 3);
-  });
-
-  test("goal with a schema ends after one model turn and answers working", async () => {
-    const c = newCase();
-    c.rules([{ goal: 3, answer: "The goal is met." }]);
-    const outputFormat = { type: "json_schema", schema: STATUS_SCHEMA } as const;
-    const end = (await sdkTurn(c.cwd, "/goal the tests pass", { outputFormat })).find((message) => message.type === "result");
-    assert.equal(((end as { structured_output?: unknown } | undefined)?.structured_output as { status: string } | undefined)?.status, "working");
-    assert.deepEqual(
-      c.lines().filter((line) => line.goal).map((line) => line.goal),
-      [{ turn: 1, of: 3 }],
-    );
   });
 
   test("by hand appends the person's line, exits 0 without reading stdin, and recall sees it", async () => {

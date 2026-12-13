@@ -21,7 +21,7 @@ Start one when the user asks for sous, for work in the background, or for a job 
 with a check between them: a plan that the user approves, tests that must pass, a review that can
 send the work back. A quick question or a small edit is faster in this session.
 
-- `sous catalog` lists the workflows of the project and of `~/.sous2`, with their inputs, and
+- `sous catalog` lists the workflows of the project and of `~/.sous`, with their inputs, and
   the agents.
 - A workflow the project has: `sous run <workflow> --<input> <value>`.
 - One agent on one task: `sous run "<prompt>"`, or `sous run "<prompt>" --agent <name>`.
@@ -104,7 +104,7 @@ overseer, and so does a question the overseer leaves three turns in a row with n
 ## Writing a workflow
 
 A workflow is a YAML file, `.sous/workflows/<name>.yaml` in the project or
-`~/.sous2/workflows/<name>.yaml`. An agent is a Markdown file with frontmatter,
+`~/.sous/workflows/<name>.yaml`. An agent is a Markdown file with frontmatter,
 `.sous/agents/<name>.md`, and the same file runs on Claude Code and on Codex.
 
 ```yaml

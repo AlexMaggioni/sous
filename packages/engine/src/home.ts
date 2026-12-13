@@ -1,4 +1,4 @@
-// sous's home: SOUS_HOME, else ~/.sous2 until the switch. It holds config.json, the runs, the
+// sous's home: SOUS_HOME, else ~/.sous. It holds config.json, the runs, the
 // worktrees, the saved workflows and agents, and the server's files. Only this file picks the home
 // and reads the environment, and it reads the user's config.json.
 
@@ -11,11 +11,11 @@ import { joined, unreadable } from "./errors.js";
 /** The package's version. src/ and dist/ both sit one folder below package.json. */
 export const VERSION = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 
-/** The home's folder in the person's home folder. The switch makes it ".sous" (design 13). */
-const HOME_FOLDER = ".sous2";
+/** The home's folder in the person's home folder (design 13). */
+const HOME_FOLDER = ".sous";
 
-/** The server's port when config.json names none. The switch makes it 4318 (design 13). */
-const DEFAULT_PORT = 4319;
+/** The server's port when config.json names none (design 13). */
+const DEFAULT_PORT = 4318;
 
 export interface HomePaths {
   home: string;
@@ -38,7 +38,7 @@ export interface HomePaths {
 /** The person's home folder, where ~/.claude/agents and ~/.codex/agents are. */
 export const userHome = (): string => homedir();
 
-/** The home's paths. The home is `home`, else SOUS_HOME, else ~/.sous2 until the switch. */
+/** The home's paths. The home is `home`, else SOUS_HOME, else ~/.sous. */
 export function homePaths(home: string = process.env.SOUS_HOME || join(homedir(), HOME_FOLDER)): HomePaths {
   return {
     home,

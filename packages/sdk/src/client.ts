@@ -57,7 +57,7 @@ export type Fetch = (url: string, init: FetchInit) => Promise<FetchResponse>;
 
 /** What createClient takes. */
 export interface ClientOptions {
-  /** The server's address, such as http://127.0.0.1:4319, from server.json. */
+  /** The server's address, such as http://127.0.0.1:4318, from server.json. */
   url: string;
   /** The server's token, from server.json or the page's <meta name="sous-token">. */
   token: string;

@@ -60,7 +60,7 @@ wait and run --wait exit 0 when the run is done, 1 when it failed, 2 on a wrong 
 
 The tools of sous mcp: ${joined(MCP_TOOLS.map((tool) => tool.name))}. Claude Code adds it with: claude mcp add sous -- sous mcp
 
-The home is SOUS_HOME, else ~/.sous2. A command that calls the server starts it in the background when none answers.`;
+The home is SOUS_HOME, else ~/.sous. A command that calls the server starts it in the background when none answers.`;
 
 const help: Command = async () => {
   out(HELP);

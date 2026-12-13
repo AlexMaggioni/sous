@@ -1,4 +1,4 @@
-// The fake codex's rules for the scenario tests: recall, status, system, session, fork, a person
+// The fake codex's rules for the scenario tests: recall, system, session, fork, a person
 // who steps in by hand with `codex resume <id>`, a goal set with thread/goal/set, and the
 // program's own subagent. Each test
 // drives the fake through the Codex adapter where the adapter can, and over JSON-RPC on stdio or a
@@ -37,17 +37,6 @@ interface LogLine {
   goal?: { turn: number; of: number };
   byHand?: boolean;
 }
-
-const STATUS_SCHEMA = {
-  type: "object",
-  properties: {
-    status: { type: "string", enum: ["done", "working", "question"] },
-    result: { type: ["string", "null"] },
-    message: { type: ["string", "null"] },
-  },
-  required: ["status", "result", "message"],
-  additionalProperties: false,
-};
 
 /** A folder with the fake's log, rules and threads, and the adapter on it. */
 function newCase() {
@@ -144,9 +133,9 @@ class Client {
 }
 
 /** One turn started by the client, waited on to its turn/completed. */
-async function clientTurn(client: Client, threadId: string, text: string, extra: Record<string, unknown> = {}): Promise<void> {
+async function clientTurn(client: Client, threadId: string, text: string): Promise<void> {
   const before = client.notes.filter((note) => note.method === "turn/completed" && note.params.threadId === threadId).length;
-  await client.request("turn/start", { threadId, input: [{ type: "text", text, text_elements: [] }], ...extra });
+  await client.request("turn/start", { threadId, input: [{ type: "text", text, text_elements: [] }] });
   await client.until((notes) => notes.filter((note) => note.method === "turn/completed" && note.params.threadId === threadId).length > before, "turn/completed");
 }
 
@@ -196,32 +185,6 @@ describe("the fake codex's rules", () => {
     assert.equal(readFileSync(join(c.cwd, "src", "a.txt"), "utf8"), "one\n");
     assert.equal(readFileSync(join(c.cwd, "b.txt"), "utf8"), "one\ntwo");
     assert.equal((await c.run({ prompt: "Break it." })).text, "Tried.");
-  });
-
-  test("status answers the status schema with the given statuses in turn", async () => {
-    const c = newCase();
-    c.rules([{ status: ["working", "working", { status: "done", result: "ok", message: "All tests pass." }] }]);
-    // The adapter sends no output schema, so the client sends the turns with one, as Codex takes it.
-    const client = await Client.open(c.account);
-    const values: { status: string; result: unknown; message: unknown }[] = [];
-    try {
-      const threadId = (await client.request<{ thread: { id: string } }>("thread/start", { cwd: c.cwd })).thread.id;
-      for (const text of ["Do the task.", "Continue the task.", "Continue the task."]) {
-        await clientTurn(client, threadId, text, { outputSchema: STATUS_SCHEMA });
-        const end = client.notes.filter((note) => note.method === "turn/completed").at(-1)!;
-        const said = (end.params.turn as { items: { type: string; text?: string }[] }).items.filter((item) => item.type === "agentMessage").at(-1)?.text;
-        values.push(JSON.parse(said ?? "null") as { status: string; result: unknown; message: unknown });
-      }
-    } finally {
-      client.close();
-    }
-    assert.deepEqual(
-      values.map((value) => value.status),
-      ["working", "working", "done"],
-    );
-    assert.equal(values[0]?.result, null);
-    assert.equal(typeof values[0]?.message, "string");
-    assert.deepEqual(values[2], { status: "done", result: "ok", message: "All tests pass." });
   });
 
   test("system and session matchers pick the rule for one thread", async () => {

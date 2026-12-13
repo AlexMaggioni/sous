@@ -18,8 +18,8 @@ function homeWith(t: { after(fn: () => void): void }, config?: unknown): HomePat
   return paths;
 }
 
-test("a home with no config.json has port 4319, notifications on and no defaults", (t) => {
-  assert.deepEqual(readConfig(homeWith(t)), { port: 4319, notifications: true, defaults: {} });
+test("a home with no config.json has port 4318, notifications on and no defaults", (t) => {
+  assert.deepEqual(readConfig(homeWith(t)), { port: 4318, notifications: true, defaults: {} });
 });
 
 test("a config.json with every key reads as written", (t) => {
@@ -49,7 +49,7 @@ test("helpers in the defaults may be one word", (t) => {
 
 test("keys of the old sous's config.json are left alone", (t) => {
   const old = { claudePath: "/bin/claude", maxAgents: 4, defaultPlace: "worktree", notify: true, retries: 2, keepDays: 30 };
-  assert.deepEqual(readConfig(homeWith(t, old)), { claudePath: "/bin/claude", port: 4319, notifications: true, defaults: {} });
+  assert.deepEqual(readConfig(homeWith(t, old)), { claudePath: "/bin/claude", port: 4318, notifications: true, defaults: {} });
 });
 
 test("a config.json that is not JSON throws, naming the file", (t) => {
@@ -64,7 +64,7 @@ test("a config.json that cannot be read throws, naming the file", (t) => {
 });
 
 test("a config.json that holds no JSON object throws, naming the file", (t) => {
-  for (const text of ["[]", "null", "4319"]) {
+  for (const text of ["[]", "null", "4318"]) {
     const paths = homeWith(t, text);
     assert.throws(() => readConfig(paths), { message: `${paths.config} must hold a JSON object.` });
   }
@@ -75,10 +75,10 @@ test("a value of the wrong type throws a sentence that names the key and the fil
   const port = "must be a whole number from 1 to 65535.";
   const count = "must be a whole number of 0 or more.";
   const cases: [unknown, string][] = [
-    [{ port: "4319" }, `port in FILE ${port}`],
+    [{ port: "4318" }, `port in FILE ${port}`],
     [{ port: 0 }, `port in FILE ${port}`],
     [{ port: 65536 }, `port in FILE ${port}`],
-    [{ port: 4319.5 }, `port in FILE ${port}`],
+    [{ port: 4318.5 }, `port in FILE ${port}`],
     [{ notifications: "no" }, "notifications in FILE must be true or false."],
     [{ defaults: [] }, "defaults in FILE must be an object."],
     [{ defaults: { modle: "sonnet" } }, "defaults in FILE has the key modle, which is not one of agent, harness, model, effort, skills, mcp_servers, tools and helpers."],

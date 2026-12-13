@@ -69,7 +69,7 @@ const opened = (read: ReturnType<ReturnType<typeof codexCase>["read"]>): Opened[
   read.filter((message) => message.method?.startsWith("thread/") && ["thread/start", "thread/resume", "thread/fork"].includes(message.method)).map((message) => ({ method: message.method!, config: (message.params?.config ?? {}) as Opened["config"] }));
 
 /** The fake's turn lines, without the line of a report a turn made by itself. */
-const turnLines = (lines: object[]) => lines.filter((line) => !("autoReport" in line)) as Array<{ mcpServers?: { name: string; transport: string }[]; developerInstructions?: string | null; prompt?: string }>;
+const turnLines = (lines: object[]) => lines.filter((line) => !("autoHandoff" in line)) as Array<{ mcpServers?: { name: string; transport: string }[]; developerInstructions?: string | null; prompt?: string }>;
 
 describe("a Codex step with sous's endpoint", () => {
   test("puts mcp_servers.sous with approve and a bearer env var in thread/start's config", async () => {

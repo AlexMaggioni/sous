@@ -28,11 +28,11 @@ function fake(reply: (sent: Sent) => FetchResponse = () => answer(200, "{}")) {
     sent.push(call);
     return reply(call);
   };
-  return { sent, client: createClient({ url: "http://127.0.0.1:4319/", token: "tok", fetch }) };
+  return { sent, client: createClient({ url: "http://127.0.0.1:4318/", token: "tok", fetch }) };
 }
 
 /** The method, path with its query, and parsed body of a call. */
-const shape = (call: Sent) => [call.method, call.url.replace("http://127.0.0.1:4319", ""), call.body === undefined ? undefined : JSON.parse(call.body)];
+const shape = (call: Sent) => [call.method, call.url.replace("http://127.0.0.1:4318", ""), call.body === undefined ? undefined : JSON.parse(call.body)];
 
 test("each call sends its method, path, query and body with the token", async () => {
   const { sent, client } = fake();

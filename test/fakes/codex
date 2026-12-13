@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // A fake Codex CLI. `codex app-server` speaks JSON-RPC over stdio as the Codex adapter drives it.
-// It has initialize, thread start and resume, model list, a turn with an output schema, token usage,
-// interrupt, requests to the client (approvals and questions), and MCP servers from
+// It has initialize, thread start and resume, model list, turns that log their output schema, token
+// usage, interrupt, requests to the client (approvals and questions), and MCP servers from
 // $CODEX_HOME/config.toml, `-c` and the thread config. A thread's servers deep-merge into
 // configured ones of the same name, as the real 0.169.0 does. It answers as lib.mjs decides and
 // logs each turn to FAKE_LOG. `codex login status` says someone is logged in, or nobody under
@@ -11,7 +11,7 @@
 // notSteerable makes it fail with activeTurnNotSteerable instead, as a compact turn does. Each
 // thread keeps the user messages it read in codex-threads/<id>, one per line, as { role, text }.
 // decide() gets the thread id, its developerInstructions as the system text, and the thread's
-// earlier messages, so the recall, status, system and session rules work.
+// earlier messages, so the recall, system and session rules work.
 // thread/fork with { threadId, cwd } copies the parent's file to a new thread id and answers as
 // thread/start does, with the new thread in the given cwd. Later turns on the fork write to the
 // fork's file only. An unknown parent fails as thread/resume does.
@@ -469,7 +469,7 @@ function approvalRequest(approval, thread, base) {
 /** The rule's answer for a turn/start on the thread. */
 function turnDecision(thread, params) {
   const texts = promptTexts(params.input);
-  return decide("codex", promptText(params.input), params.outputSchema ?? null, { ...context(thread), last: texts.at(-1) ?? "" });
+  return decide("codex", promptText(params.input), { ...context(thread), last: texts.at(-1) ?? "" });
 }
 
 async function runTurn(thread, turnId, params) {
@@ -479,8 +479,6 @@ async function runTurn(thread, turnId, params) {
   const skills = (params.input ?? []).filter((item) => item?.type === "skill").map((item) => ({ name: item.name, path: item.path }));
   const schema = params.outputSchema ?? null;
   const decision = turnDecision(thread, params);
-  // A later turn of the hook's continuation has no note block, so it keeps the schema this one read.
-  const noted = decision.schema ?? null;
   // A lateInterrupt rule's turn with a background subagent hears a turn/interrupt without stopping.
   const late = decision.lateInterrupt && decision.subagent?.background === true;
   const turn = { id: turnId, interrupted: false, late, heard: false, notSteerable: decision.notSteerable, noSteer: decision.noSteer, steered: 0 };
@@ -527,9 +525,9 @@ async function runTurn(thread, turnId, params) {
     outcome: decision.kind,
     ...(answer ? { approval: answer.error ? { error: answer.error } : answer.result } : {}),
   };
-  // A turn with calls logs its line after them, with their replies. A report the turn makes by
+  // A turn with calls logs its line after them, with their replies. A handoff the turn makes by
   // itself goes in a line of its own, so the turn's line comes when it starts.
-  const holdLine = Boolean(decision.calls?.length) && decision.kind === "answer" && !decision.autoReport;
+  const holdLine = Boolean(decision.calls?.length) && decision.kind === "answer" && !decision.autoHandoff;
   if (!holdLine) appendLog(turnLine);
   transcript(thread, prompt);
   thread.preview ||= prompt.slice(0, 80);
@@ -563,10 +561,10 @@ async function runTurn(thread, turnId, params) {
     process.exit(decision.code);
   }
   if (tool && !turn.interrupted) notify("item/completed", { ...base, item: { ...tool, status: "completed", aggregatedOutput: "ok", exitCode: 0 }, completedAtMs: 1700000000500 });
-  // A report the turn makes by itself and its stopHook lines carry the turn's prompt, so lines of
+  // A handoff the turn makes by itself and its stopHook lines carry the turn's prompt, so lines of
   // threads that run at once differ by their turn and the baseline sorts them the same way each time.
   if (holdLine) appendLog({ ...turnLine, ...(turn.interrupted ? {} : { calls: await runCalls(thread, decision.calls, base, params, turn) }) });
-  else if (decision.autoReport && decision.kind === "answer" && !turn.interrupted) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, params, turn), autoReport: true });
+  else if (decision.autoHandoff && decision.kind === "answer" && !turn.interrupted) appendLog({ program: "codex", sessionId: thread.id, turnPrompt: prompt, calls: await runCalls(thread, decision.calls, base, params, turn), autoHandoff: true });
   // The rule's sleep, as clock.sleep, which a turn/steer ends early.
   if (decision.sleep && decision.kind === "answer" && !turn.interrupted) {
     const before = turn.steered;
@@ -644,7 +642,7 @@ async function runTurn(thread, turnId, params) {
       return;
     }
     transcript(thread, reason);
-    const picked = decide("codex", reason, noted, { ...context(thread), last: reason });
+    const picked = decide("codex", reason, { ...context(thread), last: reason });
     const calls = picked.calls?.length ? await runCalls(thread, picked.calls, base, params, turn) : undefined;
     appendLog({ program: "codex", sessionId: thread.id, prompt: reason, rule: picked.rule, outcome: picked.kind, continued: true, ...(calls ? { calls } : {}) });
     said.push(say(picked));
@@ -1005,7 +1003,7 @@ function setGoal(thread, status) {
  */
 async function playGoal(thread, objective) {
   const prompt = `/goal ${objective}`;
-  const decision = decide("codex", prompt, null, context(thread));
+  const decision = decide("codex", prompt, context(thread));
   const turns = Math.max(1, Number(decision.goal) || 1);
   appendLog({
     program: "codex",
@@ -1117,7 +1115,7 @@ const viewOf = (turnId) => (status, items = [], error = null) => ({ id: turnId, 
 /** review/start: a review turn whose answer is the exitedReviewMode item's review. */
 async function runReview(thread, turnId, target) {
   const prompt = target.type === "custom" ? `/review ${target.instructions}` : "/review";
-  const decision = decide("codex", prompt, null, context(thread));
+  const decision = decide("codex", prompt, context(thread));
   const turn = { id: turnId, interrupted: false };
   thread.turn = turn;
   const base = { threadId: thread.id, turnId };

@@ -5,8 +5,9 @@
 //
 // The world lives in a new folder inside HOME, which test/with-temp-home.mjs points at a temp
 // folder. It sets FAKE_LOG and FAKE_RULES in this process's environment, so each worker it starts,
-// and each program the worker starts, finds them. Every rule lists its `calls`, since a fake turn
-// with no calls on sous's server calls a tool named report by itself. `calls: []` is a silent turn.
+// and each program the worker starts, finds them. Every rule lists its `calls`, so each test says
+// how its turn ends, though a fake turn with no calls on sous's server calls handoff by itself with
+// its text. `calls: []` is a silent turn.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

@@ -1,7 +1,8 @@
 // The server (design 9.1 and 9.2): the API of api.ts under /api/v1, and the page from the folder
 // its caller names, on 127.0.0.1. It writes <home>/server.json, readable by the user alone, with
 // its pid, address, token and version, and removes it at a clean stop. A timer resumes the runs
-// whose worker died (recovery.ts) and sends the notifications (notify.ts), every 30 seconds.
+// whose worker died (recovery.ts) and sends the notifications (notify.ts), every 30 seconds. It does
+// not start while a sous serve of an older sous runs on the home, and says how to stop that one.
 //
 // Only the page and the clients that read server.json may call it. It answers only when the Host
 // header names 127.0.0.1 or localhost with its port, it refuses an Origin of another site, an API
@@ -15,6 +16,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from "node:path";
 import { answer, type Body } from "./api.js";
 import { resumeRun } from "./control.js";
+import { olderServe } from "./doctor.js";
 import { Problem } from "./errors.js";
 import { ensureHome, homePaths, readConfig, VERSION, type HomePaths } from "./home.js";
 import { watchRuns } from "./notify.js";
@@ -23,7 +25,7 @@ import { recover } from "./recovery.js";
 
 /** What serve takes. Each is optional. */
 export interface ServeOptions {
-  /** The sous home. Left out, SOUS_HOME, else ~/.sous2 until the switch. */
+  /** The sous home. Left out, SOUS_HOME, else ~/.sous. */
   home?: HomePaths;
   /** The port. Left out, the `port` of config.json. 0 takes a free one, and server.json holds it. */
   port?: number;
@@ -39,7 +41,7 @@ export interface ServeOptions {
 
 /** A server that listens. */
 export interface Served {
-  /** Its address, such as http://127.0.0.1:4319, with no slash at the end. */
+  /** Its address, such as http://127.0.0.1:4318, with no slash at the end. */
   url: string;
   port: number;
   token: string;
@@ -269,6 +271,8 @@ function looks(home: HomePaths, every: number): () => Promise<void> {
  */
 export async function serve(options: ServeOptions = {}): Promise<Served> {
   const home = ensureHome(options.home ?? homePaths());
+  const older = olderServe(home);
+  if (older !== undefined) throw new Problem(older);
   const token = randomBytes(32).toString("base64url");
   let port = options.port ?? readConfig(home).port;
   const handle = handler(home, options, token, () => port);
