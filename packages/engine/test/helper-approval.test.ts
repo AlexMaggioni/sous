@@ -16,7 +16,7 @@ import { discardRun, startRun } from "../src/runs.js";
 import { runView } from "../src/views.js";
 import { write } from "./helpers/files.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
-import { git, handoff, promptOf, world, type FakeCallRule, type World } from "./helpers/world.js";
+import { git, handoff, promptOf, release, waitFor, world, type FakeCallRule, type World } from "./helpers/world.js";
 
 /** A ticket of one step whose agent asks the person before each helper. */
 const TICKET = plan("ticket", [agent("implement", "Implement the ticket.", { helpers: { mode: "ask", max: 2, depth: 2 } })]);
@@ -218,4 +218,35 @@ test("a refused helper keeps the line of its worktree's name, and discard passes
   assert.equal(readFileSync(join(folder, "mine.txt"), "utf8"), "mine\n", "discard leaves the folder the run never made");
   assert.equal(existsSync(run), false, "discard removes the run's own worktree");
   assert.equal(git(w.projectDir, "branch", "--list", `sous/${id}`), "", "discard deletes the run's own git branch");
+});
+
+test("a git branch the run did not make holds its name at the ask too: the approval names the next number, and the helper works there", async (t) => {
+  const w = world(t);
+  w.rules([
+    { match: "Implement the ticket\\.$", calls: [{ tool: "Bash", args: { command: waitFor(w, "go") } }, start("scout", "Find the parser.", { place: "worktree" })] },
+    { match: "Find the parser\\.$", calls: [handoff("Found it.")] },
+    { match: "The helper scout is done", calls: [handoff("Done.")] },
+  ]);
+  const { id } = startRun(w.home, TICKET, { project: w.projectDir });
+  // Before the agent starts its helper, another program makes a git branch of the helper's worktree's name.
+  const taken = `sous/${id}-implement-1-scout`;
+  git(w.projectDir, "branch", taken);
+  const commit = git(w.projectDir, "rev-parse", taken);
+  release(w, "go");
+  assert.equal(await w.settled(id), "waiting");
+
+  const name = `${id}-implement-1-scout-2`;
+  const folder = join(w.home.worktrees, name);
+  const branch = `sous/${name}`;
+  const [wait] = runView(w.home, id).waits;
+  assert.ok(wait?.text.includes(`on the new branch ${branch}, made from`), wait?.text);
+  assert.equal(approveRun(w.home, id, {}), "Chose the exit approve at implement.1/~scout.");
+  assert.equal(await w.settled(id), "done", w.record(id).reason);
+  assert.equal(turnOf(w, "Find the parser.").cwd, folder, "the helper works in the worktree its approval named");
+  assert.equal(git(folder, "branch", "--show-current"), branch);
+  assert.deepEqual(w.record(id).worktrees, [
+    { folder: join(w.home.worktrees, id), branch: `sous/${id}` },
+    { folder, branch, frame: "implement.1/~scout" },
+  ]);
+  assert.equal(git(w.projectDir, "rev-parse", taken), commit, "the outside branch is as it was");
 });
