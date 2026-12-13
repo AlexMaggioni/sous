@@ -6,8 +6,9 @@ runs it once they do.
 > Part 2 of design section 14: a ticket gets a label, one run starts, and the ticket shows started,
 > then finished with the pull request's link.
 
-On GitLab the pull request is a merge request. The story uses a throwaway project and a project
-access token that reaches it alone. Part A polls. Part B, which needs a public address for the sous
+On GitLab the pull request is a merge request. The story uses a throwaway project and your own
+personal access token, so your own label and your own comment start the runs, and sous's notes,
+posted as you, are told apart by their hidden mark. Part A polls. Part B, which needs a public address for the sous
 server, receives webhooks and shows that a report's own note starts nothing.
 
 ## What to create on GitLab
@@ -16,9 +17,8 @@ server, receives webhooks and shows that a report's own note starts nothing.
    branch.
 2. A label `sous` in it: Manage, Labels, New label.
 3. An issue titled `Live story: add a line`, with no label.
-4. A project access token: Settings, Access tokens, Add new token. Role: Developer. Scopes: `api`
-   and `write_repository`. Expiry: 7 days. GitLab makes a bot user for it, named
-   `project_<id>_bot_<random>`.
+4. A personal access token: your avatar, Edit profile, Access tokens, Add new token. Scopes:
+   `api` and `write_repository`. Expiry: 7 days.
 
 ## The project
 
@@ -123,11 +123,11 @@ Run each command in the project folder.
 | 3 | `sous trigger on issues-labeled` | The trigger is on. |
 | 4 | `sous trigger log issues-labeled`, after 30 seconds | One `baseline` line. No run starts. |
 | 5 | On GitLab, add the label `sous` to the issue | |
-| 6 | `sous trigger log issues-labeled`, within a minute | A line for the `labeled` delivery, its id `label-<n>`, its item `gitlab:<you>/sous-live-gitlab#1`, the outcome `started` and the run's id. |
+| 6 | `sous trigger log issues-labeled`, within a minute | Your own label starts the run: a line for the `labeled` delivery, with the actor your username, its id `label-<n>`, its item `gitlab:<you>/sous-live-gitlab#1`, the outcome `started` and the run's id. |
 | 7 | `sous status <run>` | The run is `done`, with the result `mr_url`. |
-| 8 | The issue on GitLab | A note by the token's bot user that says the run started, then one that says it finished, with the merge request's link on its own line. |
+| 8 | The issue on GitLab | A note by you that says the run started, then one that says it finished, with the merge request's link on its own line. Neither shows the mark. Edit on either note shows `<!-- sous -->` as its last line. |
 | 9 | The merge request on GitLab | One merge request, `A line for issue 1`. |
-| 10 | Wait two polls, then `sous trigger log issues-labeled` | A line for each report note, a `commented` delivery with the outcome `bot`, and no run. No new `labeled` line: the poll gave the event once. |
+| 10 | Wait two polls, then `sous trigger log issues-labeled` | A line for each report note, a `commented` delivery with the outcome `bot`, though you are its author, and no run. No new `labeled` line: the poll gave the event once. |
 | 11 | Stop `sous serve`. Remove the label and add it again. Start `sous serve` | The log gives an `unlabeled` delivery as `filtered` and a `labeled` one as `started`, each once. That is the restart. |
 | 12 | `sous trigger off issues-labeled` | The trigger is off. |
 
@@ -161,9 +161,8 @@ This part needs a public address for the sous server. A tunnel such as
          link: mr_url
    ```
 
-   The token's bot user posts the reports, and its name marks it as a bot, so the trigger needs no
-   `user` setting. With a personal access token, set `user` to your username, and comment `go`
-   from a second account.
+   The trigger needs no `user` setting. You comment `go` yourself, and the reports' notes, which
+   are yours too, carry the mark. Set `user` only when you give sous an account of its own.
 
 3. `sous trigger on comment-go`, then `sous trigger list`. It prints the trigger's address.
 4. On GitLab, Settings, Webhooks, Add new webhook: the tunnel's address followed by the trigger's
@@ -172,9 +171,9 @@ This part needs a public address for the sous server. A tunnel such as
 | Step | Action | What it shows when it works |
 |---|---|---|
 | 5 | The webhook's Test button, Issues events | GitLab shows the answer 202. The test's delivery, if it maps to one, is not `started`. |
-| 6 | Comment `go` on the issue | `sous trigger log comment-go` gives a `commented` delivery, `started`. Its id is `note-<n>`, the note's id in its address, `#note_<n>`. |
+| 6 | Comment `go` on the issue, as yourself | `sous trigger log comment-go` gives a `commented` delivery, `started`. Its id is `note-<n>`, the note's id in its address, `#note_<n>`. |
 | 7 | The issue | The started and finished notes, with the new merge request's link. |
-| 8 | `sous trigger log comment-go` | The Note Hooks of the run's own notes give `bot`, and no run. |
+| 8 | `sous trigger log comment-go` | The Note Hooks of the run's own notes, by you with the mark, give `bot`, and no run. |
 | 9 | The webhook's Recent events, Resend request on the `go` comment | The log gives `duplicate`. |
 | 10 | Change the webhook's secret token on GitLab, and comment `go` again | GitLab's Recent events show 401, and the log gives `refused`. |
 

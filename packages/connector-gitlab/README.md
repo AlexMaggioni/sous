@@ -31,7 +31,7 @@ triggers:
 |---|---|---|
 | `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll and to report. A webhook without it names the project by the payload's `path_with_namespace`. |
 | `api` | The address of GitLab's REST API, such as `https://gitlab.example.com/api/v4` for a self-managed GitLab. | `https://gitlab.com/api/v4` |
-| `user` | The username of the token's own user. Webhooks carry no token, so this is how a webhook's delivery learns that the token's user made it. | Polls learn the user from `GET /user`. |
+| `user` | The username of an account that is sous's own, such as a machine account you gave sous. Its actions are a bot's. | No account counts as sous's own. |
 
 A setting with a problem fails the call with a sentence that names it, such as "The setting
 project is missing."
@@ -46,8 +46,9 @@ Each verb reads only the secret it needs, from `~/.sous/secrets.env`:
 | `receive` | `GITLAB_WEBHOOK_SECRET` | The webhook's secret token. |
 | `report` | `GITLAB_TOKEN` | The same token. It needs the `api` scope to post notes. |
 
-A project access token is the best fit: it reaches the one project, and GitLab names its user
-`project_<id>_bot_<random>`, which the connector always marks as a bot.
+Your own personal access token works: your own labels and comments start runs. A project access
+token reaches only the one project, and GitLab names its user `project_<id>_bot_<random>`, which
+the connector marks as a bot.
 
 ## What it gives
 
@@ -73,23 +74,32 @@ GitLab's events API has no label or assignee events. So a poll also lists the is
 the poll before, and reads each one's label events. Assignments and other edits come only from
 webhooks. System notes, such as "added ~bug label", give no delivery: the label event gives it.
 
-A delivery has `actor.bot` true when the username is the token's own user, or a project or group
-access token's bot user (`project_<id>_bot_<random>` or `group_<id>_bot_<random>`). A poll asks
-`GET /user` who the token's user is. A webhook uses the `user` setting.
+## Bots
+
+A delivery has `actor.bot` true in three cases, on a poll and on a webhook alike:
+
+- The username is a project or group access token's bot user, `project_<id>_bot_<random>` or
+  `group_<id>_bot_<random>`.
+- It is a comment whose last line is `<!-- sous -->`. sous's report puts that mark there. GitLab's
+  Markdown hides an HTML comment, so nobody reading the issue sees it. A comment that quotes a
+  report has the mark inside, not last, and counts as a person's.
+- The username is the one the `user` setting names.
+
+The token's own user is not a bot. On your own machine that token is often yours, and your own
+label must start a run. Its other actions count as a person's.
 
 ## Polling
 
 The first poll is a baseline: it gives no deliveries, and its cursor is the newest event's id and
 the newest issue update. Each later poll reads:
 
-1. `GET /user`, for the token's user.
-2. `GET /projects/:id/events?target_type=issue`, then `target_type=note`, newest first, in pages
+1. `GET /projects/:id/events?target_type=issue`, then `target_type=note`, newest first, in pages
    of 100, until the page that reaches the cursor's event id. It reads 10 pages at most per list.
    With more than 1000 new events of one type since the poll before, the older ones are skipped.
-3. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc`, in pages of 100, 10
+2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc`, in pages of 100, 10
    at most. When it stops at that cap, the next poll goes on from the last issue it read.
-4. `GET /projects/:id/issues/:iid/resource_label_events` for each of those issues.
-5. `GET /projects/:id/issues?iids[]=...` for an event's issue that step 3 did not list.
+3. `GET /projects/:id/issues/:iid/resource_label_events` for each of those issues.
+4. `GET /projects/:id/issues?iids[]=...` for an event's issue that step 2 did not list.
 
 The deliveries come oldest first. The cursor is a small JSON text: the newest event id read, the
 time the next issue list starts from, and the time after which a label event is new. GitLab's
@@ -113,7 +123,6 @@ triggers:
     connector: "@sous-run/connector-gitlab@0.2.0"
     settings:
       project: acme/app
-      user: sous-reporter
     secrets: [GITLAB_WEBHOOK_SECRET, GITLAB_TOKEN]
     when:
       kind: commented
@@ -132,8 +141,9 @@ push or a note on a merge request, is accepted with no delivery.
 
 A report posts its text as a note on the item's issue, with `POST
 /projects/:id/issues/:iid/notes`. A finished run's link goes on a line of its own after the text.
-A report whose item is not `gitlab:<project>#<iid>` fails with a sentence. The note's author is the
-token's user, so its own Note Hook and its poll give `bot: true`.
+The note's last line is the mark `<!-- sous -->`, so its own Note Hook and its poll give `bot: true`,
+whoever the token's user is. A report whose item is not `gitlab:<project>#<iid>` fails with a
+sentence.
 
 ## GitLab's documentation
 
@@ -144,7 +154,7 @@ field:
 - Resource label events API: https://docs.gitlab.com/api/resource_label_events/
 - Issues API, the list and its `updated_after` and `iids[]`: https://docs.gitlab.com/api/issues/
 - Notes API, creating an issue note: https://docs.gitlab.com/api/notes/
-- Users API, `GET /user`: https://docs.gitlab.com/api/users/
+- Markdown, HTML comments are hidden when rendered: https://docs.gitlab.com/user/markdown/
 - Webhooks, the `X-Gitlab-Token` header: https://docs.gitlab.com/user/project/integrations/webhooks/
 - Webhook events, Issue and Comment events: https://docs.gitlab.com/user/project/integrations/webhook_events/
 - Project access tokens and their bot users: https://docs.gitlab.com/user/project/settings/project_access_tokens/
