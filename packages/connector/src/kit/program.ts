@@ -28,7 +28,8 @@ function secondsOf(timeoutMs: number): string {
  * - runConnector starts it, stops it at the time limit or past 8 MB of stdout, and judges its
  *   exit and its answer.
  * - A failure is one sentence that starts with "The connector's <verb>", and quotes at most the
- *   last STDERR_TAIL characters of stderr. An error answer with an exit code other than 0 is a
+ *   last STDERR_TAIL characters of stderr. A program that exits with 0 and writes no JSON value
+ *   gets a sentence that says so, never one about its exit code. An error answer with an exit code other than 0 is a
  *   failure that quotes its error, and so is an error answer with exit code 0.
  * - A good answer goes back as it is, and a wrong one as checkAnswer's problems.
  */
@@ -68,9 +69,31 @@ function resultOf(who: string, ran: ProgramRun, timeoutMs: number): ProgramResul
       }
       return { problems: ran.problems };
     }
-    default:
-      return { failure: ended(who, ran.stdout.trim(), ran.stderr.text.trim(), ran.outcome === "exit" ? ran : { code: 0, signal: null }) };
+    case "not-json":
+      return { failure: stray(who, ran.stdout) ?? ended(who, ran.stdout.trim(), ran.stderr.text.trim(), { code: 0, signal: null }) };
+    case "exit":
+      return { failure: ended(who, ran.stdout.trim(), ran.stderr.text.trim(), ran) };
   }
+}
+
+/**
+ * The sentence of a program that exited with 0 and wrote one JSON value with a character around
+ * it that trim takes off and JSON does not allow, such as a byte order mark. Undefined when its
+ * stdout is no such answer.
+ */
+function stray(who: string, stdout: string): string | undefined {
+  const out = stdout.trim();
+  if (!out) return undefined;
+  try {
+    JSON.parse(out);
+  } catch {
+    return undefined;
+  }
+  const before = stdout.replace(/^[ \t\n\r]+/, "");
+  const after = stdout.replace(/[ \t\n\r]+$/, "");
+  const [character, where] = before.trimStart() !== before ? [before[0]!, "before"] : [after[after.length - 1]!, "after"];
+  const code = `U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+  return `${who} wrote a JSON answer with ${code} ${where} it, which JSON does not allow. A program writes one JSON value on stdout, with nothing else but spaces and new lines.`;
 }
 
 /** The sentence of a program that ended with no answer the kit can use. */

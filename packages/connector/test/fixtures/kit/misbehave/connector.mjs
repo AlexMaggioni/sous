@@ -18,6 +18,7 @@ else {
   const mode = settings.mode;
   if (mode === "signal") process.stderr.write("dying now\n", () => process.kill(process.pid, "SIGKILL"));
   else if (mode === "not-json") answer("hello there\n", 0);
+  else if (mode === "bom") answer(`\uFEFF${JSON.stringify({ deliveries: [], cursor: "1" })}`, 0);
   else if (mode === "error-zero") answer(JSON.stringify({ error: "The token is wrong." }), 0);
   else if (mode === "json-nonzero") process.stderr.write("oops\n", () => answer(JSON.stringify({ deliveries: [], cursor: "1" }), 2));
   else if (mode === "long-stderr") process.stderr.write(settings.stderr, () => process.exit(4));
