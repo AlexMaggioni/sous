@@ -19,7 +19,7 @@ triggers.
 | `src/hook.ts` | The hook under `/hooks/`: the trigger an address names, and each answer with its log line. |
 | `src/webhook.ts` | A webhook's proof by bearer, token or signature, and the delivery its `map` fills. |
 | `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. `on` installs the npm connectors its triggers run. |
-| `src/doctor.ts` | The doctor's check of each connector a trigger that is on runs: it answers `describe` within 10 seconds. |
+| `src/doctor.ts` | The doctor's checks of a trigger that is on: each connector it runs answers `describe` within 10 seconds, and each secret its file names is in `secrets.env`. |
 | `src/connector-entry.ts` | The entry of a connector: a local folder's, or an installed npm package's. |
 | `src/install.ts` | The install of an npm connector, with `npm install --ignore-scripts` into a temporary folder renamed into place. |
 | `src/runner.ts` | One call of a connector program, and one call at a time per key. |
