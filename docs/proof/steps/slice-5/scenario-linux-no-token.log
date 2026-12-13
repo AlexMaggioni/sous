@@ -1,0 +1,81 @@
+scenario-linux, 2026-12-13 00:41:01 UTC
+machine: Linux 6.10.14-linuxkit aarch64
+node v22.24.0, git version 2.39.5, Python 3.11.2
+claude: /usr/local/bin/claude, 2.1.346 (Claude Code)
+world: /tmp/sous-qa5-scenario-linux.2Un7Cs
+SOUS_HOME: /tmp/sous-qa5-scenario-linux.2Un7Cs/home
+port: 36617
+HOME: /home/node, CLAUDE_CONFIG_DIR: unset
+repo: /home/node/sous at f0f9aef0
+
+== gate 1: the install, the project, and run A on the shipped ticket workflow
+ok   no sous2 on the PATH before the install
+ok   four tarballs: 4
+     npm notice To update run: npm install -g npm@12.2.3
+     npm notice
+ok   npm install --global of the packed sous into an empty prefix, with an empty cache, exits 0: 0
+ok   sous2 is the installed one: /tmp/sous-qa5-scenario-linux.2Un7Cs/global/bin/sous2
+ok   the install holds no link into the checkout: 0
+--   a sous2 skill in the real skills folders before: no
+ok   git clone of python-json-pointer exits 0: 0
+ok   the project is at its fixed commit: 72e81d892dcd9dda9596e4b3703cb6286fa53e7f
+ok   the project's own tests pass before the scenario (python3 -m unittest): 0
+     Ran 103 tests in 0.666s
+     
+     OK
+
+sous2 skill install, sous2 doctor and sous2 init, in the project:
+ok   sous2 skill install exits 0: 0
+     The sous2 skill of sous 0.2.0 is installed:
+       Claude Code: /home/node/.claude/skills/sous2
+       Codex: /home/node/.agents/skills/sous2
+     A session that starts from now on loads it.
+FAIL sous2 doctor exits 0: got '1', want '0'
+     git: ok
+     Node.js: ok
+     Claude Code: Nobody is logged in to Claude Code. Run claude and log in.
+     Codex: Codex is not installed: no codex program on PATH or in /home/node/.local/bin, /opt/homebrew/bin, /usr/local/bin. Install it with `npm install -g @openai/codex`, or give its path.
+     Home: ok
+     Server: ok
+     Skill: ok
+ok   the server listens on the home's port: http://127.0.0.1:36617
+ok   sous2 init exits 0: 0
+     sous2 init wrote these files:
+       .sous/workflows/ticket.yaml
+       .sous/workflows/wrap-up.yaml
+       .sous/agents/planner.md
+       .sous/agents/implementer.md
+       .sous/agents/reviewer.md
+       .sous/scripts/tests.sh
+     Type these next:
+       sous2 check ticket
+       sous2 run ticket --ticket "<text>"
+ok   init wrote .sous/workflows/ticket.yaml as the installed template: same
+ok   init wrote .sous/workflows/wrap-up.yaml as the installed template: same
+ok   init wrote .sous/agents/planner.md as the installed template: same
+ok   init wrote .sous/agents/implementer.md as the installed template: same
+ok   init wrote .sous/agents/reviewer.md as the installed template: same
+ok   init's tests.sh ends with git diff --check: exec git diff --check
+--   the mode of init's tests.sh: -rw-r--r--
+ok   sh .sous/scripts/tests.sh runs the project's tests and passes: 0
+     Ran 103 tests in 0.751s
+     
+     OK
+--   the project's commit the runs start from: 5799ffc55593a73515cfe0779dbf9a009970609a
+ok   sous2 check ticket exits 0: 0
+ok   sous2 check quick exits 0: 0
+     No problems.
+     No problems.
+ok   ticket.yaml at the runs' commit is init's, byte for byte: same
+--   NO_TURN=1: the script stops before the first Claude Code turn
+
+gate 1 FAILED: 1 of 22 checks failed
+gate 2: not run, it needs a Claude Code turn
+gate 3: not run, it needs a Claude Code turn
+gate 4: not run, it needs a Claude Code turn
+gate 5: not run, it needs a Claude Code turn
+gate 6: not run, it needs a Claude Code turn
+gate 7: not run, it needs a Claude Code turn
+
+scenario-linux FAILED: 1 of 22 checks failed
+     The sous2 skill is removed from /home/node/.claude/skills/sous2 and /home/node/.agents/skills/sous2.

@@ -1,0 +1,1 @@
+Summary written to .sous/out/20261213-013247-a3b2/wrap-up.1_summary.1/summary.md. is_valid(pointer) is added to jsonpointer.py with IsValidTests in tests.py (test_decide_asked_for_this included). The full suite passes, 109 tests OK. The branch also carries the unrelated sous setup files from the init commit. Reviewers should check the regex in _RE_VALID_POINTER first.

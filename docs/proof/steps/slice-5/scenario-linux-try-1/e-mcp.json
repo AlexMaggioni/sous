@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "sous2": {
+      "command": "/tmp/sous-qa5-scenario-linux.cMV8vq/global/bin/sous2",
+      "args": [
+        "mcp"
+      ],
+      "env": {
+        "SOUS_HOME": "/tmp/sous-qa5-scenario-linux.cMV8vq/home",
+        "PATH": "/tmp/sous-qa5-scenario-linux.cMV8vq/global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      }
+    }
+  }
+}

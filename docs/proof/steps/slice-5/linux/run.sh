@@ -23,14 +23,19 @@ IMAGE=sous-qa5-linux
 docker build --platform linux/arm64 -t "$IMAGE" "$HERE"
 
 BUNDLE_DIR=$(mktemp -d)
-trap 'rm -rf "$BUNDLE_DIR"' EXIT
+ENV_FILE=
+trap 'rm -rf "$BUNDLE_DIR"; [ -z "$ENV_FILE" ] || rm -f "$ENV_FILE"' EXIT
 git -C "$REPO" bundle create -q "$BUNDLE_DIR/sous.bundle" HEAD
 
+# The env file sits in ENV_DIR (the scratchpad by default), is made with mode 600, and is deleted
+# when this script ends. printf is a shell builtin, so the token is never on a command line, and
+# docker reads it with --env-file, never -e.
+ENV_DIR=${ENV_DIR:-$(dirname "$TOKEN_FILE")}
 ENV_ARGS=()
 NO_TURN=1
 if [ -s "$TOKEN_FILE" ]; then
-  ENV_FILE=$BUNDLE_DIR/claude.env
-  (umask 077 && : >"$ENV_FILE")
+  ENV_FILE=$(umask 077 && mktemp "$ENV_DIR/claude-env.XXXXXX")
+  chmod 600 "$ENV_FILE"
   printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(tr -d '\n' <"$TOKEN_FILE")" >"$ENV_FILE"
   ENV_ARGS=(--env-file "$ENV_FILE")
   NO_TURN=

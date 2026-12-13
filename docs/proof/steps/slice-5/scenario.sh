@@ -440,6 +440,9 @@ same "sous2 artifacts exits 0" "$?" 0
 sed 's/^/     /' "$EVIDENCE/a-artifacts.txt"
 last_review=$(entered "$RUN_A" "" | tr ' ' '\n' | grep '^review\.' | tail -1)
 last_decide=$(entered "$RUN_A" "" | tr ' ' '\n' | grep '^decide\.' | tail -1)
+# A run that made no review or decide entry still gets a failed check for each, never an abort.
+last_review=${last_review:-review.none}
+last_decide=${last_decide:-decide.none}
 for pair in "plan.1 plan.md" "$last_review/correctness/correctness.1 findings.md" "$last_review/tests/tests.1 findings.md" "$last_decide verdict.json" "wrap-up.1/summary.1 summary.md"; do
   set -- $pair
   line=$(grep -E "^$(sed 's/[.]/[.]/g' <<<"$1")  $2  [0-9]+ bytes$" "$EVIDENCE/a-artifacts.txt")

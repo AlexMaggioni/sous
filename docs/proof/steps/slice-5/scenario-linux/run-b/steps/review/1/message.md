@@ -1,0 +1,7 @@
+The branch correctness worked on the git branch sous/20261213-013248-f4b8-review-1-correctness in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-f4b8-review-1-correctness. It said:
+
+Correctness review of commit 996a576 (is_valid) is done: no blockers. The regex matches the spec, non-string input returns False before any regex runs, and edge cases (leading newline, trailing ~, ~2, ~10, non-ASCII, lone surrogate) behave as specified. is_valid agrees with JsonPointer construction on 12 edge strings and on non-string inputs. tests.IsValidTests passes (4 tests). No project file was changed. Findings are in .sous/out/20261213-013248-f4b8/review.1_correctness_correctness.1/findings.md.
+
+The branch tests worked on the git branch sous/20261213-013248-f4b8-review-1-tests in /tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013248-f4b8-review-1-tests. It said:
+
+Tests review of 996a576 (is_valid) is done. No blockers. The findings are in .sous/out/20261213-013248-f4b8/review.1_tests_tests.1/findings.md. The IsValidTests class passes (4 tests). The plan's runtime behaviours are essentially all covered. The gaps are minor: the stub (step 2) has no type check or test, the boundary forms "/a~01" and "/~10" are untested, and the exact plan examples "/a~1" and "/a/b" are only covered by equivalent cases. No project files were changed.

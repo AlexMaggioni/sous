@@ -1,0 +1,125 @@
+{
+  "format": "steps-1",
+  "id": "20261213-013250-842e",
+  "status": "done",
+  "createdAt": "2026-12-13T01:32:50.211Z",
+  "title": "quick: Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.",
+  "projectDir": "/tmp/sous-qa5-scenario-linux.OFuTcd/project",
+  "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013250-842e",
+  "place": "worktree",
+  "branch": "sous/20261213-013250-842e",
+  "workflow": {
+    "name": "quick",
+    "file": "/tmp/sous-qa5-scenario-linux.OFuTcd/project/.sous/workflows/quick.yaml"
+  },
+  "inputs": {
+    "ticket": "Add a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py."
+  },
+  "plan": {
+    "name": "quick",
+    "context": "You work on the repository in your folder. This run delivers one ticket:\n\nAdd a function is_valid(pointer) to jsonpointer.py. It returns True when the string is a valid JSON pointer, which is the empty string or a string that starts with \"/\" in which every \"~\" is followed by \"0\" or \"1\", and False otherwise. It never raises. Add tests for it to tests.py.\n",
+    "steps": [
+      {
+        "kind": "agent",
+        "id": "plan",
+        "exits": [
+          {
+            "name": "approve-plan",
+            "to": "approve-plan"
+          }
+        ],
+        "inputs": [],
+        "prompt": "Read the code the ticket touches and write a short plan.",
+        "session": "plan",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "olive"
+          }
+        },
+        "outputs": [
+          {
+            "file": "plan.md",
+            "description": "The plan, as numbered steps."
+          }
+        ],
+        "handoff": [],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      },
+      {
+        "kind": "approval",
+        "id": "approve-plan",
+        "exits": [
+          {
+            "name": "approve",
+            "to": "implement"
+          },
+          {
+            "name": "revise",
+            "to": "plan",
+            "when": "The plan needs changes."
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "text": "Read the plan. Approve it, or send it back."
+      },
+      {
+        "kind": "agent",
+        "id": "implement",
+        "exits": [
+          {
+            "name": "done",
+            "to": "done"
+          }
+        ],
+        "inputs": [
+          "plan/plan.md"
+        ],
+        "prompt": "Implement the plan with its tests, run them, then commit your work on this branch.",
+        "session": "implement",
+        "fresh": false,
+        "settings": {
+          "harness": "claude",
+          "model": "haiku",
+          "effort": "low",
+          "avatar": {
+            "shape": "drop",
+            "color": "sage"
+          }
+        },
+        "outputs": [],
+        "handoff": [
+          {
+            "script": ".sous/scripts/tests.sh",
+            "args": []
+          }
+        ],
+        "helpers": {
+          "mode": "on",
+          "max": 8,
+          "depth": 2
+        }
+      }
+    ]
+  },
+  "startCommit": "bf4533fdd788b1712ed61681c664d83edd86b11e",
+  "worktrees": [
+    {
+      "folder": "/tmp/sous-qa5-scenario-linux.OFuTcd/home/worktrees/20261213-013250-842e",
+      "branch": "sous/20261213-013250-842e"
+    }
+  ],
+  "pid": 1400,
+  "endedAt": "2026-12-13T01:33:21.716Z",
+  "result": "Implemented is_valid(pointer) in jsonpointer.py, following the approved plan. It returns False for non-str input and for strings that are not \"\" or do not start with \"/\", and it returns False when any \"~\" is not followed by 0 or 1. It never raises: the body is wrapped in try/except Exception. I also added the matching stub to jsonpointer-stubs/__init__.pyi. In tests.py I added IsValidTests with valid, invalid and non-string cases, and imported is_valid.\n\nVerification: `python3 -munittest` ran 107 tests, all OK. Doctests in jsonpointer.py passed (33 of 33). `git diff --check` is clean.\n\nCommitted on sous/20261213-013250-842e as 65dac87 (\"Add is_valid() to check JSON pointer strings\"). The plan said not to commit, but the task asked for a commit, so I followed the task."
+}

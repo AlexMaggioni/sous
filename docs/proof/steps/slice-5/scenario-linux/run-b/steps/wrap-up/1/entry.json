@@ -1,0 +1,12 @@
+{
+  "kind": "workflow",
+  "startedAt": "2026-12-13T01:34:04.839Z",
+  "from": "decide.1",
+  "turns": 0,
+  "endedWith": [
+    "wrap-up.1/summary.1"
+  ],
+  "endedAt": "2026-12-13T01:34:20.172Z",
+  "exit": "done",
+  "to": "done"
+}
