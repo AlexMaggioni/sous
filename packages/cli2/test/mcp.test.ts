@@ -226,7 +226,7 @@ test("through sous2 mcp, start_run and resume_run take set as --set does: each s
   assert.deepEqual(notList, { content: [{ type: "text", text: 'start_run takes `set` as a list of strings, such as ["model=haiku"].' }], isError: true });
   assert.deepEqual(JSON.parse(await mcp.text("list_runs", { project: w.projectDir })), [], "no refused call started a run");
 
-  // The setting with a step wins over the one without, as the later --set does.
+  // The later setting wins, as with --set.
   const { id } = JSON.parse(await mcp.text("start_run", { project: w.projectDir, workflow: "ship", set: ["model=haiku", "decide.model=sonnet"] })) as { id: string };
   const waiting = JSON.parse(await mcp.text("wait_run", { run: id })) as { status: string; waits: Array<{ entry: string }> };
   assert.deepEqual([waiting.status, waiting.waits.map((one) => one.entry)], ["waiting", ["ship.1"]]);
