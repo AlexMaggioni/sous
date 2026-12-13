@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { Part } from "@sous-run/sdk";
 import { Lanes, triggersPart } from "../src/index.js";
+import { queuedAnswer } from "./helpers/engine.js";
 import {
   approval,
   approved,
@@ -72,7 +73,7 @@ test("a queued run reports queued only with report.queued: true, then started wh
   const plain = recorderFiles();
   const s = await open(triggersPart, [recorderTrigger("told", told, "report: { to: source, queued: true }"), recorderTrigger("plain", plain)]);
   try {
-    s.engine.answer = (_start, index) => ({ status: 201, json: { id: `run-${index + 1}`, status: "queued" } });
+    s.engine.answer = (_start, index) => queuedAnswer(`run-${index + 1}`);
     const first = await fire(s, "told", "d-1");
     const second = await fire(s, "plain", "d-2");
     runIs(s, first, "queued", status(1, "queued"));
@@ -90,6 +91,21 @@ test("a queued run reports queued only with report.queued: true, then started wh
     await until("both started", () => sent(told).length === 2 && sent(plain).length === 1);
     assert.deepEqual(sent(told).map((one) => one.status), ["queued", "started"]);
     assert.deepEqual(sent(plain).map((one) => one.status), ["started"]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("a start answer that says the run waits gives the queued report before any event says so", async () => {
+  const told = recorderFiles();
+  const s = await open(triggersPart, [recorderTrigger("told", told, "report: { to: source, queued: true }")]);
+  try {
+    s.engine.answer = (_start, index) => queuedAnswer(`run-${index + 1}`);
+    const run = await fire(s, "told", "d-1");
+    runIs(s, run, "queued");
+    await tickAt(s, 0);
+    await until("the queued report", () => sent(told).length === 1);
+    assert.deepEqual(sent(told).map((one) => one.status), ["queued"]);
   } finally {
     await s.close();
   }
@@ -176,6 +192,32 @@ test("a run interrupted for five minutes gives one waiting report, and its resum
     await settled(s, run, 1);
     await quiet();
     assert.deepEqual(sent(files).map((one) => one.status), ["started", "waiting"]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("a run interrupted again after its resume gives a second waiting report, though no status check saw it run", async () => {
+  const files = recorderFiles();
+  const s = await open(triggersPart, [recorderTrigger("ticket", files)]);
+  try {
+    const run = await fire(s, "ticket", "d-1");
+    runIs(s, run, "interrupted");
+    await tickAt(s, 0);
+    await until("the first status check", () => followedRun(s, run)?.checked === iso(0));
+    await tickAt(s, 300_000);
+    await until("the first waiting report", () => sent(files).length === 2);
+    // It resumes and is interrupted again between two status checks, so only its events say it ran.
+    runIs(s, run, "interrupted", status(1, "running"));
+    await tickAt(s, 303_000);
+    await settled(s, run, 1);
+    await tickAt(s, 360_000);
+    await until("the status check after the resume", () => followedRun(s, run)?.checked === iso(360_000));
+    await quiet();
+    assert.equal(sent(files).length, 2, "no report before five more minutes");
+    await tickAt(s, 660_000);
+    await until("the second waiting report", () => sent(files).length === 3);
+    assert.deepEqual(sent(files).map((one) => one.status), ["started", "waiting", "waiting"]);
   } finally {
     await s.close();
   }

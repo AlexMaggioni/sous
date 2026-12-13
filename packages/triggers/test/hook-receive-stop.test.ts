@@ -37,7 +37,7 @@ async function scenario(): Promise<void> {
   const gate = new Promise<void>((resolve) => (open = resolve));
   s.engine.answer = async (_start, index) => {
     await gate;
-    return { status: 201, json: { id: `run-${index + 1}` } };
+    return { status: 200, json: { id: `run-${index + 1}` } };
   };
   await s.call("POST", ["on"], { body: { project: s.project, names: ["hooked"] } });
   const answer = s.hook([s.hash, "hooked"], { body: JSON.stringify({ ids: ["one"] }) });

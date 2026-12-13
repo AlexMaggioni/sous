@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { EventView, StatusEvent } from "@sous-run/sdk";
 import type { triggersPart, TriggersOptions } from "../../src/index.js";
 import { setup, type Setup } from "./part.js";
 
@@ -77,15 +78,15 @@ export async function fire(s: Setup, name: string, id: string, item?: string): P
 }
 
 /** The root status event `seq` of a run. */
-export const status = (seq: number, value: string, reason?: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "status" as const, status: value, ...(reason ? { reason } : {}) });
+export const status = (seq: number, value: StatusEvent["status"], reason?: string): StatusEvent => ({ seq, at: T0.toISOString(), frame: "", kind: "status" as const, status: value, ...(reason ? { reason } : {}) });
 export const approval = (seq: number, entry: string, text: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "approval" as const, entry, text, exits: ["yes", "no"], inputs: [] });
 export const approved = (seq: number, entry: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "approved" as const, entry, exit: "yes" });
 export const blocked = (seq: number, reason: string) => ({ seq, at: T0.toISOString(), frame: "", kind: "blocked" as const, entry: "implement", reason });
 
 /** Sets a run's status and adds events to it on the stand-in engine. */
-export function runIs(s: Setup, run: string, now: string, ...events: Array<{ seq: number }>): void {
+export function runIs(s: Setup, run: string, now: string, ...events: EventView[]): void {
   s.engine.statuses.set(run, now);
-  s.engine.events.set(run, [...(s.engine.events.get(run) ?? []), ...(events as never[])]);
+  s.engine.events.set(run, [...(s.engine.events.get(run) ?? []), ...events]);
 }
 
 export interface Sent {

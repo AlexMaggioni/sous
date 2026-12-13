@@ -118,7 +118,7 @@ test("the cursor is saved after the deliveries, so a poll repeated after a crash
     await pollTo(s, 0, 1);
     await labeled(url, "Asked for once");
     // The engine holds its answer, so the first part is between the deliveries and the cursor.
-    s.engine.answer = (_start, index) => held.then(() => ({ status: 201, json: { id: `run-${index + 1}` } }));
+    s.engine.answer = (_start, index) => held.then(() => ({ status: 200, json: { id: `run-${index + 1}` } }));
     await pollTo(s, 60, 2);
     await until(() => s.engine.starts.length === 1, "the run request");
 

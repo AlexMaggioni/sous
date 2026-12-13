@@ -350,7 +350,7 @@ test("the deliveries of one trigger go one at a time, and the hook answers once 
     const held = new Promise<void>((done) => (release = done));
     s.engine.answer = async (_start, index) => {
       if (index === 0) await held;
-      return { status: 201, json: { id: `run-${index + 1}` } };
+      return { status: 200, json: { id: `run-${index + 1}` } };
     };
     const answered: string[] = [];
     const first = s.hook([s.hash, "by-bearer"], { ...bearer(), body: '{"n":1}' }).then((got) => (answered.push("first"), got));

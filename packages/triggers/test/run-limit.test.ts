@@ -16,7 +16,7 @@ test("a run request with no answer fails after the time limit, and the next minu
   const s = await setup((options) => triggersPart({ ...options, requestLimit: 1000 }), FILE, new Date("2027-01-04T10:00:30.000Z"));
   try {
     await s.call("POST", ["on"], { body: { project: s.project, names: ["nightly"] } });
-    s.engine.answer = (_start, index) => (index === 0 ? new Promise(() => {}) : { status: 201, json: { id: "run-2" } });
+    s.engine.answer = (_start, index) => (index === 0 ? new Promise(() => {}) : { status: 200, json: { id: "run-2" } });
     for (const time of ["2027-01-04T10:01:05.000Z", "2027-01-04T10:02:05.000Z"]) {
       s.clock.now = new Date(time);
       await s.part.tick!();
