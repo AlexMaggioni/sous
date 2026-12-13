@@ -36,6 +36,7 @@ test("goOn records the front place of a run it queues at the front, clears it fo
   goOn(w.home, "r-ended", true, false);
   assert.equal(w.record("r-ended").front, true);
   release(w, "go-busy");
-  await w.until("the run to begin", () => w.record("r-ended").status !== "queued");
+  // The worker's pid is in the record once it started, so the world sees the worker and ends it.
+  await w.until("the run to begin", () => w.record("r-ended").status !== "queued" && w.record("r-ended").pid !== undefined);
   assert.equal(w.record("r-ended").front, undefined, "the worker's start removes it");
 });
