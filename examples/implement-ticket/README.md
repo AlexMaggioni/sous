@@ -6,7 +6,8 @@ A sous workflow that takes a Linear ticket to a pull request. Its steps:
    numbered criteria with the tests that cover each. Its handoff runs
    `.sous/scripts/lock-tests.sh`, which commits the tests and locks those files.
 2. `implement`: an implementer makes the tests pass and saves `change.md`. When a locked test
-   looks wrong, it asks you. When you agree, it sends the test writer back to change it.
+   looks wrong in a run you start by hand, it asks you. When you agree, it sends the test writer
+   back to change it.
 3. `check`: `.sous/scripts/checks.sh` fails when a locked test changed or the test command fails,
    and its output goes back to the implementer.
 4. `review`: a fresh reviewer each round sends blockers to the implementer, a case no test
@@ -54,14 +55,17 @@ Other inputs:
 - `--base <branch>` is the branch the pull request goes into. By default it is the repository's
   default branch.
 
-`sous status` lists the run, and `sous log <run> -f` follows it. The questions of the test writer
-and the implementer come to you. Answer with `sous tell <run> "<answer>"`.
+`sous status` lists the run, and `sous log <run> -f` follows it. In a run you start by hand, the
+questions of the test writer and the implementer come to you. Answer with
+`sous tell <run> "<answer>"`.
 
 ## Start it from a label
 
 `.sous/triggers.yaml` polls your Linear team every minute. When a ticket gets the label `sous`, it
 starts `implement-ticket` with the ticket's address as `ticket`. It comments on the ticket when
-the run starts, when it waits for you and when it ends.
+the run starts, when it waits for you and when it ends. A run the trigger starts is hands-off.
+Nobody answers its agents' questions, so each agent decides by itself and writes what it assumed in
+its notes.
 
 1. Set `team` in the file to your team's key, such as `ENG`.
 2. Put a Linear personal API key in `~/.sous/secrets.env`, as the line

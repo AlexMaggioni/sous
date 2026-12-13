@@ -191,11 +191,13 @@ steps:
 - sous skips a delivery from a bot, one the trigger saw in the last 30 days, and one whose item
   has a run of the trigger that has not ended. `~/.sous/triggers/log.jsonl` gets a line for each
   delivery, with its outcome and why.
-- A trigger starts nothing until `sous trigger on` turns it on, on this machine, so a committed
-  trigger file runs only where you turn it on. Triggers work while the sous server runs.
-- `report` sends a run's status to a service as it goes: queued, started, waiting, done, failed or
-  stopped. A connector trigger reports to its source when its connector has the verb `report`.
-  `report: none` sends nothing, and `report: { to: <connector> }` sends to another service.
+- A trigger starts nothing on its own until `sous trigger on` turns it on, on this machine, so a
+  committed trigger file runs only where you turn it on. `sous trigger fire` can still start a run
+  of a trigger that is off. Triggers work while the sous server runs.
+- `report` sends a run's status to a service as it goes: started, waiting, done, failed or
+  stopped, and queued when the trigger sets `queued: true`. A connector trigger reports to its
+  source when its connector has the verb `report`. `report: none` sends nothing, and
+  `report: { to: <connector> }` sends to another service.
 - A connector is a Node.js program that answers `describe`, `poll`, `receive` and `report` with
   JSON on stdin and stdout. The new `@sous-run/connector` has the protocol's types,
   `defineConnector`, which makes a connector of one file, and the conformance kit, which runs a
@@ -236,7 +238,7 @@ steps:
 - `.md` workflows. `sous check` and `sous run` on one say "This is a workflow of sous 0.2.0. sous
   now reads YAML workflows made of steps. `sous init` writes an example."
 - Schedules: a workflow's `on:` block and `sous schedule`, with the scout examples. A clock
-  trigger in `.sous/triggers.yaml` does the same.
+  trigger in `.sous/triggers.yaml` takes their place, with the differences upgrade step 6 names.
 - The service, `sous service`. The server starts when a command needs it.
 - Members, routes, handoffs to `person`, and `sous tell <run> a,b`.
 - `sous version` and `sous --version`.
@@ -266,11 +268,17 @@ Then:
    flag. The build example's `from` input is now `since`, so run it with `--since <commit>`.
 5. Set `concurrency` in `.sous/config.json` if a project needs more than 3 runs at once. Past the
    cap, a run waits in the queue, and a client of `POST /runs` reads `queued` in the answer.
-6. Write each 0.2.0 schedule as a clock trigger, then run `sous trigger on <name>`.
+6. Write each 0.2.0 schedule as a clock trigger, then run `sous trigger on <name>`. Its runs
+   differ from a schedule's. A run starts from a fetch of the remote's default branch, `origin`
+   unless the trigger's `remote` names another, so push what the run needs first. A workflow with
+   `place: folder` can't start from a trigger, since a run from a remote needs a worktree. The run
+   is always hands-off, and has no overseer. A clock skips no minute while its last run still
+   works, so set `concurrency: 1` on the trigger to make the next run wait in the queue for it.
 
 This sous shares the home, `~/.sous`, with 0.2.0, and reads `claudePath` and `codexPath` from its
-`config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches
-and `serve.json` as they are. Delete them by hand when you no longer want them.
+`config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches,
+`serve.json`, `schedule-state.json` and `schedules.lock` as they are. Delete them by hand when
+you no longer want them.
 
 ## 0.2.0 (2026-12-07)
 
