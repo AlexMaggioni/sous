@@ -139,7 +139,11 @@ test("a worker killed while it saves that the program has the step's message: af
 
 test("a worker killed after the handoff went through: after a resume the run takes the exit, and the next step gets the message once", async (t) => {
   const w = world(t, [IMPLEMENT, { match: "Review the change\\.$", calls: [handoff("Approved.")], sleep: { ms: 60_000 } }, WRAP]);
-  const { id, pid } = withEnv(killAt('"path": "review\\.1"[\\s\\S]*"handed": \\{'), () => startRun(w.home, THREE, { project: w.projectDir }));
+  // The kill takes the worker's process group, so review's program dies with the worker. A program
+  // left alive logs its turn once its handoff call fails on the dead worker, or exits first at the
+  // end of its input, so the count of its turns would depend on which comes first.
+  const killGroup = { ...killAt('"path": "review\\.1"[\\s\\S]*"handed": \\{'), SOUS_TEST_KILL_GROUP: "1" };
+  const { id, pid } = withEnv(killGroup, () => startRun(w.home, THREE, { project: w.projectDir }));
   await killed(w, id, pid!);
   // The kill came between the save of the state and the append of its events: the outbox holds the handoff.
   assert.ok(!readEvents(w.run(id)).some((event) => event.kind === "handoff" && event.entry === "review.1"));
@@ -147,7 +151,7 @@ test("a worker killed after the handoff went through: after a resume the run tak
 
   await resumeRun(w.home, id);
   assert.equal(await w.settled(id), "done");
-  // A fake logs its turn when the turn ends, and the killed turn never ended. A turn of review after the resume would be logged.
+  // The killed turn's program died before it could log the turn. A turn of review after the resume would be logged.
   assert.equal(turnsOf(w, "Continue the task.").length, 0, "review's entry did not go on after its handoff");
   assert.equal(turnsOf(w, "Review the change.").length, 0, "review took no new turn");
   endedOnce(w, id);
