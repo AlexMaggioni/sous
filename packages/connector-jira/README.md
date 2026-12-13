@@ -47,14 +47,15 @@ the issue's status name as `fields.state`. `at` is Jira's time of the change.
 | `unassigned` | The assignee was cleared. | `fields.assignee` is null. |
 | `closed` | The status moved into the done category. | `fields.state` is the new status. |
 | `reopened` | The status moved out of the done category. | `fields.state` is the new status. |
-| `updated` | Any other field changed, or a status moved between two categories that are not done. | `fields.field` is the field's id. |
+| `updated` | Any other field changed, or a status moved between two categories that are not done. | `fields.field` is the field's name, such as `Fix Version` or `Sprint`. |
 | `commented` | A comment was added. | `body` and `fields.comment` are its text. |
 
 A resolution change in the same change as a status change gives no delivery of its own.
 
 Ids are the same from a poll and from a webhook: `opened:<issue id>`, `comment:<comment id>`,
-`history:<changelog id>:<field id>`, and `history:<changelog id>:labeled:<label>` or
-`...:unlabeled:<label>` for labels.
+`history:<changelog id>:<field name>`, and `history:<changelog id>:labeled:<label>` or
+`...:unlabeled:<label>` for labels. The field's name is the one the changelog gives, such as
+`Fix Version`, because a webhook's changelog has no field id.
 
 `raw` holds Jira's own JSON. From a poll it is the changelog history or the comment, and for
 `opened` the issue without its changelog and comments. From a webhook it is the whole payload.

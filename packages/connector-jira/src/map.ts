@@ -1,7 +1,7 @@
 // Jira's payloads as deliveries of design 4.1. The poll and the webhooks share these functions, so
 // one event gives one id whichever way it comes: `opened:<issue id>`, `comment:<comment id>`, and
-// `history:<changelog id>:<field>` for a change, with the label after it for a label's change. This
-// file is pure.
+// `history:<changelog id>:<field name>` for a change, with the label after it for a label's change.
+// This file is pure.
 //
 // A delivery is a bot's, by choice 38, when Jira flags its account as an app, when it is a comment
 // sous's report wrote, or when its account is the one the account setting names. The token's own
@@ -26,10 +26,9 @@ interface User {
   displayName?: string;
 }
 
-/** One changed field of a changelog. */
+/** One changed field of a changelog. The search's items have fieldId too, which is not read. */
 interface Item {
   field?: string;
-  fieldId?: string;
   from?: string | null;
   fromString?: string | null;
   to?: string | null;
@@ -207,7 +206,8 @@ function changeDeliveries(issue: Issue, history: History, at: string, raw: unkno
   const id = `history:${history.id}`;
   const deliveries: Delivery[] = [];
   for (const item of items) {
-    const field = item.fieldId ?? item.field ?? "";
+    // A webhook's item has no fieldId, so the id and fields.field use the field's name on both paths.
+    const field = item.field ?? "";
     if (item.field === "labels") {
       const before = words(item.fromString);
       const after = words(item.toString);
