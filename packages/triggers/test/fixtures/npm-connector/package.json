@@ -1,0 +1,10 @@
+{
+  "name": "sous-test-connector",
+  "version": "1.2.3",
+  "description": "A connector with no dependencies that the npm install tests pack and serve from a stand-in registry.",
+  "type": "module",
+  "sousConnector": "main.mjs",
+  "scripts": {
+    "postinstall": "node -e \"require('fs').writeFileSync('postinstall-ran', '')\""
+  }
+}

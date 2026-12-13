@@ -279,17 +279,22 @@ address. The sender proves itself by one method:
 - `signature: NAME` asks for the HMAC SHA-256 of the raw body, in hex, keyed by the value of
   NAME, in `header` (default `X-Signature-256`), after `prefix` (default `sha256=`).
 
-The comparison takes constant time. The answers:
+The comparison takes constant time. The bearer's scheme and a signature's hex ignore case. The
+answers:
 
 | Request | Answer | Log |
 |---|---|---|
 | no project or trigger of that address | 404 | none, since no trigger matched |
 | a trigger that is off, a clock, or a connector with `poll` | 404 | `refused`, with why |
 | a failed proof | 401 | `refused` |
+| a `secrets.env` that cannot be read | 503 | `error`, naming the file |
 | a body that is not JSON | 400 | `refused` |
 | a body over 1 MB | 413 | `refused` |
 | a connector's `receive` that fails | 503, so the sender sends again | `error` |
 | any delivery taken | 202, with the outcome | the outcome |
+
+A refused hook tells the sender only its status, and the log line carries the reason. A 404 sends
+the same body whether no trigger matched or one refused.
 
 `map` fills the delivery from `headers` (lowercase names) and `raw` (the parsed body). Its keys
 are paths of the delivery: `id`, `item`, `kind`, `title`, `body`, `link`, `at`, `actor.name`,
@@ -297,7 +302,8 @@ are paths of the delivery: `id`, `item`, `kind`, `title`, `body`, `link`, `at`, 
 takes text that is a JSON list, such as `{{ raw.labels }}`, or a comma list. A field's text stays
 text. Left out or empty, `id` is the `X-Delivery-Id` header, else the SHA-256 of the body, so a
 repeated body is a duplicate. An empty `item` means no item. `kind` is `webhook` unless `map`
-gives it.
+gives it. `at` is the time the request came, unless `map` gives an ISO 8601 date-time with its
+zone.
 
 A connector without `poll` receives webhooks at the same address. The triggers part hands the
 request to the connector's `receive`, which proves the sender and gives the deliveries.
@@ -788,7 +794,7 @@ ids and the engine on each machine begins them.
 
 | Command | Call | What it does |
 |---|---|---|
-| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. |
+| `sous trigger list [--json]` | `GET /triggers?project=` | The project's triggers, on or off, with the webhook address and the last delivery. The call refuses a file that has problems and names no trigger, such as one that does not read as YAML, and gives its problems. A missing file lists none. |
 | `sous trigger on <name> \| --all` | `POST /triggers/on` | Turns triggers on for this machine. Installs an npm connector. |
 | `sous trigger off <name> \| --all` | `POST /triggers/off` | Turns them off. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>]` | `POST /triggers/test` | Shows what a delivery would do: the outcome, the inputs, the branch and each empty path. Starts nothing. |

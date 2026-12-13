@@ -18,7 +18,11 @@ triggers.
 | `src/part.ts` | The part: its hook, its tick, its doctor checks and its stop. |
 | `src/hook.ts` | The hook under `/hooks/`: the trigger an address names, and each answer with its log line. |
 | `src/webhook.ts` | A webhook's proof by bearer, token or signature, and the delivery its `map` fills. |
-| `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. |
+| `src/calls.ts` | The calls under `/triggers`, and the delivery a test or a fire names. `on` installs the npm connectors its triggers run. |
+| `src/doctor.ts` | The doctor's checks of a trigger that is on: each connector it runs answers `describe` within 10 seconds, and each secret its file names is in `secrets.env`. |
+| `src/connector-entry.ts` | The entry of a connector: a local folder's, or an installed npm package's. |
+| `src/install.ts` | The install of an npm connector, with `npm install --ignore-scripts` into a temporary folder renamed into place. |
+| `src/runner.ts` | One call of a connector program, and one call at a time per key. |
 | `src/file.ts` | The reader of `.sous/triggers.yaml`, with one sentence per problem. |
 | `src/projects.ts` | A project's real path, and its trigger file read again when it changes. |
 | `src/clock.ts` | The minute a clock trigger fires at, and its `tick` delivery. |
@@ -45,3 +49,4 @@ and its name.
 | `triggers/items.json` | By trigger key, each item a run was made for, with each run's id and when its run request answered. An item whose runs all ended is dropped 30 days after its latest run. |
 | `triggers/log.jsonl` | One line per delivery, with its outcome and run, one per problem, and one per webhook refused. |
 | `secrets.env` | The named secrets a webhook's proof uses, one `NAME=value` per line. The part reads it and never writes it. |
+| `connectors/<name>@<version>/` | An npm connector that `sous trigger on` installed, in its `node_modules`. A scoped name keeps its scope, with a `+` for its slash: `@acme+example@1.2.3`. |

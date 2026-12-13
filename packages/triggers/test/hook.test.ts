@@ -197,7 +197,7 @@ test("a trigger that is off, a clock, a connector that polls and a trigger whose
       const before = (await s.log()).length;
       const answer = await s.hook([s.hash, trigger], { ...bearer(), body: "{}" });
       assert.equal(answer.status, 404, trigger);
-      assert.equal((answer.json as { outcome?: unknown }).outcome, "refused");
+      assert.deepEqual(answer.json, { error: "No trigger takes this hook." }, "the sender learns no more than for an address that matches nothing");
       const lines = (await s.log()).slice(before);
       assert.deepEqual(
         lines.map((line) => [line.outcome, line.trigger]),
