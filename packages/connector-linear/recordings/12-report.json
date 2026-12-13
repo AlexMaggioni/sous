@@ -1,0 +1,54 @@
+{
+  "verb": "report",
+  "settings": {},
+  "secrets": {
+    "LINEAR_API_KEY": "lin_api_test"
+  },
+  "request": {
+    "item": "linear:ENG-12",
+    "delivery": {
+      "id": "4157a12a-0000-4000-8000-000000000001:labeled:1abe1500-0000-4000-8000-000000000001",
+      "source": "linear",
+      "kind": "labeled",
+      "item": "linear:ENG-12",
+      "at": "2026-12-11T11:00:00.000Z",
+      "raw": null
+    },
+    "status": "done",
+    "text": "The run finished.",
+    "run": "run-20261212-0001",
+    "link": "https://github.com/acme/app/pull/7",
+    "results": {
+      "pr_url": "https://github.com/acme/app/pull/7"
+    }
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "mutation SousReport($issue: String!, $body: String!) { commentCreate(input: { issueId: $issue, body: $body }) { success comment { id url } } }",
+          "variables": {
+            "issue": "ENG-12",
+            "body": "The run finished.\n\nhttps://github.com/acme/app/pull/7"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "commentCreate": {
+              "success": true,
+              "comment": {
+                "id": "c0111e00-0000-4000-8000-000000000099",
+                "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode#comment-c0111e00"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "verb": "poll",
+  "settings": {
+    "team": "ENG"
+  },
+  "secrets": {
+    "LINEAR_API_KEY": "lin_api_test"
+  },
+  "cursor": {
+    "from": "02-poll.json"
+  },
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "viewer": {
+              "id": "5005c0de-0000-4000-8000-000000000001"
+            },
+            "issues": {
+              "nodes": [
+                {
+                  "botActor": null,
+                  "id": "e12c0de0-0000-4000-8000-000000000012",
+                  "identifier": "ENG-12",
+                  "title": "Add dark mode",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                  "description": "The settings page needs a dark theme.",
+                  "createdAt": "2026-12-11T10:00:00.000Z",
+                  "updatedAt": "2026-12-12T08:00:00.000Z",
+                  "state": {
+                    "name": "Todo",
+                    "type": "unstarted"
+                  },
+                  "labels": {
+                    "nodes": []
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a12d-0000-4000-8000-000000000004",
+                        "createdAt": "2026-12-12T08:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "removedLabels": [
+                          {
+                            "id": "1abe1500-0000-4000-8000-000000000001",
+                            "name": "sous"
+                          }
+                        ],
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12c-0000-4000-8000-000000000003",
+                        "createdAt": "2026-12-11T15:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "removedLabels": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": "Dark mode",
+                        "toTitle": "Add dark mode",
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12b-0000-4000-8000-000000000002",
+                        "createdAt": "2026-12-11T12:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": null,
+                        "removedLabels": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": {
+                          "id": "9ace0c0d-0000-4000-8000-000000000003",
+                          "name": "Grace Hopper"
+                        },
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12a-0000-4000-8000-000000000001",
+                        "createdAt": "2026-12-11T11:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabels": [
+                          {
+                            "id": "1abe1500-0000-4000-8000-000000000001",
+                            "name": "sous"
+                          }
+                        ],
+                        "removedLabels": null,
+                        "fromState": null,
+                        "toState": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ]
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "comments": {
+              "nodes": [
+                {
+                  "id": "c0111e00-0000-4000-8000-000000000003",
+                  "body": "Moving this back to the backlog.",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode#comment-c0111e00",
+                  "createdAt": "2026-12-12T08:05:00.000Z",
+                  "user": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "botActor": null,
+                  "issue": {
+                    "id": "e12c0de0-0000-4000-8000-000000000012",
+                    "identifier": "ENG-12",
+                    "title": "Add dark mode",
+                    "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                    "state": {
+                      "name": "Todo",
+                      "type": "unstarted"
+                    },
+                    "labels": {
+                      "nodes": []
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "4157a12d-0000-4000-8000-000000000004:unlabeled:1abe1500-0000-4000-8000-000000000001",
+        "kind": "unlabeled",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "c0111e00-0000-4000-8000-000000000003:commented",
+        "kind": "commented",
+        "item": "linear:ENG-12"
+      }
+    ],
+    "cursor": "2026-12-12T08:05:00.000Z"
+  }
+}

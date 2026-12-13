@@ -1,0 +1,43 @@
+{
+  "verb": "poll",
+  "settings": {
+    "team": "ENG"
+  },
+  "secrets": {
+    "LINEAR_API_KEY": "lin_api_test"
+  },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "updatedAt": "2026-12-10T09:00:00.000Z"
+                }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                {
+                  "createdAt": "2026-12-10T08:30:00.000Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [],
+    "cursor": "2026-12-10T09:00:00.000Z"
+  }
+}
