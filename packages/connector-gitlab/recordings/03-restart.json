@@ -1,0 +1,179 @@
+{
+  "verb": "poll",
+  "settings": { "project": "acme/app" },
+  "secrets": { "GITLAB_TOKEN": "test-token" },
+  "cursor": { "from": "02-poll.json" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/user" },
+      "response": {
+        "status": 200,
+        "body": { "id": 90, "username": "sous-reporter", "name": "sous reporter", "state": "active", "bot": false }
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=issue&per_page=100&page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 211,
+            "project_id": 42,
+            "action_name": "closed",
+            "target_id": 1003,
+            "target_iid": 3,
+            "target_type": "Issue",
+            "author_id": 7,
+            "target_title": "Add dark mode",
+            "created_at": "2026-12-11T11:00:00.000Z",
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          },
+          {
+            "id": 207,
+            "project_id": 42,
+            "action_name": "reopened",
+            "target_id": 1003,
+            "target_iid": 3,
+            "target_type": "Issue",
+            "author_id": 7,
+            "target_title": "Add dark mode",
+            "created_at": "2026-12-11T10:07:00.000Z",
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=note&per_page=100&page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 210,
+            "project_id": 42,
+            "action_name": "commented on",
+            "target_id": 504,
+            "target_iid": 504,
+            "target_type": "Note",
+            "author_id": 7,
+            "target_title": null,
+            "created_at": "2026-12-11T10:30:00.000Z",
+            "note": {
+              "id": 504,
+              "body": "Ready for a run.",
+              "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+              "created_at": "2026-12-11T10:30:00.000Z",
+              "system": false,
+              "noteable_id": 1003,
+              "noteable_type": "Issue",
+              "noteable_iid": 3
+            },
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          },
+          {
+            "id": 208,
+            "project_id": 42,
+            "action_name": "commented on",
+            "target_id": 503,
+            "target_iid": 503,
+            "target_type": "Note",
+            "author_id": 7,
+            "target_title": null,
+            "created_at": "2026-12-11T10:09:00.000Z",
+            "note": {
+              "id": 503,
+              "body": "Looks good to merge.",
+              "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+              "created_at": "2026-12-11T10:09:00.000Z",
+              "system": false,
+              "noteable_id": 2009,
+              "noteable_type": "MergeRequest",
+              "noteable_iid": 9
+            },
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/projects/acme%2Fapp/issues?updated_after=2026-12-11T10%3A08%3A00.000Z&order_by=updated_at&sort=asc&per_page=100&page=1"
+      },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1003,
+            "iid": 3,
+            "project_id": 42,
+            "title": "Add dark mode",
+            "description": "The settings page needs a dark theme.",
+            "state": "closed",
+            "labels": ["sous", "bug", "ready"],
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-11T10:00:00.000Z",
+            "updated_at": "2026-12-11T11:00:00.000Z",
+            "web_url": "https://gitlab.com/acme/app/-/issues/3"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/issues/3/resource_label_events?per_page=100&page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 61,
+            "user": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-11T10:02:00.000Z",
+            "resource_type": "Issue",
+            "resource_id": 1003,
+            "label": { "id": 73, "name": "sous" },
+            "action": "add"
+          },
+          {
+            "id": 62,
+            "user": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-11T10:03:00.000Z",
+            "resource_type": "Issue",
+            "resource_id": 1003,
+            "label": { "id": 71, "name": "triage" },
+            "action": "remove"
+          },
+          {
+            "id": 63,
+            "user": { "id": 95, "name": "Triage token", "username": "project_42_bot_4ffca233d8298ea1" },
+            "created_at": "2026-12-11T10:08:00.000Z",
+            "resource_type": "Issue",
+            "resource_id": 1003,
+            "label": { "id": 74, "name": "bug" },
+            "action": "add"
+          },
+          {
+            "id": 64,
+            "user": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-11T10:45:00.000Z",
+            "resource_type": "Issue",
+            "resource_id": 1003,
+            "label": { "id": 75, "name": "ready" },
+            "action": "add"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      { "id": "note-504", "kind": "commented", "item": "gitlab:acme/app#3" },
+      { "id": "label-64", "kind": "labeled", "item": "gitlab:acme/app#3" },
+      { "id": "event-211", "kind": "closed", "item": "gitlab:acme/app#3" }
+    ],
+    "cursor": "{\"event\":211,\"issues\":\"2026-12-11T11:00:00.000Z\",\"labels\":\"2026-12-11T11:00:00.000Z\"}"
+  }
+}
