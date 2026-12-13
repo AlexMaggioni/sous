@@ -66,8 +66,8 @@ export function addRun(store: Store, key: string, item: string, run: string, at:
 
 /**
  * Drops each item whose runs have all ended and whose latest run started more than 30 days before
- * `now`. The part's tick calls it once a day. It reads the runs of the old items from the API, 8 at a time, then changes the file in one
- * step, so a run added meanwhile keeps its item.
+ * `now`. The part's tick calls it once a day. It reads the runs of the old items from the API, 8 at
+ * a time, then changes the file in one step, so a run added meanwhile keeps its item.
  */
 export async function prune(client: Client, store: Store, now: Date): Promise<void> {
   const oldest = now.getTime() - KEPT_FOR;

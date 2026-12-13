@@ -354,8 +354,8 @@ run twice. A run that was queued and fails when it begins, such as on a remote t
 answer, gets the status `failed` with the reason, and its report says so.
 
 Other lines of the log: `error` for a failed poll, receive or report, with the connector's
-sentence, and for a write of `items.json` that failed (section 5); `baseline` for a trigger's first poll, with how many deliveries it skipped; `problem` for
-a trigger file that does not read.
+sentence, and for a write of `items.json` that failed (section 5); `baseline` for a trigger's
+first poll, with how many deliveries it skipped; `problem` for a trigger file that does not read.
 
 ### 4.5 The run a trigger starts
 
