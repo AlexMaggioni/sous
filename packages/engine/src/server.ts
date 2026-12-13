@@ -261,7 +261,8 @@ async function partChecks(parts: Part[]): Promise<DoctorCheck[]> {
  * until one answers other than 404. It needs no Host, no Origin and no token, and takes any method.
  * A body over 1 MB goes to the hooks as no body and tooLarge, and the server answers what the part
  * that takes it answers. When no part takes a hook, the server answers its own 404, whatever the
- * parts' 404 said. A part that throws answers 500, and its error goes to stderr only, since anyone may send a hook.
+ * parts' 404 said. A part that throws answers 500, and its error goes to stderr only, since anyone
+ * may send a hook.
  */
 async function hookRequest(request: IncomingMessage, response: ServerResponse, url: URL, parts: Part[]): Promise<void> {
   const path = partsOf(url.pathname.slice("/hooks/".length));

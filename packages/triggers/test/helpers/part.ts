@@ -26,9 +26,9 @@ export interface Setup {
   call(method: string, path: string[], options?: { query?: Record<string, string>; body?: unknown }): Promise<{ status: number; json: unknown }>;
   /**
    * Calls the part's hook, as the server does for /hooks/<path>: the method (POST when left out),
-   * the query, the headers by lower-case names, and the raw body (none when left out).
+   * the query, the headers by lower-case names, and the raw body (none when left out). `tooLarge`
+   * sends it as the server sends a body over 1 MB, with no body.
    */
-  /** Calls the part's hook as the server does. `tooLarge` sends it as a body over 1 MB: no body, and tooLarge. */
   hook(path: string[], options?: { method?: string; query?: Record<string, string>; headers?: Record<string, string>; body?: string | Buffer; tooLarge?: true }): Promise<{ status: number; json: unknown }>;
   /** Writes the home's secrets.env. */
   secrets(text: string): Promise<void>;
