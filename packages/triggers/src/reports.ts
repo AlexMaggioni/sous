@@ -128,8 +128,8 @@ export interface ReportsOptions {
   now: () => Date;
   /** Runs a connector call of a trigger, by its key, after the trigger's other calls. */
   lane: <T>(key: string, call: () => Promise<T>) => Promise<T>;
-  /** The values of the named secrets. */
-  secrets: () => Record<string, string>;
+  /** The secrets of ~/.sous/secrets.env, read at each report, or why the file cannot be read. */
+  secrets: () => { secrets: Record<string, string> } | { problem: string };
   /** The environment a connector program's is built from. */
   base: () => Record<string, string | undefined>;
 }
@@ -280,12 +280,9 @@ export function createReports({ client, store, now, lane, secrets, base }: Repor
   async function deliver(one: Followed, report: Pending): Promise<string | undefined | typeof SKIPPED> {
     const found = connectorEntry(one.target.connector, one.project);
     if ("problem" in found) return found.problem;
-    let all: Record<string, string>;
-    try {
-      all = secrets();
-    } catch (error) {
-      return `~/.sous/secrets.env does not read: ${(error as Error).message}`;
-    }
+    const read = secrets();
+    if ("problem" in read) return read.problem;
+    const all = read.secrets;
     const values = Object.fromEntries(one.target.secrets.filter((name) => all[name] !== undefined).map((name) => [name, all[name]!]));
     const request: ReportRequest = {
       settings: one.target.settings,
