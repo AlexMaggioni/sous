@@ -14,8 +14,8 @@
 // still work is not counted as bare: it waits for their messages.
 //
 // Every session runs with no permission prompt and no classifier (decision 127): a step's, a
-// helper's and the overseer's, since each turn of each comes here. sous's own hook still checks
-// each call against the step's tool lists and the sous tools its message grants.
+// helper's and the overseer's, since each turn of each comes here. On Claude Code, sous's own
+// hook still checks each call against the step's tool lists and the sous tools its message grants.
 //
 // A usage limit makes the turn wait for the reset, with the run's record saying so, and the next
 // turn goes on in the same session with "Continue the task.", as the old loop does.
