@@ -6,7 +6,6 @@
 // views list them, and the read of one never leaves the out/ folder of the entry that saved it.
 
 import type { ArtifactQuery, ArtifactView, ResultView } from "@sous-run/sdk";
-import { readFileSync } from "node:fs";
 import { entryPaths, isEntryPath, outFiles, readEntry, readOutFile, type OutFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import type { HomePaths } from "./home.js";
@@ -74,7 +73,8 @@ const RESULT_MAX = 1000;
 export function resultsOf(run: RunPaths, results: Record<string, string>): ResultView[] {
   return Object.entries(results).map(([name, ref]) => {
     const artifact = resolveRef(run, "", ref);
-    return artifact ? { name, value: readFileSync(artifact.path, "utf8").trim().slice(0, RESULT_MAX) } : { name };
+    const found = artifact && readOutFile(run, artifact.entry, artifact.file);
+    return found ? { name, value: found.data.toString("utf8").trim().slice(0, RESULT_MAX) } : { name };
   });
 }
 

@@ -198,7 +198,7 @@ function names(value: unknown, key: string, file: string): string[] {
 const VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** The secrets' names at `key` of `file`: a list of variable names. */
-export function variableNames(value: unknown, key: string, file: string): string[] {
+function variableNames(value: unknown, key: string, file: string): string[] {
   if (!Array.isArray(value) || !value.every((name) => typeof name === "string" && VARIABLE.test(name))) {
     throw wrong(key, file, "must be a list of variable names, each of letters, digits and underscores and not starting with a digit.");
   }
