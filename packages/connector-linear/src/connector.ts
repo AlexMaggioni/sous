@@ -4,7 +4,10 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ConnectorDefinition, Delivery, PollAnswer, PollCall, ReceiveAnswer, ReceiveCall, ReportCall, Settings } from "@sous-run/connector";
-import { commentDelivery, issueDeliveries, webhookDeliveries, type LinearComment, type LinearIssue } from "./linear.js";
+import { MARK, commentDelivery, issueDeliveries, webhookDeliveries, type LinearComment, type LinearIssue } from "./linear.js";
+
+/** What settings.user must be. */
+const SELF = "the id of the Linear user sous acts as, a machine account of its own";
 
 /** Linear's API, when settings.api does not name another. */
 const DEFAULT_API = "https://api.linear.app";
@@ -29,7 +32,7 @@ const BASELINE = `query SousBaseline($team: String!) { issues(first: 1, orderBy:
 
 const HISTORY = `history(first: 50) { nodes { id createdAt actor { ${USER} } botActor { ${BOT} } addedLabels { id name } removedLabels { id name } fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription } }`;
 
-const ISSUES = `query SousIssues($team: String!, $after: DateTimeOrDuration!, $page: String) { viewer { id } issues(first: 50, after: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $after } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } ${HISTORY} } ${PAGE_INFO} } }`;
+const ISSUES = `query SousIssues($team: String!, $after: DateTimeOrDuration!, $page: String) { issues(first: 50, after: $page, orderBy: updatedAt, filter: { ${TEAM_FILTER}, updatedAt: { gt: $after } }) { nodes { id identifier title description url createdAt updatedAt state { ${STATE} } ${LABELS} creator { ${USER} } botActor { ${BOT} } ${HISTORY} } ${PAGE_INFO} } }`;
 
 const COMMENTS = `query SousComments($team: String!, $after: DateTimeOrDuration!, $page: String) { comments(first: 50, after: $page, orderBy: createdAt, filter: { createdAt: { gt: $after }, issue: { ${TEAM_FILTER} } }) { nodes { id body url createdAt user { ${USER} } botActor { ${BOT} } issue { id identifier title url state { ${STATE} } ${LABELS} } } ${PAGE_INFO} } }`;
 
@@ -59,6 +62,7 @@ export const connector: ConnectorDefinition = {
  *   cursor, or after MAX_PAGES pages.
  * - It answers the deliveries oldest first, by time then id, and the latest time it read as the
  *   new cursor.
+ * - It asks nothing about the API key's own user. Only settings.user makes a user's events a bot's.
  */
 async function poll(call: PollCall): Promise<PollAnswer> {
   const api = apiOf(call.settings);
@@ -71,10 +75,9 @@ async function poll(call: PollCall): Promise<PollAnswer> {
   }
   const after = Date.parse(call.cursor);
   if (Number.isNaN(after)) throw new Error(`The cursor "${call.cursor}" is not a time. Poll with no cursor to start again.`);
-  let me: string | null = null;
+  const self = optionalText(call.settings, "user", SELF);
   const issues = await readPages<LinearIssue>(after, (issue) => issue.updatedAt, async (page) => {
     const data = await ask(ISSUES, { team, after: call.cursor, page });
-    if (isObject(data.viewer) && typeof data.viewer.id === "string") me = data.viewer.id;
     return data.issues as Connection<LinearIssue>;
   });
   const comments = await readPages<LinearComment>(after, (comment) => comment.createdAt, async (page) => {
@@ -82,8 +85,8 @@ async function poll(call: PollCall): Promise<PollAnswer> {
     return data.comments as Connection<LinearComment>;
   });
   const deliveries: Delivery[] = [
-    ...issues.flatMap((issue) => issueDeliveries(issue, after, me)),
-    ...comments.map((comment) => commentDelivery(comment, me)).filter((one): one is Delivery => one !== null),
+    ...issues.flatMap((issue) => issueDeliveries(issue, after, self)),
+    ...comments.map((comment) => commentDelivery(comment, self)).filter((one): one is Delivery => one !== null),
   ];
   deliveries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const times = [call.cursor, ...issues.map((issue) => issue.updatedAt), ...comments.map((comment) => comment.createdAt), ...deliveries.map((one) => one.at)];
@@ -126,16 +129,16 @@ async function receive(call: ReceiveCall): Promise<ReceiveAnswer> {
   }
   if (!isObject(payload)) return { accept: false, why: "The webhook's body is not a JSON object." };
   const team = optionalText(call.settings, "team", "the key of the Linear team to watch, such as ENG");
-  const user = optionalText(call.settings, "user", "the id of the Linear user the API key belongs to");
+  const user = optionalText(call.settings, "user", SELF);
   return { accept: true, deliveries: webhookDeliveries(payload, { ...(team ? { team } : {}), ...(user ? { user } : {}) }) };
 }
 
-/** Posts the text, and the link when there is one, as a comment on the item's issue. */
+/** Posts the text, the link when there is one, and the mark as the last line, as a comment on the item's issue. */
 async function report(call: ReportCall): Promise<void> {
   if (call.item === undefined) throw new Error("The report has no item, so there is no Linear issue to comment on.");
   const issue = ITEM.exec(call.item)?.[1];
   if (!issue) throw new Error(`The item ${call.item} is not a Linear issue. A Linear item looks like linear:ENG-12.`);
-  const body = call.link ? `${call.text}\n\n${call.link}` : call.text;
+  const body = [call.text, ...(call.link ? [call.link] : []), MARK].join("\n\n");
   const data = await graphql(apiOf(call.settings), call.secrets.LINEAR_API_KEY!, REPORT, { issue, body });
   const created = isObject(data.commentCreate) ? data.commentCreate : null;
   if (created?.success !== true) throw new Error(`Linear did not create the comment on ${issue}.`);

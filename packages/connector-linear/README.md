@@ -41,7 +41,7 @@ settings. It acts as you: polls read what you can see, and reports comment as yo
 | Setting | What it takes | Left out |
 |---|---|---|
 | `team` | The key of the team to watch, such as `ENG`. Poll needs it. On webhooks, it drops events on other teams' issues. | poll refuses with a sentence; webhooks keep every team |
-| `user` | The id of the Linear user the API key belongs to. Webhooks need it to tell that user's events are a bot's (see Bots). | webhooks know no own user |
+| `user` | The id of a Linear user that is sous's own machine account. That user's events are a bot's, on poll and on webhooks (see Bots). Leave it out when the API key is your own. | only Linear's bots and marked comments are a bot's |
 | `api` | The address of Linear's API. The conformance kit sets it to its replay server. | `https://api.linear.app` |
 
 Every request is `POST <api>/graphql`, with the key as `Authorization: <key>`.
@@ -150,8 +150,8 @@ Webhooks.
 
 ## Reports
 
-report posts the text, then a blank line and the link when there is one, as a comment on the issue,
-with the `commentCreate` mutation. Linear takes the identifier, such as `ENG-12`, as the issue id.
+report posts the text, then a blank line and the link when there is one, then a blank line and the
+mark `Reported by sous.`, as a comment on the issue, with the `commentCreate` mutation. Linear takes the identifier, such as `ENG-12`, as the issue id.
 An item that is not `linear:<identifier>`, or a report with no item, is an error with a sentence and
 sends nothing. Linear's refusal, a failed `commentCreate`, or an address that answers nothing is an
 error that names what went wrong.
@@ -159,22 +159,31 @@ error that names what went wrong.
 ## Bots
 
 A delivery from a bot has `actor.bot: true`, and sous starts no run for it. That is how a run's own
-report comment starts nothing.
+report comment starts nothing. A delivery is a bot's in three cases, and only these:
 
-- A change Linear credits to a bot (`botActor`: an integration, an OAuth app, a workflow or an AI)
-  is a bot's, named by the bot's name or else its type.
-- A user with `app: true`, an application's account, is a bot.
-- The API key's own user is a bot, since the reports come from that user. A poll learns that user
-  from `viewer { id }`, which it asks with each page of issues. A webhook carries no key, so it
-  learns the user from `settings.user`. To find that id, ask Linear once:
+- Linear flags the account. A change Linear credits to a bot (`botActor`: an integration, an
+  OAuth app, a workflow or an AI) is a bot's, named by the bot's name or else its type. So is a
+  user with `app: true`, and a webhook actor whose type is not `user`, such as an OAuth client or
+  an integration.
+- The comment carries the report's mark. Every report comment ends with the line
+  `Reported by sous.`, after a blank line. A comment whose last line is that mark is a bot's, on
+  poll and on webhooks. A comment that only quotes the words elsewhere is not.
+- `settings.user` names the account. Set it when sous has a Linear machine account of its own.
+  To find that account's id, ask Linear once with that account's key:
 
   ```sh
   curl -s https://api.linear.app/graphql -H "Authorization: $LINEAR_API_KEY" \
     -H "content-type: application/json" -d '{"query":"{ viewer { id } }"}'
   ```
 
-- A webhook's actor whose type is not `user`, such as an OAuth client or an integration, is a bot,
-  and so is a created issue or comment whose `botActor` is set.
+The API key's own user is a person. The connector never asks Linear who the key belongs to. On one
+person's machine the key is often your own, and your own label must start a run.
+
+The mark is a visible line because Linear has no hidden place for it. Linear keeps a comment as its
+own rich text and converts the Markdown it receives into it. Its
+[editor documentation](https://linear.app/docs/editor) lists the Markdown it supports, and raw HTML
+is not in the list, so an HTML comment such as `<!-- sous -->` may be dropped or shown as text.
+`CommentCreateInput` has no field for hidden data either.
 
 ## Recordings
 

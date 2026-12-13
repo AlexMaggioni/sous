@@ -69,11 +69,21 @@ export interface LinearComment {
   issue: Pick<LinearIssue, "id" | "identifier" | "title" | "url" | "state" | "labels"> | null;
 }
 
-/** The webhook settings the mapping reads: the team to keep, and the token's own user. */
+/** The webhook settings the mapping reads: the team to keep, and the id of sous's own Linear user. */
 export interface WebhookSettings {
   team?: string;
   user?: string;
 }
+
+/**
+ * The last line of every comment the report writes. Linear keeps a comment as its own rich text,
+ * and raw HTML is not in the Markdown it documents, so an HTML comment such as `<!-- sous -->`
+ * is not sure to stay hidden or to stay at all. A comment has no hidden field either.
+ */
+export const MARK = "Reported by sous.";
+
+/** A comment body whose last line is the report's mark, after a blank line or alone. */
+const MARKED = /(?:^|\n\n)Reported by sous\.\s*$/;
 
 /** The state types Linear gives a finished issue. */
 const CLOSED_TYPES = new Set(["completed", "canceled"]);
@@ -96,18 +106,19 @@ const ISSUE_IN_URL = /\/issue\/([A-Za-z0-9]+-\d+)(?:[/#?]|$)/;
  *   state; `reopened` when it moves out of one; `updated` for any other move of state, and for an
  *   entry that gives no other kind. The id is `<entry id>:<kind>`, and raw is the entry.
  * - Each delivery has the issue's title, description, address, labels and current state.
- * - `me` is the token's own user id: that user's events are a bot's.
+ * - `self` is the id of sous's own Linear user, settings.user: that user's events are a bot's.
+ *   The API key's own user is a person unless settings.user names it.
  */
-export function issueDeliveries(issue: LinearIssue, after: number, me: string | null): Delivery[] {
+export function issueDeliveries(issue: LinearIssue, after: number, self: string | undefined): Delivery[] {
   const { history, ...rest } = issue;
   const base = issueBase(issue);
   const deliveries: Delivery[] = [];
   if (Date.parse(issue.createdAt) > after) {
-    deliveries.push(delivery({ ...base, id: `${issue.id}:opened`, kind: "opened", at: issue.createdAt, actor: actorOf(issue.botActor, issue.creator, me), raw: rest }));
+    deliveries.push(delivery({ ...base, id: `${issue.id}:opened`, kind: "opened", at: issue.createdAt, actor: actorOf(issue.botActor, issue.creator, self), raw: rest }));
   }
   for (const entry of history.nodes) {
     if (Date.parse(entry.createdAt) <= after) continue;
-    const common = { ...base, at: entry.createdAt, actor: actorOf(entry.botActor, entry.actor, me), raw: entry };
+    const common = { ...base, at: entry.createdAt, actor: actorOf(entry.botActor, entry.actor, self), raw: entry };
     for (const [kind, id, fields] of entryKinds(entry)) {
       deliveries.push(delivery({ ...common, id: `${entry.id}:${id}`, kind, fields: { ...fields, ...common.fields } }));
     }
@@ -139,9 +150,10 @@ function stateKind(from: string | null, to: string): "closed" | "reopened" | "up
 /**
  * The delivery of a comment read by a poll: `commented`, with the id `<comment id>:commented`, the
  * comment's text as its body and fields.comment, its address as the link, and its issue's title,
- * labels and state. A comment with no issue gives none.
+ * labels and state. A comment with no issue gives none. A comment that ends with the report's mark
+ * is a bot's.
  */
-export function commentDelivery(comment: LinearComment, me: string | null): Delivery | null {
+export function commentDelivery(comment: LinearComment, self: string | undefined): Delivery | null {
   const issue = comment.issue;
   if (!issue) return null;
   const base = issueBase({ ...issue, description: null });
@@ -152,7 +164,7 @@ export function commentDelivery(comment: LinearComment, me: string | null): Deli
     body: comment.body,
     link: comment.url,
     at: comment.createdAt,
-    actor: actorOf(comment.botActor, comment.user, me),
+    actor: markedActor(actorOf(comment.botActor, comment.user, self), comment.body),
     fields: { comment: comment.body, ...base.fields },
     raw: comment,
   });
@@ -171,11 +183,17 @@ function issueBase(issue: Pick<LinearIssue, "identifier" | "title" | "descriptio
   };
 }
 
-/** Who made a change: the bot Linear credits, or else the user. A bot, an app or the token's own user is a bot. */
-function actorOf(bot: LinearBot | null, user: LinearUser | null, me: string | null): Delivery["actor"] {
+/** Who made a change: the bot Linear credits, or else the user. A bot, an app user or sous's own user is a bot. */
+function actorOf(bot: LinearBot | null, user: LinearUser | null, self: string | undefined): Delivery["actor"] {
   if (bot) return { name: bot.name ?? bot.type, bot: true };
-  if (user) return { name: user.name, bot: user.app === true || user.id === me };
+  if (user) return { name: user.name, bot: user.app === true || (self !== undefined && user.id === self) };
   return undefined;
+}
+
+/** The actor of a comment: a bot's when the comment ends with the report's mark. */
+function markedActor(actor: Delivery["actor"], body: string): Delivery["actor"] {
+  if (!MARKED.test(body)) return actor;
+  return { name: actor?.name ?? "sous", bot: true };
 }
 
 /**
@@ -192,7 +210,8 @@ function actorOf(bot: LinearBot | null, user: LinearUser | null, me: string | nu
  *   Its item comes from the comment's issue, or else from the payload's address.
  * - The time is the payload's `createdAt`, and raw is the whole payload.
  * - The actor is the payload's: a bot unless its type is `user`, and a bot when it is
- *   settings.user or when the created record names a bot.
+ *   settings.user, when the created record names a bot, or when a comment ends with the report's
+ *   mark. The API key's own user is a person unless settings.user names it.
  * - With settings.team, an event on another team's issue gives none. Any other event gives none.
  */
 export function webhookDeliveries(payload: Record<string, unknown>, settings: WebhookSettings): Delivery[] {
@@ -208,7 +227,7 @@ export function webhookDeliveries(payload: Record<string, unknown>, settings: We
   const actor = webhookActor(payload.actor, created && typeof data.botActor === "string" && data.botActor !== "", settings.user);
   return deliveries
     .filter((one) => team === undefined || one.item?.slice("linear:".length).split("-")[0]!.toUpperCase() === team)
-    .map((one) => delivery({ ...one, actor }));
+    .map((one) => delivery({ ...one, actor: one.kind === "commented" ? markedActor(actor, one.body ?? "") : actor }));
 }
 
 function webhookOpened(payload: Record<string, unknown>, data: Record<string, unknown>): Delivery {
@@ -284,10 +303,10 @@ function webhookIssueBase(payload: Record<string, unknown>, data: Record<string,
 }
 
 /** The payload's actor: a user, an OAuth app, an integration, or none. */
-function webhookActor(actor: unknown, createdByBot: boolean, me: string | undefined): Delivery["actor"] {
+function webhookActor(actor: unknown, createdByBot: boolean, self: string | undefined): Delivery["actor"] {
   if (!isObject(actor)) return undefined;
   const name = [actor.name, actor.service, actor.type].find((value) => typeof value === "string" && value !== "") as string | undefined;
-  return { name: name ?? "unknown", bot: actor.type !== "user" || createdByBot || (me !== undefined && actor.id === me) };
+  return { name: name ?? "unknown", bot: actor.type !== "user" || createdByBot || (self !== undefined && actor.id === self) };
 }
 
 /** The delivery without its absent parts, so its JSON and its object agree. */

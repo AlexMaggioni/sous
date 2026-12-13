@@ -8,7 +8,8 @@ runs it once they do.
 
 The story uses a throwaway Linear team and a throwaway GitHub repository, where the run opens its
 pull request. Part A polls. Part B, which needs a public address for the sous server, receives
-webhooks and shows that a report's own comment starts nothing.
+webhooks and shows that a report's own comment starts nothing. The key is your own the whole time,
+and your own label and comments start runs.
 
 ## What to create
 
@@ -123,9 +124,9 @@ Run each command in the project folder.
 | 5 | In Linear, add the label `sous` to `SL-1` | |
 | 6 | `sous trigger log linear-labeled`, within a minute | A line for the `labeled` delivery, its item `linear:SL-1`, the outcome `started` and the run's id. |
 | 7 | `sous status <run>` | The run is `done`, with the result `pr_url`. |
-| 8 | `SL-1` in Linear | A comment from you that says the run started, then one that says it finished, with the pull request's link. |
+| 8 | `SL-1` in Linear | A comment from you that says the run started, then one that says it finished, with the pull request's link. Each ends with the line `Reported by sous.` |
 | 9 | The pull request on GitHub | One pull request, `A line for SL-1`. |
-| 10 | Wait two polls, then `sous trigger log linear-labeled` | The two report comments give `commented` deliveries marked `bot`, since the key's own user wrote them, and no run. The label gave its delivery once. |
+| 10 | Wait two polls, then `sous trigger log linear-labeled` | The two report comments give `commented` deliveries marked `bot`, since each ends with the mark, and no run. Your own label gave a run although the key is yours. The label gave its delivery once. |
 | 11 | Stop `sous serve`. Remove the label and add it again. Start `sous serve` | The log gives an `unlabeled` delivery as `filtered` and a `labeled` one as `started`, each once. That is the restart. |
 | 12 | `sous trigger off linear-labeled` | The trigger is off. |
 
@@ -134,21 +135,13 @@ Run each command in the project folder.
 This part needs a public address for the sous server, and a Linear workspace admin. A tunnel such
 as `cloudflared tunnel --url http://127.0.0.1:<port of sous serve>` gives the address.
 
-1. Find the key's own user id, so the webhook knows the run's own comments:
-
-   ```sh
-   curl -s https://api.linear.app/graphql -H "Authorization: $LINEAR_API_KEY" \
-     -H "content-type: application/json" -d '{"query":"{ viewer { id } }"}'
-   ```
-
-2. Add a second trigger to `.sous/triggers.yaml`. It has no `poll`, so it receives webhooks:
+1. Add a second trigger to `.sous/triggers.yaml`. It has no `poll`, so it receives webhooks:
 
    ```yaml
      linear-go:
        connector: /path/to/sous/packages/connector-linear
        settings:
          team: SL
-         user: <the id of step 1>
        secrets: [LINEAR_WEBHOOK_SECRET, LINEAR_API_KEY]
        when:
          kind: commented
@@ -161,8 +154,8 @@ as `cloudflared tunnel --url http://127.0.0.1:<port of sous serve>` gives the ad
          link: pr_url
    ```
 
-3. `sous trigger on linear-go`, then `sous trigger list`. It prints the trigger's address.
-4. In Linear's [API settings](https://linear.app/settings/api), under Webhooks, create a webhook:
+2. `sous trigger on linear-go`, then `sous trigger list`. It prints the trigger's address.
+3. In Linear's [API settings](https://linear.app/settings/api), under Webhooks, create a webhook:
    the tunnel's address followed by the trigger's path, the data change events Issues and
    Comments, and the team `Sous Live`. Copy its signing secret into `~/.sous/secrets.env`:
 
@@ -172,11 +165,11 @@ as `cloudflared tunnel --url http://127.0.0.1:<port of sous serve>` gives the ad
 
 | Step | Action | What it shows when it works |
 |---|---|---|
-| 5 | Comment `go` on `SL-1` from a second Linear account | `sous trigger log linear-go` gives a `commented` delivery, `started`. |
-| 6 | `SL-1` in Linear | The started and finished comments, with the new pull request's link. |
-| 7 | `sous trigger log linear-go` | The webhooks of the run's own comments give `bot`, and no run. |
-| 8 | Comment `go` from your own account, the key's user | The log gives `bot`, and no run. |
-| 9 | Change `LINEAR_WEBHOOK_SECRET` in `~/.sous/secrets.env` to another text, and comment `go` again from the second account | The log gives `refused`: the signature does not match. Put the right secret back after. |
+| 4 | Comment `go` on `SL-1` from your own account, the key's user | `sous trigger log linear-go` gives a `commented` delivery, `started`. |
+| 5 | `SL-1` in Linear | The started and finished comments, with the new pull request's link. |
+| 6 | `sous trigger log linear-go` | The webhooks of the run's own comments give `bot`, since each ends with the mark, and no run. |
+| 7 | Find your user id with `curl -s https://api.linear.app/graphql -H "Authorization: $LINEAR_API_KEY" -H "content-type: application/json" -d '{"query":"{ viewer { id } }"}'`. Add `user: <that id>` under `settings` of `linear-go`, as if your account were sous's machine account, and comment `go` again | The log gives `bot`, and no run. Remove the `user` line after. |
+| 8 | Change `LINEAR_WEBHOOK_SECRET` in `~/.sous/secrets.env` to another text, and comment `go` again | The log gives `refused`: the signature does not match. Put the right secret back after. |
 
 ## When it is done
 
