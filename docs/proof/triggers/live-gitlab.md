@@ -8,8 +8,8 @@ runs it once they do.
 
 On GitLab the pull request is a merge request. The story uses a throwaway project and your own
 personal access token, so your own label and your own comment start the runs, and sous's notes,
-posted as you, are told apart by their hidden mark. Part A polls. Part B, which needs a public address for the sous
-server, receives webhooks and shows that a report's own note starts nothing.
+posted as you, are told apart by their hidden mark. Part A polls. Part B, which needs a public
+address for the sous server, receives webhooks and shows that a report's own note starts nothing.
 
 ## What to create on GitLab
 

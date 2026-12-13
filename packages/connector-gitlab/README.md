@@ -29,7 +29,7 @@ triggers:
 
 | Setting | What it takes | Left out |
 |---|---|---|
-| `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll and to report. A webhook without it names the project by the payload's `path_with_namespace`. |
+| `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll and to report. A webhook without it names the project by the payload's `path_with_namespace`. With it, a webhook of another project is refused. |
 | `api` | The address of GitLab's REST API, such as `https://gitlab.example.com/api/v4` for a self-managed GitLab. | `https://gitlab.com/api/v4` |
 | `user` | The username of an account that is sous's own, such as a machine account you gave sous. Its actions are a bot's. | No account counts as sous's own. |
 
@@ -64,8 +64,11 @@ after the event: `opened` or `closed`. `raw` is GitLab's own payload.
 | `reopened` | an issue event `reopened` | Issue Hook, action `reopen` | `event-<id>`, or `issue-<id>-<at>-reopened` | |
 | `labeled`, `unlabeled` | a label event `add` or `remove` | Issue Hook, action `update`, with `changes.labels` | `label-<id>`, or `issue-<id>-<at>-labeled-<label id>` | `fields.label`, the label's name |
 | `commented` | a note event on an issue | Note Hook on an issue, action `create` | `note-<note id>` for both | `body` and `fields.comment`, the note's text; `link` goes to the note |
-| `assigned` | none | Issue Hook, action `update`, with `changes.assignees` | `issue-<id>-<at>-assigned-<username>` | `fields.assignee`, the username |
+| `assigned`, `unassigned` | none | Issue Hook, action `update`, with `changes.assignees` | `issue-<id>-<at>-assigned-<username>` | `fields.assignee`, the username |
 | `updated` | none | Issue Hook, action `update`, with other changes, such as the title or the description | `issue-<id>-<at>-updated` | |
+
+An issue event or an Issue Hook action that the table does not name keeps GitLab's own word as
+its kind, such as `deleted`.
 
 A poll and a webhook give the same id for a comment, since GitLab gives the note's id to both. The
 other kinds have no id that both share, so a trigger should poll or receive, not both.
@@ -79,7 +82,7 @@ webhooks. System notes, such as "added ~bug label", give no delivery: the label 
 A delivery has `actor.bot` true in three cases, on a poll and on a webhook alike:
 
 - The username is a project or group access token's bot user, `project_<id>_bot_<random>` or
-  `group_<id>_bot_<random>`.
+  `group_<id>_bot_<random>`, or on older GitLab `project_<id>_bot` or `project_<id>_bot<n>`.
 - It is a comment whose last line is `<!-- sous -->`. sous's report puts that mark there. GitLab's
   Markdown hides an HTML comment, so nobody reading the issue sees it. A comment that quotes a
   report has the mark inside, not last, and counts as a person's.
@@ -88,23 +91,36 @@ A delivery has `actor.bot` true in three cases, on a poll and on a webhook alike
 The token's own user is not a bot. On your own machine that token is often yours, and your own
 label must start a run. Its other actions count as a person's.
 
+The connector does not know a GitLab service account by its name. Give sous's service account in
+the `user` setting to mark its actions.
+
 ## Polling
 
-The first poll is a baseline: it gives no deliveries, and its cursor is the newest event's id and
-the newest issue update. Each later poll reads:
+The first poll is a baseline: it gives no deliveries. Its cursor holds the newest issue event and
+the newest comment the token may see, and the newest issue update. Each later poll reads:
 
 1. `GET /projects/:id/events?target_type=issue`, then `target_type=note`, newest first, in pages
-   of 100, until the page that reaches the cursor's event id. It reads 10 pages at most per list.
-   With more than 1000 new events of one type since the poll before, the older ones are skipped.
-2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc`, in pages of 100, 10
-   at most. When it stops at that cap, the next poll goes on from the last issue it read.
+   of 100. Each list has its own mark in the cursor, since the two lists share one id sequence.
+   GitLab leaves out the events the token may not see after it pages them, so a page can be short
+   or empty while later pages hold events. The connector follows the `x-next-page` header, or a
+   `Link` header with `rel="next"`, until a page reaches the mark. It reads 10 pages at most per
+   list. With more than 1000 new events of one type since the poll before, the older ones are
+   skipped.
+2. `GET /projects/:id/issues?updated_after=...&order_by=updated_at&sort=asc&per_page=40`, one page.
 3. `GET /projects/:id/issues/:iid/resource_label_events` for each of those issues.
 4. `GET /projects/:id/issues?iids[]=...` for an event's issue that step 2 did not list.
 
-The deliveries come oldest first. The cursor is a small JSON text: the newest event id read, the
-time the next issue list starts from, and the time after which a label event is new. GitLab's
-issue list takes `updated_after` on or after that time, so an issue can come twice. Its label
-events then give the same ids, and sous drops a repeated id.
+A poll makes about 45 requests. GitLab.com's Free plan allows 100 API requests a minute, so keep
+`poll` at `1m` or longer there. When more than 40 issues changed since the poll before, the next
+poll goes on from the last issue read, and the label events of the rest come a poll or more later.
+
+The deliveries come oldest first. The cursor is a small JSON text: the mark of each event list,
+where the next issue list starts, the time after which a label event is new, and the label events
+after that time a poll gave already. GitLab's issue list takes `updated_after` on or after that
+time, so an issue can come twice. Its label events then give no second delivery.
+
+When the baseline finds no event the token may see, that list's mark is the newest issue update,
+and a later poll gives the events after that time.
 
 ## Webhooks
 
@@ -158,4 +174,5 @@ field:
 - Webhooks, the `X-Gitlab-Token` header: https://docs.gitlab.com/user/project/integrations/webhooks/
 - Webhook events, Issue and Comment events: https://docs.gitlab.com/user/project/integrations/webhook_events/
 - Project access tokens and their bot users: https://docs.gitlab.com/user/project/settings/project_access_tokens/
-- Pagination, `page` and `per_page`: https://docs.gitlab.com/api/rest/
+- Pagination, `page`, `per_page` and `x-next-page`: https://docs.gitlab.com/api/rest/
+- GitLab.com's rate limits: https://docs.gitlab.com/user/gitlab_com/rate_limits/
