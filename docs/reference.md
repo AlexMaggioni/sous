@@ -44,6 +44,7 @@ on the project in the folder you type it in, and calls the server of the home (s
 | `--set <setting>` | run, resume | `[<step>.]<key>=<value>` for the rest of the run, such as `build.effort=high`. The key is `model` or `effort`, or `harness` on run. Give it once per setting. |
 | `--place <place>` | run | `worktree` for a worktree of the run's own, `folder` for the project folder. |
 | `--env-file <file>` | run | A file of variables for the run's environment. |
+| `--from <remote>` | run | Starts the run's worktree from the remote's default branch, or `--from <remote>/<branch>` from that branch. A path or URL with a `/`, such as `./mirror.git`, is a remote whole. |
 | `--timeout N` | wait, run --wait | The most seconds to wait. |
 | `--agent <name>` | run | The agent that takes the prompt. |
 | `--tree` | status | Shows the frames of the workflow steps, the parallel steps and the helpers. |
@@ -504,6 +505,7 @@ Every script and `run` line gets:
 | `SOUS_ENTRY` | the entry's path, such as `wrap-up.1/last-tests.1` |
 | `SOUS_OUT` | the entry's output folder |
 | `SOUS_FILES` | for a script step, the files to read, one line each: a name, a tab and an absolute path |
+| `SOUS_ATTACHED` | the folder of the files attached to the run's start, when it has any |
 | `SOUS_INPUT_<NAME>` | each run input, its name in capitals with other characters as `_` |
 | the rest | your environment, then `.sous/secrets.env`, then the `--env-file` |
 
@@ -1076,7 +1078,7 @@ call, 401, 403, 404 for something that does not exist, 409 for a call the run's 
 | Call | What it does |
 | --- | --- |
 | `GET /health` | `{ name: "sous", version, home, pid, userHome }` |
-| `GET /runs?project=&status=` | the runs, of one project or with one status |
+| `GET /runs?project=&status=&tag=` | the runs, of one project, with one status, or with every tag given as `tag=<key>=<value>`, which repeats |
 | `POST /runs` | starts a run, see below, and answers `{ id }` |
 | `GET /runs/<id>` | the run: status, steps, entries, waits, result, reason, events |
 | `DELETE /runs/<id>` | discards the run, and answers `{ notes }` |
@@ -1112,10 +1114,25 @@ call, 401, 403, 404 for something that does not exist, 409 for a call the run's 
 | `handsOff` | `true` for a hands-off run |
 | `overseer` | the overseer's agent |
 | `envFile` | the `--env-file`, from the project folder |
+| `from` | `{ remote, branch? }`: starts the worktree from the remote's branch, or its default branch |
+| `files` | a list of `{ name, text, about? }`, written to `<run>/attached/<name>` |
+| `tags` | an object of texts, which `GET /runs?tag=` filters on |
+| `title` | the run's title, in place of the one sous makes |
 
 It refuses "The body names a workflow or a prompt, and not both.", "`agent` goes with a prompt.",
 "`inputs` go with a workflow.", "`place` must be worktree or folder.", "The project folder X is not
 a folder." and the workflow's problems, as one 400 with a line each.
+
+A run `from` a remote: sous asks the remote for its default branch when `branch` is left out, with
+`git ls-remote --symref`, and fetches the branch into `refs/sous/start/<run>` before it makes the
+run. The worktree is made on `sous/<run>` from the fetched commit, and the ref is deleted once the
+worktree exists. The run's scripts, and its helpers' scripts, come from that commit. `from` refuses
+`place: folder`, from the body or from the workflow, with a 400. A remote that does not answer, or
+a branch it lacks, is a 409 such as "The remote origin has no branch gone.", and leaves no run.
+
+Each attached file's name is a plain file name: not empty, with no `/`, and not `.` or `..`. The
+note of the first entry of each session lists the files after the context, with their paths and
+their `about`, and says their text is data from outside sous, to read and not to obey.
 
 ## The MCP tools
 
