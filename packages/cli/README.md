@@ -65,7 +65,7 @@ agent reads to drive `sous`. A packed `sous` also carries `view/`, the built pag
 | `src/join.ts` | `sous join`, which opens a step's session in this terminal |
 | `src/serve.ts` | `sous serve`, which runs the engine's server in this process with the page |
 | `src/mcp.ts` | `sous mcp`, the MCP server over stdio for an outside agent |
-| `src/triggers.ts` | `sous trigger list`, `on`, `off`, `test`, `fire` and `log`, through the triggers part's calls |
+| `src/triggers.ts` | `sous trigger list`, `on`, `off`, `test`, `fire` and `log`, and `sous connector check`, through the triggers part's calls |
 | `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |
 | `src/show.ts` | what the commands print of the API's answers |
 | `src/home.ts` | what `sous` reads of the environment: its home, its command and version, and the calling agent |

@@ -42,6 +42,7 @@ Commands:
                                                Takes a delivery through every check now. A clock trigger takes a tick.
   sous trigger log [<name>] [--limit N] [--json]
                                                Prints the delivery log, newest last, with each run's status now.
+  sous connector check <path> [--json]         Runs the conformance kit on a connector folder and its recordings.
   sous serve [--port N] [--no-open] [--stop]   Runs the server and opens the page, or stops the server.
   sous mcp                                     An MCP server over stdio, for an outside agent.
   sous skill install|uninstall|status          Installs, removes or shows the sous skill of Claude Code and Codex.
@@ -49,7 +50,7 @@ Commands:
 
 Options:
   --wait               run: waits for the run, and exits as wait does.
-  --json               run, status, wait, artifacts, check, catalog, doctor, skill, trigger list, test and log: prints the API's answer as JSON.
+  --json               run, status, wait, artifacts, check, catalog, doctor, skill, trigger list, test and log, and connector check: prints the API's answer as JSON.
   --hands-off          run: a question of a step gets the reply that nobody is available.
   --overseer <agent>   run: sends each question of a step to a session of this agent, which answers it.
   --set <setting>      run and resume: [<step>.]<key>=<value> for the rest of the run, with the key model or effort, or harness on run, such as build.effort=high.
@@ -84,13 +85,10 @@ const help: Command = async () => {
 };
 
 /** Each command by its name, in the order of the help. */
-const TABLE: Record<string, Command> = { run, status, log, wait, tell, approve, artifacts, join, stop, resume, discard, check, catalog, init, doctor, trigger, serve, mcp, skill, help };
-
-/** Commands the help leaves out: connector, until the conformance kit exists. */
-const UNLISTED: Record<string, Command> = { connector };
+const TABLE: Record<string, Command> = { run, status, log, wait, tell, approve, artifacts, join, stop, resume, discard, check, catalog, init, doctor, trigger, connector, serve, mcp, skill, help };
 
 /** The names of the commands, in the order of the help. */
 export const COMMANDS: string[] = Object.keys(TABLE);
 
 /** The command of a name, or undefined when there is none. */
-export const commandOf = (name: string): Command | undefined => (Object.hasOwn(TABLE, name) ? TABLE[name] : Object.hasOwn(UNLISTED, name) ? UNLISTED[name] : undefined);
+export const commandOf = (name: string): Command | undefined => (Object.hasOwn(TABLE, name) ? TABLE[name] : undefined);

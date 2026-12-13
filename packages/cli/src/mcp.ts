@@ -66,7 +66,7 @@ const tool = (name: string, description: string, properties: Record<string, Prop
   inputSchema: { type: "object", properties, ...(required.length ? { required } : {}), additionalProperties: false },
 });
 
-/** The tools of design 10.2, in its order, then the trigger calls of the triggers design 10. */
+/** The tools of design 10.2, in its order, then the trigger calls and check_connector of the triggers design 10. */
 export const MCP_TOOLS: Tool[] = [
   tool("list_workflows", "Lists the workflows a run in the project can use, as JSON: each with its name, its file, its description and its inputs. Start one with start_run.", { project: PROJECT }),
   tool(
@@ -157,10 +157,16 @@ export const MCP_TOOLS: Tool[] = [
     "Gives the delivery log of the project as JSON, newest last: each line with its time, its trigger, its delivery, its outcome, why, and the run it made with that run's status now.",
     { project: PROJECT, trigger: { type: "string", description: "Only the lines of the trigger of this name." }, limit: { type: "number", description: "The most lines, the newest. Left out, 50." } },
   ),
+  tool(
+    "check_connector",
+    "Runs the conformance kit on a connector folder and its recordings, as `sous connector check` does, and gives the kit's report as JSON: ok, each check with its number, rule and status, each case with its status, and each failure. A slow connector can take minutes.",
+    { path: { type: "string", description: "The connector folder, as an absolute path: a package.json whose sousConnector names the entry, and a recordings folder." } },
+    ["path"],
+  ),
 ];
 
 /** What each tool's argument is, for the sentence of an argument a call left out. */
-const NEEDS: Record<string, string> = { trigger: "the trigger's name", run: "the run's id", text: "the message", entry: "the entry path", file: "the file's name", name: "the workflow's name" };
+const NEEDS: Record<string, string> = { path: "the connector folder as an absolute path", trigger: "the trigger's name", run: "the run's id", text: "the message", entry: "the entry path", file: "the file's name", name: "the workflow's name" };
 
 /** A call that went wrong in a way the agent can fix: its sentence is the tool's result. */
 class Refused extends Error {}
@@ -301,6 +307,8 @@ async function callTool(sous: () => Promise<Client>, name: string, args: Args): 
       if (limit !== undefined && limit !== null && typeof limit !== "number") throw new Refused(`${name} takes \`limit\` as a number.`);
       return asJson(await (await sous()).triggers.log({ project, ...(trigger !== undefined ? { trigger } : {}), ...(typeof limit === "number" ? { limit } : {}) }));
     }
+    case "check_connector":
+      return asJson(await (await sous()).triggers.checkConnector({ path: need(name, args, "path") }));
     default:
       throw new Refused(`sous has no tool ${name}.`);
   }
