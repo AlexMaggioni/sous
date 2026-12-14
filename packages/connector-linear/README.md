@@ -81,8 +81,8 @@ alone reads no issues and a new label alone reads no comments:
    by `updatedAt`), each with its labels and the 20 newest entries of its history (`Issue.history`,
    Linear's `IssueHistory`). When an issue has more new entries than that, the poll reads 50 more a
    page, up to 5 pages, until it reaches the cursor.
-2. The names of labels an entry adds or removes that its issue no longer has, in one request
-   (`issueLabels` with `id: { in: [...] }`). An entry names its labels by id alone.
+2. The names of labels an entry adds or removes that its issue no longer has, in one request per
+   250 ids (`issueLabels` with `id: { in: [...] }`). An entry names its labels by id alone.
 3. The comments created after the cursor and at or before the upper time on the team's issues
    (`comments` with `createdAt: { gt: <cursor>, lte: <upper time> }`).
 
@@ -215,8 +215,9 @@ report comment starts nothing. A delivery is a bot's in three cases, and only th
   user with `app: true`, and a webhook actor whose type is not `user`, such as an OAuth client or
   an integration.
 - The comment carries the report's mark. Every report comment ends with the line
-  `Reported by sous.`, after a blank line. A comment whose last line is that mark is a bot's, on
-  poll and on webhooks. A comment that only quotes the words elsewhere is not.
+  `Reported by sous.`, after a blank line. A comment that ends with that mark, after a blank line
+  or as its whole text, is a bot's, on poll and on webhooks. A comment that only quotes the words
+  elsewhere is not.
 - `settings.user` names the account. Set it when sous has a Linear machine account of its own.
   To find that account's id, ask Linear once with that account's key:
 

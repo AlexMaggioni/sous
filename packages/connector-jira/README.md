@@ -47,7 +47,7 @@ the issue's status name as `fields.state`. `at` is Jira's time of the change.
 | `unassigned` | The assignee was cleared. | `fields.assignee` is null. |
 | `closed` | The status moved into the done category. | `fields.state` is the new status. |
 | `reopened` | The status moved out of the done category. | `fields.state` is the new status. |
-| `updated` | Any other field changed, or a status moved between two categories that are not done. | `fields.field` is the field's name, such as `Fix Version` or `Sprint`. |
+| `updated` | Any other field changed, or a status moved between two categories that are not done. | `fields.field` is the field's name, such as `Fix Version` or `Sprint`. A status move gives `fields.state`, the new status, and no `fields.field`. |
 | `commented` | A comment was added. | `body` and `fields.comment` are its text. |
 
 A resolution change in the same change as a status change gives no delivery of its own.
@@ -179,9 +179,10 @@ For webhooks, leave out `poll` and list
 
 ## Recordings
 
-`recordings/` holds the cases the conformance kit replays: a baseline, a poll from it with each
-kind over two pages, a restart from that poll's cursor, a webhook of each kind, one it ignores,
-and a report.
+`recordings/` holds the cases the conformance kit replays: a baseline, a poll from it over two
+pages with each kind but `unassigned`, a restart from that poll's cursor, webhooks that give
+`opened`, `labeled`, `assigned` and `commented`, one it ignores, a report, and a webhook of a
+report's own comment.
 
 ## Jira's documentation
 
