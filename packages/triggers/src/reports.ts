@@ -3,10 +3,10 @@
 // reports, and sends them to the target's connector one at a time, in order, with retries. A run
 // that shows interrupted for five minutes gives one waiting report. reports.json keeps each run
 // with the count of its events read and the reports still to send, so a restart loses none. A
-// report sent just before a stop, before reports.json saved that it went, goes again after the
-// restart. A report never changes the run. A connector trigger with no `report` key reports to its
-// source only when the source's connector answers describe with a report verb (design 3.1 and
-// choice 45).
+// stop waits for a send under way and saves it. A report sent just before a crash or a kill,
+// before reports.json saved that it went, goes again after the restart. A report never changes
+// the run. A connector trigger with no `report` key reports to its source only when the source's
+// connector answers describe with a report verb (design 3.1 and choice 45).
 
 import type { Delivery, ReportRequest, ReportStatus } from "@sous-run/connector";
 import { type Client, type EventView, type ResultView, SousError } from "@sous-run/sdk";

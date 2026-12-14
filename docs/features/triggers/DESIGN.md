@@ -662,8 +662,9 @@ status events give the reports:
 A run that began at once writes no `running` event, so its start answer gives the `started` report:
 the part makes it when the answer has no `queued`, while the run works. Any other report but
 `queued` still has `started` before it, once, so a short run reports started, then done. The
-reports still to send are saved with the count of events read, so a restart loses none. A report
-sent just before a stop, before the part saved that it went, goes again after the restart.
+reports still to send are saved with the count of events read, so a restart loses none. A stop
+waits for a send under way and saves it. A report sent just before a crash or a kill, before the
+part saved that it went, goes again after the restart.
 
 A run whose worker died shows `interrupted`, which is no event. Recovery resumes a run it saw
 running, up to three times a minute apart, and some runs it never resumes. A run that shows
@@ -685,8 +686,8 @@ lane, with no secret and the doctor's limit of 10 seconds. An answer without `re
 run's reports with no line in the log. A local connector folder is asked for each run, and again
 at each try after a failure. An npm connector is asked until it answers, and its answer is kept
 while the part runs. Runs of one trigger share an npm connector's `describe` under way, and a run
-of another trigger asks in its own lane, so one
-trigger's slow connector never holds back another trigger (6.1). A `describe` that fails or passes
+of another trigger asks in its own lane, so one trigger's slow connector never holds back another
+trigger (6.1). A `describe` that fails or passes
 its limit, or a connector whose entry is not found, such as an npm connector not installed, counts
 as a failed try of the run's first report, with no line. The reports wait for the next try, 10
 seconds, 1, 5 and 15 minutes later, and go once it answers. After the fifth failure they are
@@ -869,7 +870,7 @@ interface DispatcherOptions {
   working(group: string): number;
   /** Begins the run. */
   begin(id: string): Promise<void>;
-  /** Hears a begin that rejected or threw, after its slots are free. dispatch.ts marks the run failed. */
+  /** Hears a begin that rejected or threw, after its slots are free. dispatch.ts fails the run. */
   onFailure?(id: string, error: unknown): void;
 }
 
@@ -953,8 +954,8 @@ leaves half a file. `log.jsonl` grows a line at a time. A reader skips a line a 
 and the next line starts on a line of its own.
 
 Nothing trims `log.jsonl`. Each delivery adds a line, whatever its outcome, and so does each request
-to a trigger's address that the part refuses, except a 404 for an address that names no trigger. A
-sender that can reach the address can grow the file without end. The server listens on 127.0.0.1, so
+to a trigger's address that the part refuses, except the 404s that 4.2 lists with no line. A sender
+that can reach the address can grow the file without end. The server listens on 127.0.0.1, so
 only a program on the machine, or a tunnel the person opens, reaches it.
 
 ## 12. Choices
@@ -1031,9 +1032,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 25. **The first poll is a baseline.** Turning a trigger on must not start a run for every old
     ticket.
 26. **Seen ids last 30 days.** The services retry within hours, and a cursor covers the rest.
-27. **A connector reads its service's address from `settings.api`.** The kit then replays
-    recordings with no network, and the same setting serves a self-hosted GitLab. Jira's site
-    comes from `settings.site`, and `settings.api` overrides it.
+27. **A connector reads its service's address from its settings, `settings.api` for most.** The
+    kit then replays recordings with no network, and the same setting serves a self-hosted GitLab.
+    Jira's site comes from `settings.site`, and `settings.api` overrides it.
 28. **The triggers part reads `~/.sous/secrets.env` itself, for connectors and webhooks.** The API
     never sends a secret. The engine reads the same file for sessions and scripts.
 29. **A failed `receive` answers 503 and is not retried by sous.** The sender keeps the body and
@@ -1062,8 +1063,8 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     shares little with the project can pass it. The start then fails with the sentence, and a
     `git fetch` by hand in the project makes the next start fast.
 36. **A run `from` a remote checks its workflow and scripts in the project folder.** `sous check`
-    and the start's own checks read the project folder before any fetch, so
-    they answer at once and the same way for a queued run. The run then uses the fetched commit's
+    and the start's own checks read the project folder before any fetch, so they answer at once
+    and the same way for a queued run. The run then uses the fetched commit's
     copies. A script that exists only on the remote fails the check, so the project folder must
     be on a branch that has the workflow's scripts.
 37. **A connector declares its secrets per verb.** A trigger gives its connector only the secrets
