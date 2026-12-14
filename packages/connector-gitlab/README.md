@@ -34,7 +34,7 @@ the file a step saves with the merge request's address.
 
 | Setting | What it takes | Left out |
 |---|---|---|
-| `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll and to report. A webhook without it names the project by the payload's `path_with_namespace`. With it, a webhook of another project is refused. |
+| `project` | The project's numeric id, such as `42`, or its path, such as `acme/app`. The connector encodes a path for the address. Items name the project as this setting gives it. | Required to poll. A report takes the project from its item. A webhook without it names the project by the payload's `path_with_namespace`. With it, a webhook of another project is refused. |
 | `api` | The address of GitLab's REST API, such as `https://gitlab.example.com/api/v4` for a self-managed GitLab. | `https://gitlab.com/api/v4` |
 | `user` | The username of an account that is sous's own, such as a machine account you gave sous. Its actions are a bot's. | No account counts as sous's own. |
 
@@ -67,9 +67,9 @@ after the event: `opened` or `closed`. `raw` is GitLab's own payload.
 | `opened` | an issue event `opened` | Issue Hook, action `open` | `event-<id>`, or `issue-<id>-<at>-opened` | `body` is the description |
 | `closed` | an issue event `closed` | Issue Hook, action `close` | `event-<id>`, or `issue-<id>-<at>-closed` | |
 | `reopened` | an issue event `reopened` | Issue Hook, action `reopen` | `event-<id>`, or `issue-<id>-<at>-reopened` | |
-| `labeled`, `unlabeled` | a label event `add` or `remove` | Issue Hook, action `update`, with `changes.labels` | `label-<id>`, or `issue-<id>-<at>-labeled-<label id>` | `fields.label`, the label's name |
+| `labeled`, `unlabeled` | a label event `add` or `remove` | Issue Hook, action `update`, with `changes.labels` | `label-<id>`, or `issue-<id>-<at>-labeled-<label id>` or `issue-<id>-<at>-unlabeled-<label id>` | `fields.label`, the label's name |
 | `commented` | a note event on an issue | Note Hook on an issue, action `create` | `note-<note id>` for both | `body` and `fields.comment`, the note's text; `link` goes to the note |
-| `assigned`, `unassigned` | none | Issue Hook, action `update`, with `changes.assignees` | `issue-<id>-<at>-assigned-<username>` | `fields.assignee`, the username |
+| `assigned`, `unassigned` | none | Issue Hook, action `update`, with `changes.assignees` | `issue-<id>-<at>-assigned-<username>` or `issue-<id>-<at>-unassigned-<username>` | `fields.assignee`, the username |
 | `updated` | none | Issue Hook, action `update`, with other changes, such as the title or the description | `issue-<id>-<at>-updated` | |
 
 An issue event or an Issue Hook action that the table does not name keeps GitLab's own word as
@@ -88,9 +88,9 @@ A delivery has `actor.bot` true in three cases, on a poll and on a webhook alike
 
 - The username is a project or group access token's bot user, `project_<id>_bot_<random>` or
   `group_<id>_bot_<random>`, or on older GitLab `project_<id>_bot` or `project_<id>_bot<n>`.
-- It is a comment whose last line is `<!-- sous -->`. sous's report puts that mark there. GitLab's
-  Markdown hides an HTML comment, so nobody reading the issue sees it. A comment that quotes a
-  report has the mark inside, not last, and counts as a person's.
+- It is a comment that ends with `<!-- sous -->`, after any trailing space. sous's report puts that
+  mark on its last line. GitLab's Markdown hides an HTML comment, so nobody reading the issue sees
+  it. A comment that quotes a report has the mark inside, not at the end, and counts as a person's.
 - The username is the one the `user` setting names.
 
 The token's own user is not a bot. On your own machine that token is often yours, and your own

@@ -11,8 +11,9 @@ npm install @sous-run/connector
 ## The protocol
 
 sous runs `node <entry> <verb>` once per call, writes the request as JSON on stdin, and reads one
-JSON answer on stdout. It kills a call after 60 seconds. The program's environment holds `PATH`,
-`HOME`, `TMPDIR`, `LANG` and the trigger's secrets, nothing else.
+JSON answer on stdout. It kills a call after 60 seconds, or a `describe` that the doctor or the
+reports ask after 10 seconds. The program's environment holds `PATH`, `HOME`, `TMPDIR`, `LANG` and
+the trigger's secrets, nothing else.
 
 | Verb | Request | Answer |
 |---|---|---|
@@ -200,13 +201,19 @@ is not valid fails with its file and the key that is wrong, and the others still
 ```json
 {
   "verb": "poll",
-  "settings": { "project": "app" },
+  "settings": { "self": "sous-bot" },
   "secrets": { "TRACKER_TOKEN": "test-token" },
   "cursor": null,
   "exchanges": [
     {
-      "request": { "method": "GET", "path": "/projects/app/events?since=0" },
-      "response": { "status": 200, "body": [{ "id": 1, "type": "opened", "ticket": 3, "at": "2026-12-13T10:00:00Z" }] }
+      "request": { "method": "GET", "path": "/events?after=0" },
+      "response": {
+        "status": 200,
+        "body": [{
+          "id": 1, "type": "opened", "ticket": 3, "title": "Fix the login page",
+          "user": { "login": "ana", "type": "user" }, "created_at": "2026-12-13T10:00:00Z"
+        }]
+      }
     }
   ],
   "expect": { "deliveries": [{ "id": "1", "kind": "opened", "item": "tracker:3" }], "cursor": "1" }
@@ -218,21 +225,21 @@ is not valid fails with its file and the key that is wrong, and the others still
 - `exchanges` are the requests the program makes. The kit serves them on 127.0.0.1 and sets
   `settings.api` to that address, over any value the case gives. Each request gets the first unused
   exchange with the same method and path, its query included. A request the case lacks gets a 599
-  and fails the case, and so does an exchange no request used. A `request.body` is compared as
-  JSON values, and a `request.bodyText` as text. A request whose exchange gives no body may send
-  any body with POST, PUT or PATCH, and none with another method. A response gives `status`,
-  `headers`, and `body` as JSON or `bodyText` as text. It carries no `Date` header unless
-  `headers` gives one, so a case does not depend on the clock.
+  and fails the case, and so does an exchange no request used. A `request.body` is compared as JSON
+  values, and a `request.bodyText` as text. Every POST, PUT or PATCH exchange, in a case of any
+  verb, gives `body` or `bodyText`. A request of another method whose exchange gives no body must
+  send none. A response gives `status`, `headers`, and `body` as JSON or `bodyText` as text. It
+  carries no `Date` header unless `headers` gives one, so a case does not depend on the clock.
 - A poll case has `cursor`: `null`, a text, or `{ "from": "01-poll-first.json" }`, the cursor an
   earlier poll case answered. Its `expect` has `deliveries`, and `cursor` when you want it checked.
 - A receive case has `headers`, `query`, and `body` as JSON or `bodyText` as the raw text. Its
   `expect` has `accept`, and `deliveries` when it is true. `prove` tells the kit how to sign the
   request with a secret of the case: `{ "secret": "TRACKER_HOOK_SECRET", "header":
-  "x-tracker-signature", "hmac": "sha256", "prefix": "sha256=" }` puts the HMAC of the raw body in
-  hex after the prefix, `hmac` can be `sha1`, `{ "secret": "...", "header": "x-token" }` puts the
+  "x-tracker-signature", "hmac": "sha256" }` puts the HMAC of the raw body in hex, after `prefix`
+  when the case gives one, `hmac` can be `sha1`, `{ "secret": "...", "header": "x-token" }` puts the
   secret itself in the header, and `{ "secret": "...", "query": "token" }` in the query.
 - A report case has `request`, the report request without `settings`, and the `exchanges` the
-  report makes. Each POST, PUT or PATCH exchange gives the body the report sends.
+  report makes, each POST, PUT or PATCH with the body the report sends.
 - An expected delivery gives `id` and `kind`, and `item` unless the delivery has none. Any other
   key it gives must match too. An object such as `fields` matches when each key it gives matches.
 

@@ -51,10 +51,10 @@ triggered run receives keeps the scope's name, `event.json`.
 
 | Package | Its one job | What it must not know | Imports of ours |
 |---|---|---|---|
-| `engine` | Run one run. Hold the server and its API. Its file `dispatch.ts` is the door to the dispatcher. | Triggers, connectors, deliveries. Outside `dispatch.ts`: caps, groups and the queue. | harnesses, sdk, dispatcher (from `dispatch.ts` only) |
+| `engine` | Run one run. Hold the server and its API. Its file `dispatch.ts` is the door to the dispatcher. | Triggers, connectors, deliveries. Outside `dispatch.ts`: the queue and the dispatcher. | harnesses, sdk, dispatcher (from `dispatch.ts` only) |
 | `dispatcher` | Order the queue and the caps, and say which runs may begin. | What a run, a step, a file or a delivery is. It touches nothing on the machine. | none |
 | `triggers` | Turn deliveries into requests for runs, keep work items and the delivery log, send reports. | How a run executes. It reaches the engine only through the API. | sdk, connector |
-| `connector` | The protocol's types, the helper to write a connector, and the conformance kit. | sous's internals. | none |
+| `connector` | The protocol's types, `runConnector`, which starts a connector program, the helper to write a connector, and the conformance kit. | sous's internals. | none |
 | `connector-github`, `-gitlab`, `-clickup`, `-jira`, `-linear` | Speak one service. | sous's internals. | connector |
 | `cli` | The command. `sous serve` puts the server and the triggers part together. | State. | sdk, engine (serve only), triggers (its part only) |
 | `sdk`, `view`, `harnesses` | Unchanged jobs. The sdk also holds the `Part` type and the trigger calls. | Unchanged. | Unchanged. |
@@ -131,9 +131,9 @@ as left behind.
   environment, and the kit passes `PATH`, `HOME`, `TMPDIR` and `LANG` to the program it runs.
 - `TOUCHES_MACHINE` gains the files of 2a that use files, processes or the network:
   `packages/cli/src/triggers.ts`, `engine/src/dispatch.ts` and `engine/src/remote.ts`, the kit's
-  `folder.ts`, `program.ts` and `replay.ts`, and the triggers part's `connector-entry.ts`,
-  `home.ts`, `install.ts`, `projects.ts`, `runner.ts` and `store.ts`. The dispatcher and the five
-  connectors have no file in it.
+  `folder.ts` and `replay.ts`, the connector package's `run.ts`, and the triggers part's
+  `connector-entry.ts`, `home.ts`, `install.ts`, `projects.ts` and `store.ts`. The dispatcher and
+  the five connectors have no file in it.
 - A test checks that the `dispatcher` package has no import of ours, through `MAY_IMPORT`.
 
 ## 3. The trigger file
@@ -231,7 +231,8 @@ report:
 
 A template is the workflow file's `{{ name }}` form, here with a dotted path into the delivery:
 `{{ item }}`, `{{ actor.name }}`, `{{ fields.label }}`, `{{ raw.issue.number }}`. A list or a map
-is written as JSON. A path the delivery lacks gives empty text, and `sous trigger test` names it.
+is written as JSON. A path the delivery lacks gives empty text. `sous trigger test` names each
+such path of the inputs and the branch.
 
 Inputs are text, as `sous run --input` gives them, and the base's checks of a workflow's inputs
 apply. A start whose inputs fail those checks gets the outcome `failed`.
@@ -317,10 +318,10 @@ answers:
 | a trigger that is off while another of its project is on, a clock, or a connector with `poll` | 404 | `refused`, with why |
 | a method other than POST | 405 | `refused` |
 | a body over 1 MB, to a trigger that takes webhooks | 413 | `refused` |
-| a `secrets.env` that cannot be read | 503 | `error`, naming the file |
-| a failed proof | 401 | `refused` |
+| a `secrets.env` that cannot be read, to a generic webhook or a connector trigger with `secrets` | 503 | `error`, naming the file |
+| a failed proof, or a generic webhook whose proof's secret `secrets.env` lacks | 401 | `refused` |
 | a body that is not JSON | 400 | `refused` |
-| a connector's `receive` that fails, a connector folder with a problem, or a secret of the trigger that `secrets.env` lacks | 503, so the sender sends again | `error` |
+| a connector's `receive` that fails, a connector folder with a problem, or a secret of the connector trigger's `secrets` that `secrets.env` lacks | 503, so the sender sends again | `error` |
 | a connector's `receive` that refuses the request | 401 | `refused`, with the connector's why |
 | a connector trigger turned off while its `receive` ran | 404 | `refused` |
 | any delivery taken | 202, with the outcome, or for a connector each delivery's id and outcome | the outcome of each |
@@ -420,8 +421,8 @@ the deliveries of one trigger are taken one at a time, and the item's run is wri
 next is taken, two deliveries for one item never both start a run. The run goes into the item's
 runs once the server answers the run request. When items.json cannot be written then, the
 delivery's line stays `started` or `queued`, and an `error` line names the file and the error. An
-item whose runs have all ended and whose latest run started more than 30 days ago is dropped
-(choice 42).
+item whose runs have all ended, and whose latest run request the server answered more than 30
+days ago, is dropped (choice 42).
 
 One limit is known. A run request that the server does not answer in time may still start its
 run, and the part adds no run to the item, since it does not know the run's id. The next delivery
@@ -433,10 +434,11 @@ since the server may still be making the run when the part asks.
 
 ### 6.1 The protocol
 
-A connector is a Node.js program. The triggers part runs `node <entry> <verb>` once per call,
-writes the request as JSON on its stdin, and reads one JSON answer on its stdout. It waits 60
-seconds, then kills it. The program's environment holds `PATH`, `HOME`, `TMPDIR`, `LANG` and the
-trigger's named secrets, nothing else of the server's.
+A connector is a Node.js program. The triggers part runs `node <entry> <verb>` once per call, writes
+the request as JSON on its stdin, and reads one JSON answer on its stdout. It waits 60 seconds, or
+10 for a `describe` that the doctor or the reports ask, then kills it. The program's environment
+holds `PATH`, `HOME`, `TMPDIR`, `LANG` and the trigger's named secrets, nothing else of the
+server's.
 
 | Verb | Request | Answer |
 |---|---|---|
@@ -455,8 +457,8 @@ Each trigger has at most one connector call at a time, and each run's reports go
 The triggers part starts these calls from its tick and does not wait for them there, so a slow
 service holds back only its own trigger.
 
-The first poll after a trigger turns on, or after its settings change, has no cursor. Its
-deliveries start nothing and are not saved. It only sets the cursor, and the log gets one
+The first poll after a trigger turns on, or after its connector or settings change, has no cursor.
+Its deliveries start nothing and are not saved. It only sets the cursor, and the log gets one
 `baseline` line. The cursor is saved after the deliveries of a poll are handled, and seen ids catch
 a poll repeated after a crash. An answer in which two deliveries share an id is refused as a whole,
 by the triggers part and by the helper alike, since the second would be dropped as a duplicate.
@@ -468,10 +470,10 @@ another only after a success.
 ### 6.2 Where a connector comes from
 
 `connector: ./path` names a folder with a `package.json` whose `sousConnector` field gives the
-entry, relative to the folder. `connector: name@1.2.3` is an npm package at an exact version.
-`sous trigger on` installs it with `npm install` into `~/.sous/connectors/<name>@<version>`,
-once. A range such as `^1.2.0` is refused, since a committed trigger must run the same code on
-every machine.
+entry, relative to the folder. `connector: name@1.2.3` is an npm package at an exact version. `sous
+trigger on` installs it with `npm install` into `~/.sous/connectors/<name>@<version>`, once. A
+scoped name has a `+` in place of its `/`. A range such as `^1.2.0` is refused, since a committed
+trigger must run the same code on every machine.
 
 ### 6.3 The helper
 
@@ -497,9 +499,10 @@ runs, and a missing one is an error that names it. `describe` lists every name (
 ### 6.4 The conformance kit
 
 `@sous-run/connector/kit` runs a connector against its recorded events, with no network. The
-connector reads its service's address from `settings.api`. The kit points it at a local server that
-answers from the recording and keeps each request it gets. Its answers carry no `Date` header
-unless the recording gives one, so a run of the kit does not depend on the clock.
+connector reads its service's address from `settings.api`, which for Jira overrides `settings.site`.
+The kit points it at a local server that answers from the recording and keeps each request it gets.
+Its answers carry no `Date` header unless the recording gives one, so a run of the kit does not
+depend on the clock.
 
 A recording is a folder of JSON files, one per case. Each case names its verb:
 
@@ -508,19 +511,25 @@ A recording is a folder of JSON files, one per case. Each case names its verb:
   "verb": "poll",
   "settings": { "repo": "acme/app" },
   "secrets": { "GITHUB_TOKEN": "test-token" },
-  "cursor": null,
+  "cursor": "0",
   "exchanges": [
     { "request": { "method": "GET", "path": "/repos/acme/app/issues/events?per_page=100" },
-      "response": { "status": 200, "body": [] } }
+      "response": { "status": 200, "body": [
+        { "id": 1, "event": "labeled", "created_at": "2026-12-13T10:00:00Z",
+          "label": { "name": "sous" }, "issue": { "number": 3 } }
+      ] } }
   ],
-  "expect": { "deliveries": [{ "id": "1", "kind": "labeled", "item": "github:acme/app#3" }], "cursor": "1" }
+  "expect": {
+    "deliveries": [{ "id": "1", "kind": "labeled", "item": "github:acme/app#3" }],
+    "cursor": "1"
+  }
 }
 ```
 
 The kit reads the cases in the order of their file names. The server answers each request with the
 first unused exchange of the same method and path, and a request the recording lacks fails the
-case. A poll case may give `"cursor": { "from": "<file name of an earlier case>" }`; the kit then
-runs that case first and passes the cursor it answered.
+case. A poll case may give `"cursor": { "from": "<file name of an earlier case>" }`. The kit then
+passes the cursor that case answered when it ran.
 
 A `receive` case gives `headers`, `query` and `body` in place of `exchanges`, with `prove`, which
 says how its sender proves itself, and `expect`, which is `{ accept, deliveries }`:
@@ -530,9 +539,14 @@ says how its sender proves itself, and `expect`, which is `{ accept, deliveries 
   "verb": "receive",
   "settings": {},
   "secrets": { "GITHUB_WEBHOOK_SECRET": "test-secret" },
-  "headers": { "x-github-event": "issues" },
+  "headers": { "x-github-event": "issues", "x-github-delivery": "7" },
   "query": {},
-  "body": { "action": "labeled" },
+  "body": {
+    "action": "labeled",
+    "label": { "name": "sous" },
+    "issue": { "number": 3, "updated_at": "2026-12-13T10:00:00Z" },
+    "repository": { "full_name": "acme/app" }
+  },
   "prove": { "secret": "GITHUB_WEBHOOK_SECRET", "header": "x-hub-signature-256", "hmac": "sha256", "prefix": "sha256=" },
   "expect": { "accept": true, "deliveries": [{ "id": "7", "kind": "labeled", "item": "github:acme/app#3" }] }
 }
@@ -553,12 +567,13 @@ The kit checks that:
 
 1. `describe` answers with a name, a version, its verbs and its secrets, and every secret a case
    gives is one `describe` lists.
-2. Each delivery has the shape of 4.1, no two deliveries of one answer share an id, and each
-   `expect` matches by id, kind and item.
-3. The same case run twice gives the same ids and items.
+2. Each delivery has the shape of 4.1, no two deliveries of one answer share an id, and the
+   deliveries match those `expect` lists in number and order, by id, kind, item and every other
+   key `expect` gives.
+3. The same case run twice gives the same answer.
 4. A poll with no cursor gives a cursor.
-5. A poll from the cursor of the case before it, with the recording's later events, gives each of
-   those events once, and none of the first case's. That is what a restart does.
+5. A poll from the cursor an earlier case answered gives no delivery id that case gave. That is
+   what a restart does.
 6. A `receive` case with a good proof is accepted, and the same case is refused with one byte of
    the proof changed, and again with the proof left out.
 7. A `report` case makes each request its exchanges list, with the body they give. Each exchange
@@ -630,23 +645,26 @@ gate 6 and the kit with no outside service.
 
 ## 7. Reports
 
-The triggers part keeps each run it started in `~/.sous/triggers/reports.json`, with how many of
-the run's events it has read. Every three seconds it reads each unfinished run's new events with
-`GET /runs/<id>/events?after=<n>`, and the root status events give the reports:
+The triggers part keeps each run it started whose reports go somewhere in
+`~/.sous/triggers/reports.json`, with how many of the run's events it has read. Every three seconds
+it reads each unfinished run's new events with `GET /runs/<id>/events?after=<n>`, and the root
+status events give the reports:
 
 | Status event | Report |
 |---|---|
 | `queued` | `queued`, only with `report.queued: true`, and only for a run that has not begun |
 | `running` | `started`, the first time only |
-| `waiting` or `blocked` | `waiting`, with the approval's text or the reason |
+| `waiting` or `blocked` | `waiting`, with the approval's text, the reason, or else `The run waits for a person.` |
 | `done` | `done`, with `link` and the run's `results` |
 | `failed` | `failed`, with the reason |
 | `stopped` | `stopped` |
 
 A run that began at once writes no `running` event, so its start answer gives the `started` report:
 the part makes it when the answer has no `queued`, while the run works. Any other report but
-`queued` still has `started` before it, once, so a short run reports started, then done. Since the
-count of events read is saved after each report is sent, a restart neither loses nor repeats one.
+`queued` still has `started` before it, once, so a short run reports started, then done. The
+reports still to send are saved with the count of events read, so a restart loses none. A stop
+waits for a send under way and saves it. A report sent just before a crash or a kill, before the
+part saved that it went, goes again after the restart.
 
 A run whose worker died shows `interrupted`, which is no event. Recovery resumes a run it saw
 running, up to three times a minute apart, and some runs it never resumes. A run that shows
@@ -665,10 +683,11 @@ changes still uses them.
 A trigger with no `report` key reports to its source only when the source's connector reports
 (3.1). Before a run's first report, the part asks the connector `describe` through the trigger's
 lane, with no secret and the doctor's limit of 10 seconds. An answer without `report` drops the
-run's reports with no line in the log. A local connector folder is asked once per run. An npm
-connector is asked until it answers, and its answer is kept while the part runs. Runs of one
-trigger share a `describe` under way, and a run of another trigger asks in its own lane, so one
-trigger's slow connector never holds back another trigger (6.1). A `describe` that fails or passes
+run's reports with no line in the log. A local connector folder is asked for each run, and again
+at each try after a failure. An npm connector is asked until it answers, and its answer is kept
+while the part runs. Runs of one trigger share an npm connector's `describe` under way, and a run
+of another trigger asks in its own lane, so one trigger's slow connector never holds back another
+trigger (6.1). A `describe` that fails or passes
 its limit, or a connector whose entry is not found, such as an npm connector not installed, counts
 as a failed try of the run's first report, with no line. The reports wait for the next try, 10
 seconds, 1, 5 and 15 minutes later, and go once it answers. After the fifth failure they are
@@ -813,7 +832,8 @@ Every start of a worker goes through `dispatch.ts`:
 - recovery of an interrupted run, to the front.
 
 A request begins now when it would begin at the back of the queue: a look that walked the queue
-with the request last would begin it. Otherwise it is queued (choice 33).
+with the request last would begin it. Otherwise it is queued (choice 33). A run that never began
+is always queued again, since only its begin can make its place.
 
 A new run that begins now works as in the base. sous checks the start, fetches the remote when
 `from` is given, reads the copies, makes the place, writes the record and starts the worker. A
@@ -844,31 +864,40 @@ interface Queue {
   remove(id: string): boolean;
 }
 
-function createDispatcher(options: {
+interface DispatcherOptions {
   queue: Queue;
   /** How many runs of the group work now, besides the ones this dispatcher is beginning. */
   working(group: string): number;
-  /** Begins the run. A rejection is the run's failure, which dispatch.ts records. */
+  /** Begins the run. */
   begin(id: string): Promise<void>;
-}): {
+  /** Hears a begin that rejected or threw, after its slots are free. dispatch.ts fails the run. */
+  onFailure?(id: string, error: unknown): void;
+}
+
+interface Claim { release(): void }
+
+interface Dispatcher {
   /** Holds a slot in each group when a look would begin the request at the back of the queue. */
-  claim(groups: Group[]): { release(): void } | undefined;
+  claim(groups: Group[]): Claim | undefined;
   enqueue(entry: Entry, front: boolean): void;
   remove(id: string): boolean;
   look(): Promise<void>;
   queued(): Entry[];
-};
+}
+
+function createDispatcher(options: DispatcherOptions): Dispatcher;
 ```
 
-The queue's one implementation is in `dispatch.ts`. It keeps `~/.sous/queue.json`, read and
-written under a lock of the home and through a temporary file and a rename. At start,
+The queue's one implementation is in `dispatch.ts`. It keeps `~/.sous/queue.json`, read and written
+under its own lock, `~/.sous/queue.lock`, and through a temporary file and a rename. At start,
 `dispatch.ts` drops entries whose run is gone or no longer queued, and adds a queued run the file
 lacks, by creation time. A run that an answer or recovery put at the front says so in its record
 (`front`), so a process that died before it wrote the entry does not send it to the back. A file
 that is not JSON is kept as `queue.json.bad`, and the queue is made again from the queued runs. The
-server makes the dispatcher when it starts, so the queue moves with no request. A database or a managed queue can replace the file behind the same
-interface. Several machines can later take entries from one queue, since the interface hands out
-ids and the engine on each machine begins them.
+server makes the dispatcher when it starts, so the queue moves with no request. A database or a
+managed queue can replace the file behind the same interface. Several machines can later take
+entries from one queue, since the interface hands out ids and the engine on each machine begins
+them.
 
 ## 10. Commands and API calls
 
@@ -896,7 +925,8 @@ them as the tools `list_triggers`, `turn_on_triggers`, `turn_off_triggers`, `tes
 The delivery log is `~/.sous/triggers/log.jsonl`. Each line has the time, the project, the
 trigger, the delivery's id, item and title, the outcome, the run when one was made, and why. A line
 about the whole part, such as a reports.json that does not read, has an empty project and
-trigger, so only the unfiltered log shows it.
+trigger. Only `GET /triggers/log` with no project shows it, since the command and the MCP tool
+always send one.
 
 ## 11. Files under the home
 
@@ -904,13 +934,17 @@ trigger, so only the unfiltered log shows it.
 |---|---|---|
 | `~/.sous/secrets.env` | the person | Named secrets. |
 | `~/.sous/queue.json` | engine (`dispatch.ts`) | The queue. |
+| `~/.sous/queue.lock` | engine (`dispatch.ts`) | The queue's lock. |
+| `~/.sous/queue.json.bad` | engine (`dispatch.ts`) | A queue file that was not JSON. |
+| `~/.sous/attaching-*/` | engine | A start's attached files before its run has a folder. The dispatcher removes one older than an hour when it is made. |
 | `~/.sous/triggers/on.json` | triggers | The triggers turned on. |
-| `~/.sous/triggers/state/<key>.json` | triggers | Each trigger's cursor, the hash of its settings, its seen ids and its failures. |
+| `~/.sous/triggers/state/<key>.json` | triggers | Each trigger's cursor and the hash of its connector, settings and time turned on, its seen ids, its last clock minute, its problem, its failed polls, and whether it sent their notification. |
 | `~/.sous/triggers/saved/<key>.jsonl` | triggers | Each trigger's last 50 deliveries. |
 | `~/.sous/triggers/items.json` | triggers | Work items and their runs. |
-| `~/.sous/triggers/reports.json` | triggers | Each run a trigger started, the events read, and reports to retry. |
+| `~/.sous/triggers/reports.json` | triggers | Each run a trigger started whose reports go somewhere, the events read, and the reports still to send. |
+| `~/.sous/triggers/reports.json.damaged` | triggers | A reports.json that did not read. |
 | `~/.sous/triggers/log.jsonl` | triggers | The delivery log. |
-| `~/.sous/connectors/<name>@<version>/` | triggers | Installed npm connectors. |
+| `~/.sous/connectors/<name>@<version>/` | triggers | Installed npm connectors, with `+` for the `/` of a scoped name. |
 | `<run>/attached/` | engine | Files attached to the run. |
 
 A `<key>` is the webhook address's project hash, a dash and the trigger's name.
@@ -919,10 +953,10 @@ Each file but the log is written whole, to a temporary name and then renamed, so
 leaves half a file. `log.jsonl` grows a line at a time. A reader skips a line a crash cut short,
 and the next line starts on a line of its own.
 
-Nothing trims `log.jsonl`. Each delivery adds a line, whatever its outcome, and so does each
-request to a trigger's address that the part refuses. A sender that can reach the address can
-grow the file without end. The server listens on 127.0.0.1, so only a program on the machine, or
-a tunnel the person opens, reaches it.
+Nothing trims `log.jsonl`. Each delivery adds a line, whatever its outcome, and so does each request
+to a trigger's address that the part refuses, except the 404s that 4.2 lists with no line. A sender
+that can reach the address can grow the file without end. The server listens on 127.0.0.1, so
+only a program on the machine, or a tunnel the person opens, reaches it.
 
 ## 12. Choices
 
@@ -933,8 +967,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
    trigger log`, not `sous events`, for the same reason.
 2. **The dispatcher is a package of its own, imports nothing of ours and touches nothing.** The
    architecture test then proves that it cannot know what a run or a delivery is. Only
-   `engine/src/dispatch.ts` imports it, and a `HOMES` row proves that. Caps, groups and the queue
-   file live in `dispatch.ts`, so the rest of the engine knows one new status and nothing more.
+   `engine/src/dispatch.ts` imports it, and a `HOMES` row proves that. The queue file lives in
+   `dispatch.ts`. The rest of the engine learns the `queued` status, a project's cap, a run's
+   group, and the fields a queued run keeps in its record.
 3. **The triggers part runs in the server's process, put there by the cli.** The scope places the
    timer and the webhook receiver in the local server. The cli already starts the server, so it
    adds the part, and the engine learns no word of triggers. The part calls the API over loopback
@@ -986,7 +1021,8 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     trigger of the same name, and the address shows no folder name.
 21. **A path a template lacks gives empty text, and empty text falls back.** A delivery whose
     service left out a field still starts its run. An empty branch is the default branch, an empty
-    id is the default id, and an empty item is no item. `sous trigger test` names each empty path.
+    id is the default id, and an empty item is no item. `sous trigger test` names each empty path
+    of the inputs and the branch.
 22. **One trigger's deliveries are taken one at a time.** Two deliveries for one item can then
     never both pass `busy`. Triggers do not wait on each other.
 23. **One process per connector call.** A connector holds no state between calls, a crash loses
@@ -996,8 +1032,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 25. **The first poll is a baseline.** Turning a trigger on must not start a run for every old
     ticket.
 26. **Seen ids last 30 days.** The services retry within hours, and a cursor covers the rest.
-27. **A connector reads its service's address from `settings.api`.** The kit then replays
-    recordings with no network, and the same setting serves a self-hosted GitLab or Jira.
+27. **A connector reads its service's address from its settings, `settings.api` for most.** The
+    kit then replays recordings with no network, and the same setting serves a self-hosted GitLab.
+    Jira's site comes from `settings.site`, and `settings.api` overrides it.
 28. **The triggers part reads `~/.sous/secrets.env` itself, for connectors and webhooks.** The API
     never sends a secret. The engine reads the same file for sessions and scripts.
 29. **A failed `receive` answers 503 and is not retried by sous.** The sender keeps the body and
@@ -1005,7 +1042,9 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 30. **The last 50 deliveries of each trigger are saved.** `sous trigger test` replays a saved event,
     as the scope asks, with no file to keep by hand.
 31. **The doctor does not check a trigger's remote.** That needs git, which the triggers part does
-    not run. A run that cannot fetch fails with the reason, and its report says so.
+    not run. A start that cannot fetch fails with the reason. With a free slot, the delivery's
+    `failed` line gives it, and no run is made. A queued run that cannot fetch ends `failed`, and
+    its report says so.
 32. **A fired delivery gets a fresh id, `<id>~fire-<ms>`.** `sous trigger fire` would otherwise
     stop at the duplicate check for a delivery the trigger already saw. A person who fires by hand
     wants a run, and the log still shows which delivery it replayed.
@@ -1019,13 +1058,13 @@ The scope fixed the behavior. These are the choices of form it left, each with i
     address. A `prove` key in each case covers the three with one kit. `receive` gets the
     address's `query`, so a connector can check a secret there; without it, Jira's webhooks could
     not be proved.
-35. **A remote's git calls stop after 60 seconds in all.** A cap on the total time is simple, and
+35. **Each git call to a remote stops after 60 seconds.** A limit on each call is simple, and
     it also stops a remote that sends a byte now and then. A first fetch of a large remote that
     shares little with the project can pass it. The start then fails with the sentence, and a
     `git fetch` by hand in the project makes the next start fast.
-36. **A run `from` a remote checks its workflow and scripts in the project folder.** `sous check`,
-    `sous trigger test` and the start's own checks read the project folder before any fetch, so
-    they answer at once and the same way for a queued run. The run then uses the fetched commit's
+36. **A run `from` a remote checks its workflow and scripts in the project folder.** `sous check`
+    and the start's own checks read the project folder before any fetch, so they answer at once
+    and the same way for a queued run. The run then uses the fetched commit's
     copies. A script that exists only on the remote fails the check, so the project folder must
     be on a branch that has the workflow's scripts.
 37. **A connector declares its secrets per verb.** A trigger gives its connector only the secrets
@@ -1047,16 +1086,18 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 41. **A trigger the file no longer names stays on.** The tick skips it, and only `sous trigger
     off` removes it from `on.json`. A `git checkout` of a branch without the file, a drive not
     mounted, or a file saved half way would otherwise turn a person's triggers off for good.
-42. **An item whose runs all ended is dropped 30 days after its latest run started.** `items.json`
-    would otherwise grow by every ticket a trigger ever worked on. An item matters only while it
-    has a run that has not ended, and 30 days matches the seen ids (choice 26). Once a day, the
-    part's tick starts a look that reads the old items' runs from the API, so a run that still
-    works after 30 days keeps its item. The look runs beside the deliveries and holds up none.
+42. **An item whose runs all ended is dropped 30 days after the server answered its latest run
+    request.** `items.json` would otherwise grow by every ticket a trigger ever worked on. An item
+    matters only while it has a run that has not ended, and 30 days matches the seen ids (choice
+    26). Once a day, the part's tick starts a look that reads the old items' runs from the API, so a
+    run that still works after 30 days keeps its item. The look runs beside the deliveries and holds
+    up none.
 43. **A trigger turned off during a poll or a receive takes no more of its deliveries.** The
     triggers part checks that the trigger is still on before each delivery. A cursor it saves
     after the trigger turned off does no harm. The cursor belongs to the time the trigger turned
-    on, so a trigger turned on again starts with a new baseline. A call that fails after the
-    trigger turned off logs nothing and counts no failure.
+    on, so a trigger turned on again starts with a new baseline. A poll that fails after the
+    trigger turned off logs nothing and counts no failure. A `receive` that fails then still
+    answers 503 and logs an `error` line.
 44. **check-connector waits up to 60 minutes, and every other call of the cli and `sous mcp`
     up to 300 seconds.** The global fetch of Node.js gave up after 300 seconds with no headers,
     which cut a slow kit run short, and a fetch with no limit would hold the cli forever on a server
@@ -1070,19 +1111,19 @@ The scope fixed the behavior. These are the choices of form it left, each with i
 45. **A trigger with no `report` key asks its connector's `describe` before the run's first
     report.** Sending to every connector trigger's source gave a connector that only polls a failed
     report, five tries and five `error` lines for every run. The verbs are asked when the first
-    report would go, since that is when they matter and the call waits its turn in the lane like
-    any other (6.1). A local folder is asked for each run: its files can change between runs, and a
-    run costs far more than one `describe`. An npm connector runs the code of its exact version,
-    which never changes once installed, so its answer is kept while the part runs. Only runs of
-    one trigger share a `describe` under way, since a call shared across triggers waits in the
-    first asker's lane, and 6.1 holds a slow call to its own trigger. A failed `describe` must
-    neither lose a report the connector could take nor log an error per run, so the reports wait
-    through the report's own retry times with no line, and the drop after the last says so once
+    report would go, since that is when they matter and the call waits its turn in the lane like any
+    other (6.1). A local folder is asked for each run: its files can change between runs, and a run
+    costs far more than one `describe`. An npm connector runs the code of its exact version, which
+    never changes once installed, so its answer is kept while the part runs. Only runs of one
+    trigger share an npm connector's `describe` under way, since a call shared across triggers waits
+    in the first asker's lane, and 6.1 holds a slow call to its own trigger. A failed `describe`
+    must neither lose a report the connector could take nor log an error per run, so the reports
+    wait through the report's own retry times with no line, and the drop after the last says so once
     per connector. A `sous doctor` run while the `describe` fails shows it as a failed check. The
-    part keeps in memory, not in reports.json, which connectors already logged their line. A
-    restart then logs one more line for a connector still failing, which costs one line per restart
-    and tells the person, who may have restarted to fix it, that it still fails. A trigger that
-    names its target is never asked, so a target without `report` shows its errors.
+    part keeps in memory, not in reports.json, which connectors already logged their line. A restart
+    then logs one more line for a connector still failing, which costs one line per restart and
+    tells the person, who may have restarted to fix it, that it still fails. A trigger that names
+    its target is never asked, so a target without `report` shows its errors.
 46. **A trigger with `poll` takes no webhook.** A poll and a webhook can name one change by
     different ids. GitHub's poll gives the issue event's id, and its webhook gives the
     `X-GitHub-Delivery` header. A trigger that took both would see one change twice, and its
@@ -1196,5 +1237,5 @@ Each script ran twice, and each run has its log beside it, the second with `-pas
 - The owner runs GitHub's part B and the GitLab, ClickUp, Jira and Linear stories. The owner also
   deletes the GitHub story's repository, which its token cannot delete.
 - Nothing trims `log.jsonl` (section 11), which matters once a trigger's address is public.
-- Nine packages have no version on npm yet, and trusted publishing cannot publish a first
+- Ten packages have no version on npm yet, and trusted publishing cannot publish a first
   version. `CONTRIBUTING.md` names the owner's step.
