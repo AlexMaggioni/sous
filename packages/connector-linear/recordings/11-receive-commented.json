@@ -1,0 +1,72 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "LINEAR_WEBHOOK_SECRET": "lin_wh_test"
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8",
+    "linear-event": "Comment",
+    "linear-delivery": "d110c0de-0000-4000-8000-000000000000",
+    "user-agent": "Linear-Webhook"
+  },
+  "query": {},
+  "body": {
+    "action": "create",
+    "actor": {
+      "id": "9ace0c0d-0000-4000-8000-000000000003",
+      "name": "Grace Hopper",
+      "email": "grace@acme.dev",
+      "url": "https://linear.app/acme/profiles/grace",
+      "type": "user"
+    },
+    "createdAt": "2026-12-12T10:11:00.000Z",
+    "data": {
+      "id": "c0111e00-0000-4000-8000-000000000030",
+      "body": "I can take this.",
+      "createdAt": "2026-12-12T10:11:00.000Z",
+      "updatedAt": "2026-12-12T10:11:00.000Z",
+      "issueId": "e30c0de0-0000-4000-8000-000000000030",
+      "issue": {
+        "id": "e30c0de0-0000-4000-8000-000000000030",
+        "identifier": "ENG-30",
+        "title": "Export to CSV",
+        "url": "https://linear.app/acme/issue/ENG-30/export-to-csv",
+        "team": {
+          "id": "7ea70000-0000-4000-8000-0000000000e0",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "teamId": "7ea70000-0000-4000-8000-0000000000e0"
+      },
+      "userId": "9ace0c0d-0000-4000-8000-000000000003",
+      "user": {
+        "id": "9ace0c0d-0000-4000-8000-000000000003",
+        "name": "Grace Hopper",
+        "email": "grace@acme.dev",
+        "url": "https://linear.app/acme/profiles/grace"
+      },
+      "botActor": null
+    },
+    "organizationId": "0a9c0de0-0000-4000-8000-0000000000aa",
+    "type": "Comment",
+    "url": "https://linear.app/acme/issue/ENG-30/export-to-csv#comment-c0111e00",
+    "webhookId": "000042e3-d123-4980-b49f-8e140eef9329",
+    "webhookTimestamp": 1797070260120
+  },
+  "prove": {
+    "secret": "LINEAR_WEBHOOK_SECRET",
+    "header": "linear-signature",
+    "hmac": "sha256"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "c0111e00-0000-4000-8000-000000000030:commented",
+        "kind": "commented",
+        "item": "linear:ENG-30"
+      }
+    ]
+  }
+}

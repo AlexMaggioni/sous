@@ -1,0 +1,18 @@
+description: Saves the delivery it was started with, and a link as its pr_url result.
+steps:
+  - id: save
+    run: |
+      ticket=$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).raw.ticket.id))' "$SOUS_ATTACHED/event.json")
+      cp "$SOUS_ATTACHED/event.json" "<world>/seen/$SOUS_RUN_ID.json"
+      if [ -f "<world>/hold/$ticket" ]; then
+        echo "holding for ticket $ticket"
+        for i in $(seq 1 600); do [ -f "<world>/release/$ticket" ] && break; sleep 0.2; done
+        [ -f "<world>/release/$ticket" ] || { echo "no release for ticket $ticket in 120 seconds"; exit 1; }
+        echo "released ticket $ticket"
+      fi
+      echo "https://example.test/results/$ticket" > "$SOUS_OUT/pr-url.txt"
+      echo "saved the event of ticket $ticket"
+    outputs:
+      pr-url.txt: The link the finished report carries.
+results:
+  pr_url: save/pr-url.txt

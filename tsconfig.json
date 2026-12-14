@@ -4,6 +4,14 @@
     { "path": "packages/harnesses" },
     { "path": "packages/cli" },
     { "path": "packages/sdk" },
-    { "path": "packages/engine" }
+    { "path": "packages/engine" },
+    { "path": "packages/triggers" },
+    { "path": "packages/dispatcher" },
+    { "path": "packages/connector" },
+    { "path": "packages/connector-github" },
+    { "path": "packages/connector-gitlab" },
+    { "path": "packages/connector-clickup" },
+    { "path": "packages/connector-jira" },
+    { "path": "packages/connector-linear" }
   ]
 }

@@ -7,7 +7,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stopRun } from "../src/control.js";
-import { shownStatus, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { shownStatus } from "../src/runs.js";
 import { runRows, runView } from "../src/views.js";
 import { agent, plan } from "./helpers/plan.js";
 import { handoff, promptOf, world } from "./helpers/world.js";

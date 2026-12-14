@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { resumeRun, stopRun, tellRun } from "../src/control.js";
 import { change, readEvents } from "../src/events.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { readState } from "../src/store.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, release, repliesOf, waitFor, world, type World } from "./helpers/world.js";

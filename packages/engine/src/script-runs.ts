@@ -15,7 +15,7 @@ import type { ScriptEvent } from "@sous-run/sdk";
 import { filesToRead } from "./artifacts.js";
 import { beginBranch } from "./branches.js";
 import { appendScriptRun, saveOut, writeMessage } from "./entries.js";
-import { runEnv, secretsEnv } from "./env.js";
+import { namedSecrets, runEnv, secretsEnv } from "./env.js";
 import type { Emit } from "./events.js";
 import { personEnv } from "./home.js";
 import type { Ctx, Live, Outcome } from "./machine.js";
@@ -35,13 +35,16 @@ function baseEnv(): Record<string, string> {
 
 /**
  * The variables of a script of entry `entry` (6.4): the person's, those of .sous/secrets.env and of
- * the --env-file, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT. It makes the SOUS_OUT folder.
+ * the --env-file, the step's named secrets, the inputs, SOUS_RUN_ID, SOUS_ENTRY and SOUS_OUT, and
+ * SOUS_ATTACHED, the folder of the files attached to the run's start, when it has any. A later one
+ * wins over an earlier one of the same name. It makes the SOUS_OUT folder.
  */
-function scriptEnv(record: RunRecord, folder: string, entry: string): Record<string, string> {
+function scriptEnv(record: RunRecord, run: RunPaths, folder: string, entry: string, named: Record<string, string> = {}): Record<string, string> {
   const out = outFolder(folder, record.id, entry);
   makeFolder(out);
   const inputs = Object.fromEntries(Object.entries(record.inputs).map(([name, value]) => [inputVariable(name), value]));
-  return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out };
+  const attached: Record<string, string> = record.attached?.length ? { SOUS_ATTACHED: run.attached } : {};
+  return { ...baseEnv(), ...secretsEnv(record.projectDir), ...runEnv(record), ...named, ...inputs, SOUS_RUN_ID: record.id, SOUS_ENTRY: entry, SOUS_OUT: out, ...attached };
 }
 
 /** SOUS_FILES of a script step (6.4): its files to read that have a path, one line each with the name, a tab and the path. */
@@ -189,7 +192,7 @@ export function handoffScripts(ctx: Ctx, key: string, live: Live | undefined): H
   return async (call) => {
     const signal = live ? AbortSignal.any([ctx.signal, live.cut.signal]) : ctx.signal;
     for (const script of call.step.handoff) {
-      const run: Run = { phase: "handoff", entry: key, script, cwd: call.folder, stdin: call.message as string, env: scriptEnv(ctx.record, call.folder, key), signal };
+      const run: Run = { phase: "handoff", entry: key, script, cwd: call.folder, stdin: call.message as string, env: scriptEnv(ctx.record, ctx.run, call.folder, key), signal };
       const ran = await runKept(ctx, run);
       if (!ran) return { reply: replies.noTurn() };
       ctx.update((_state, emit) => recordRun(ctx, run, ran, emit));
@@ -222,7 +225,9 @@ export async function runScriptStep(ctx: Ctx, key: string): Promise<void> {
   if (step?.kind !== "script") throw new Error(`The plan has no script step ${key}.`);
   const folder = folderOf(ctx.record.folder, ctx.state, key);
   startOut(folder, ctx.record.id, key);
-  const env = { ...scriptEnv(ctx.record, folder, key), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
+  // The named secrets come after the person's variables and the env file's, and sous's own variables after them (triggers design 8.4).
+  const named = namedSecrets(ctx.home.secrets, step.secrets ?? []);
+  const env = { ...scriptEnv(ctx.record, ctx.run, folder, key, named), SOUS_FILES: filesVariable(filesToRead(ctx.run, ctx.plan, key)) };
   const run: Run = { phase: "step", entry: key, script: step.command, cwd: folder, stdin: stdinOf(entry.received), env, signal: ctx.signal };
   const ran = await runKept(ctx, run);
   if (!ran) return;

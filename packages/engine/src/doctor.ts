@@ -5,10 +5,12 @@
 // minute for the whole process, and calls at the same time share it. The doctor asks each program
 // afresh for its models and its login, and keeps the new answers for the catalog (decision 100).
 // The server's check fails while a sous serve of an older sous runs on the home (design 13).
+// The secrets check comes only when ~/.sous/secrets.env exists, and warns without failing when
+// others than the person can read it (triggers design 8.4).
 
 import type { Doctor, DoctorCheck, HarnessRow } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION, personEnv, type HomePaths } from "./home.js";
 import { alive } from "./lock.js";
@@ -180,14 +182,22 @@ function skillCheck(home: HomePaths, programs: Program[]): DoctorCheck {
   return problems.length ? failed("Skill", `${problems.join(" ")} Run ${SKILL} skill install.`) : ok("Skill");
 }
 
+/** The person's secrets file, when it exists: ok, with a warning when its mode lets others read or write it. */
+function secretsCheck(home: HomePaths): DoctorCheck[] {
+  if (!existsSync(home.secrets)) return [];
+  const open = (statSync(home.secrets).mode & 0o077) !== 0;
+  return [ok("Secrets", open ? `ok, but others than you can read ${home.secrets}. Run chmod 600 ${home.secrets}.` : "ok")];
+}
+
 /**
  * Each check of the doctor, in the order `sous doctor` prints them. `server` is the server's check,
  * which the caller makes, and which fails while an older sous serve runs on the home. A missing
- * program is skipped when the other one passes.
+ * program is skipped when the other one passes. `more` gives the checks of the server's parts, which
+ * come last and run with the others (triggers design 8.8).
  */
-export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doctor> {
+export async function doctor(home: HomePaths, server: DoctorCheck, more: Promise<DoctorCheck[]> = Promise.resolve([])): Promise<Doctor> {
   const names: Program[] = ["claude", "codex"];
-  const [git, states] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program, true)))]);
+  const [git, states, parts] = await Promise.all([gitCheck(), Promise.all(names.map((program) => programState(home, program, true))), more]);
   const passed = states.some((state) => state.row.ready);
   const shown = names.map((program, i): DoctorCheck => {
     const check = programCheck(program, states[i]!);
@@ -195,6 +205,6 @@ export async function doctor(home: HomePaths, server: DoctorCheck): Promise<Doct
   });
   const found = names.filter((_, i) => !states[i]!.missing);
   const older = olderServe(home);
-  const checks = [git, nodeCheck(), ...shown, homeCheck(home), older === undefined ? server : failed("Server", older), skillCheck(home, found)];
+  const checks = [git, nodeCheck(), ...shown, homeCheck(home), older === undefined ? server : failed("Server", older), skillCheck(home, found), ...secretsCheck(home), ...parts];
   return { ok: checks.every((check) => check.state !== "failed"), checks };
 }

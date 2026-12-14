@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AlexMaggioni/sous/blob/main/packages/triggers/schema/triggers.schema.json",
+  "title": "sous triggers",
+  "description": "A project's .sous/triggers.yaml: the triggers that start sous runs. sous checks a cron line's ranges and a regular expression itself.",
+  "type": "object",
+  "required": ["triggers"],
+  "additionalProperties": false,
+  "properties": {
+    "triggers": {
+      "description": "Each trigger's name, lowercase letters, digits and dashes, and its definition.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]*$" },
+      "additionalProperties": { "$ref": "#/$defs/trigger" }
+    }
+  },
+  "$defs": {
+    "trigger": {
+      "description": "A trigger. Its source comes from one key: clock, webhook or connector.",
+      "oneOf": [{ "$ref": "#/$defs/clockTrigger" }, { "$ref": "#/$defs/webhookTrigger" }, { "$ref": "#/$defs/connectorTrigger" }]
+    },
+    "clockTrigger": {
+      "type": "object",
+      "required": ["clock", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "clock": { "description": "A cron line of five fields, read in local time.", "type": "string", "pattern": "^\\s*\\S+(\\s+\\S+){4}\\s*$" },
+        "when": { "$ref": "#/$defs/when" },
+        "workflow": { "$ref": "#/$defs/workflow" },
+        "inputs": { "$ref": "#/$defs/inputs" },
+        "remote": { "$ref": "#/$defs/remote" },
+        "branch": { "$ref": "#/$defs/branch" },
+        "report": { "$ref": "#/$defs/report", "not": { "$ref": "#/$defs/reportToSource" } },
+        "concurrency": { "$ref": "#/$defs/concurrency" }
+      }
+    },
+    "webhookTrigger": {
+      "type": "object",
+      "required": ["webhook", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "webhook": { "$ref": "#/$defs/webhook" },
+        "map": { "$ref": "#/$defs/map" },
+        "when": { "$ref": "#/$defs/when" },
+        "workflow": { "$ref": "#/$defs/workflow" },
+        "inputs": { "$ref": "#/$defs/inputs" },
+        "remote": { "$ref": "#/$defs/remote" },
+        "branch": { "$ref": "#/$defs/branch" },
+        "report": { "$ref": "#/$defs/report", "not": { "$ref": "#/$defs/reportToSource" } },
+        "concurrency": { "$ref": "#/$defs/concurrency" }
+      }
+    },
+    "connectorTrigger": {
+      "type": "object",
+      "required": ["connector", "workflow"],
+      "additionalProperties": false,
+      "properties": {
+        "connector": { "$ref": "#/$defs/connector" },
+        "settings": { "description": "A map the connector receives as it is.", "type": "object" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "poll": { "description": "How often to poll, such as 30s, 5m or 1h. At least 10s. Left out, the connector receives webhooks.", "type": "string", "pattern": "^(?:[1-9][0-9]+s|[1-9][0-9]*[mh])$" },
+        "when": { "$ref": "#/$defs/when" },
+        "workflow": { "$ref": "#/$defs/workflow" },
+        "inputs": { "$ref": "#/$defs/inputs" },
+        "remote": { "$ref": "#/$defs/remote" },
+        "branch": { "$ref": "#/$defs/branch" },
+        "report": { "$ref": "#/$defs/report" },
+        "concurrency": { "$ref": "#/$defs/concurrency" }
+      }
+    },
+    "secretName": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+    "secrets": { "description": "Names in ~/.sous/secrets.env.", "type": "array", "items": { "$ref": "#/$defs/secretName" } },
+    "connector": {
+      "description": "An npm package with an exact version, such as name@1.2.3, or a path that starts with ./ or /.",
+      "type": "string",
+      "pattern": "^(?:\\.?/.+|(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*@\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)$"
+    },
+    "webhook": {
+      "description": "How the sender proves itself: one of bearer, token or signature, each the name of a secret.",
+      "oneOf": [
+        { "type": "object", "required": ["bearer"], "additionalProperties": false, "properties": { "bearer": { "$ref": "#/$defs/secretName" } } },
+        { "type": "object", "required": ["token"], "additionalProperties": false, "properties": { "token": { "$ref": "#/$defs/secretName" } } },
+        {
+          "type": "object",
+          "required": ["signature"],
+          "additionalProperties": false,
+          "properties": {
+            "signature": { "$ref": "#/$defs/secretName" },
+            "header": { "description": "The header of the signature. Left out, X-Signature-256.", "type": "string" },
+            "prefix": { "description": "The text before the signature. Left out, sha256=.", "type": "string" }
+          }
+        }
+      ]
+    },
+    "map": {
+      "description": "The fields of the delivery, as templates over headers and raw.",
+      "type": "object",
+      "propertyNames": { "pattern": "^(?:id|item|kind|title|body|link|at|actor\\.name|actor\\.bot|labels|fields\\..+)$" },
+      "additionalProperties": { "type": "string" }
+    },
+    "scalar": { "type": ["string", "number", "boolean"] },
+    "condition": {
+      "oneOf": [
+        { "$ref": "#/$defs/scalar" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scalar" } },
+        { "type": "object", "required": ["contains"], "additionalProperties": false, "properties": { "contains": { "$ref": "#/$defs/scalar" } } },
+        { "type": "object", "required": ["starts"], "additionalProperties": false, "properties": { "starts": { "type": "string" } } },
+        { "type": "object", "required": ["matches"], "additionalProperties": false, "properties": { "matches": { "type": "string" } } },
+        { "type": "object", "required": ["exists"], "additionalProperties": false, "properties": { "exists": { "type": "boolean" } } },
+        { "type": "object", "required": ["not"], "additionalProperties": false, "properties": { "not": { "$ref": "#/$defs/condition" } } }
+      ]
+    },
+    "when": {
+      "description": "The filter: each path of the delivery and the condition it must meet.",
+      "type": "object",
+      "propertyNames": { "pattern": "^(?:id|source|kind|item|actor|title|body|link|at|labels|fields|raw)(?:\\..+)?$" },
+      "additionalProperties": { "$ref": "#/$defs/condition" }
+    },
+    "workflow": { "description": "The workflow's name or path, as sous run takes it.", "type": "string", "minLength": 1 },
+    "inputs": { "description": "The workflow's inputs, each a template over the delivery.", "type": "object", "additionalProperties": { "$ref": "#/$defs/scalar" } },
+    "remote": { "description": "The git remote to start from. Left out, origin.", "type": "string", "minLength": 1 },
+    "branch": { "description": "The branch of the remote to start from, or a template. Empty text means the default branch.", "type": "string" },
+    "report": {
+      "description": "Where reports go: source, none, or a map.",
+      "oneOf": [
+        { "enum": ["source", "none"] },
+        {
+          "type": "object",
+          "required": ["to"],
+          "additionalProperties": false,
+          "properties": {
+            "to": { "oneOf": [{ "enum": ["source", "none"] }, { "$ref": "#/$defs/connector" }] },
+            "settings": { "type": "object" },
+            "secrets": { "$ref": "#/$defs/secrets" },
+            "queued": { "description": "True adds the queued report.", "type": "boolean" },
+            "link": { "description": "The result whose text is the link a finished report carries.", "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "reportToSource": {
+      "description": "A report to the source, which only a connector trigger has.",
+      "oneOf": [{ "const": "source" }, { "type": "object", "required": ["to"], "properties": { "to": { "const": "source" } } }]
+    },
+    "concurrency": { "description": "How many runs of this trigger work at once.", "type": "integer", "minimum": 1 }
+  }
+}

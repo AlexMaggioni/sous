@@ -1,0 +1,73 @@
+{
+  "verb": "receive",
+  "settings": {
+    "site": "https://acme.atlassian.net",
+    "project": "ENG"
+  },
+  "secrets": {
+    "JIRA_WEBHOOK_SECRET": "test-secret"
+  },
+  "headers": {
+    "content-type": "application/json; charset=utf-8"
+  },
+  "query": {},
+  "body": {
+    "timestamp": 1797069600000,
+    "webhookEvent": "jira:issue_deleted",
+    "issue_event_type_name": "issue_deleted",
+    "user": {
+      "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+      "accountId": "5b10ac8d82e05b22cc7d4ef5",
+      "accountType": "atlassian",
+      "displayName": "Ana Lima",
+      "active": true
+    },
+    "issue": {
+      "expand": "",
+      "id": "10003",
+      "self": "https://acme.atlassian.net/rest/api/2/issue/10003",
+      "key": "ENG-3",
+      "fields": {
+        "summary": "Add a dark mode",
+        "status": {
+          "self": "https://acme.atlassian.net/rest/api/2/status/3",
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "labels": [
+          "sous"
+        ],
+        "assignee": {
+          "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+          "accountId": "5b10ac8d82e05b22cc7d4ef5",
+          "accountType": "atlassian",
+          "displayName": "Ana Lima",
+          "active": true
+        },
+        "creator": {
+          "self": "https://acme.atlassian.net/rest/api/2/user?accountId=5b10ac8d82e05b22cc7d4ef5",
+          "accountId": "5b10ac8d82e05b22cc7d4ef5",
+          "accountType": "atlassian",
+          "displayName": "Ana Lima",
+          "active": true
+        },
+        "created": "2026-12-11T10:00:00.000+0000",
+        "updated": "2026-12-11T10:00:00.000+0000",
+        "description": "The settings page needs a dark theme."
+      }
+    }
+  },
+  "prove": {
+    "secret": "JIRA_WEBHOOK_SECRET",
+    "query": "secret"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": []
+  }
+}

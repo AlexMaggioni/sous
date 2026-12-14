@@ -12,9 +12,10 @@
 import { spawn } from "node:child_process";
 import { closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { request as httpRequest } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { createClient, type Client } from "./client.js";
+import { createClient, type Client, type Fetch } from "./client.js";
 import type { Health } from "./contract.js";
 
 export { createClient, SousError } from "./client.js";
@@ -71,6 +72,58 @@ function serverFile(home: string): ServerFile | undefined {
   }
 }
 
+/** How long httpFetch waits for a whole answer when the call gives no limit: 300 seconds, as Node's fetch waits for headers. */
+const DEFAULT_LIMIT_MS = 300_000;
+
+/**
+ * A fetch on node:http, for the clients connect gives. No call waits forever: a call gives up when
+ * its whole answer has not come by its limit, `init.limit` or 300 seconds, with a sentence that
+ * says the server did not answer in time. The global fetch of Node.js has no such limit of its own
+ * for the whole call, and gives up after 300 seconds on the headers or on a gap in the body
+ * (undici's headersTimeout and bodyTimeout), which cuts check-connector short. That call gets a
+ * longer limit from the client (triggers design 6.4, choice 44). httpFetch does not follow
+ * redirects: a 302 comes back as it is, where the global fetch follows it. The server never
+ * redirects.
+ */
+export const httpFetch: Fetch = (url, init) =>
+  new Promise((resolve, reject) => {
+    const length = init.body === undefined ? {} : { "content-length": String(Buffer.byteLength(init.body)) };
+    const limit = init.limit ?? DEFAULT_LIMIT_MS;
+    const timer = setTimeout(() => {
+      const { origin, pathname } = new URL(url);
+      reject(new Error(`The sous server at ${origin} did not answer ${init.method} ${pathname} in ${limit / 1000} ${limit === 1000 ? "second" : "seconds"}.`));
+      sent.destroy();
+    }, limit);
+    const fail = (error: Error) => {
+      clearTimeout(timer);
+      reject(error);
+    };
+    const sent = httpRequest(url, { method: init.method, headers: { ...init.headers, ...length } }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("error", fail);
+      response.on("end", () => {
+        clearTimeout(timer);
+        const data = Buffer.concat(chunks);
+        const status = response.statusCode ?? 0;
+        resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          headers: {
+            get: (name) => {
+              const value = response.headers[name.toLowerCase()];
+              return value === undefined ? null : Array.isArray(value) ? value.join(", ") : value;
+            },
+          },
+          text: async () => data.toString("utf8"),
+          arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer,
+        });
+      });
+    });
+    sent.on("error", fail);
+    sent.end(init.body);
+  });
+
 /** The server of server.json and its health, or undefined when none answers. */
 async function answering(home: string): Promise<{ file: ServerFile; health: Health } | undefined> {
   const file = serverFile(home);
@@ -100,7 +153,7 @@ async function stopServer(pid: number): Promise<void> {
 async function current(home: string, version: string): Promise<Client | undefined> {
   const found = await answering(home);
   if (!found) return undefined;
-  if (found.health.version === version) return createClient({ url: found.file.url, token: found.file.token });
+  if (found.health.version === version) return createClient({ url: found.file.url, token: found.file.token, fetch: httpFetch });
   await stopServer(found.health.pid);
   return undefined;
 }
@@ -202,7 +255,7 @@ async function start(home: string, command: string[], version: string, timeout: 
   const end = Date.now() + timeout;
   for (;;) {
     const found = await answering(home);
-    if (found?.health.version === version) return createClient({ url: found.file.url, token: found.file.token });
+    if (found?.health.version === version) return createClient({ url: found.file.url, token: found.file.token, fetch: httpFetch });
     if (ended !== undefined || Date.now() > end) {
       const said = logTail(home);
       throw new Error(`The sous server did not start with ${command.join(" ")} serve. ${ended ?? `It did not answer in ${timeout} ms.`}${said ? ` ${join(home, "server.log")} ends with:\n${said}` : ""}`);

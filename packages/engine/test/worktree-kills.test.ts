@@ -19,7 +19,8 @@ import { test } from "node:test";
 import { approveRun, resumeRun } from "../src/control.js";
 import { readEvents } from "../src/events.js";
 import { alive } from "../src/lock.js";
-import { discardRun, shownStatus, startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
+import { discardRun, shownStatus } from "../src/runs.js";
 import { agent, exit, parallel, plan } from "./helpers/plan.js";
 import { git, handoff, promptOf, withEnv, world, type FakeCallRule, type World } from "./helpers/world.js";
 

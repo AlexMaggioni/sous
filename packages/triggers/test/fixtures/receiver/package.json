@@ -1,0 +1,1 @@
+{ "name": "receiver", "private": true, "type": "module", "sousConnector": "connector.mjs" }

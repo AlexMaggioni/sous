@@ -3,8 +3,9 @@
 ## 0.4.0 (unreleased)
 
 A breaking release. A workflow is now a YAML file of steps, and each step says where the work can
-go next. Teams of members, `.md` workflows, schedules and the service are gone. Finish your 0.2.0
-runs and stop its `sous serve` before you upgrade, as the last part says.
+go next. Triggers start runs from a clock, a webhook or a service such as GitHub. Teams of members,
+`.md` workflows, schedules and the service are gone. Finish your 0.2.0 runs and stop its
+`sous serve` before you upgrade, as the last part says.
 
 ### What a run is
 
@@ -29,7 +30,7 @@ runs and stop its `sous serve` before you upgrade, as the last part says.
   name share one session.
 - `context` is the text every agent step gets once per session. `{{name}}` puts an input's value
   in `context`, a prompt, an approval, a `run` line, `args` and `with`. An input can't be named
-  `place` or `set`, since `sous run` takes those as flags.
+  `from`, `place` or `set`, since `sous run` takes those as flags.
 - An agent asks you with the tool `ask`, where a 0.2.0 member handed to `person`. With
   `--hands-off`, a question gets the reply that nobody is available. With `--overseer <agent>`, a
   session of that agent answers it.
@@ -177,13 +178,67 @@ steps:
   `sous doctor` says whether git, Node.js, Claude Code, Codex, the home, the server and the skill
   are ready.
 
+### Triggers, connectors and the queue
+
+- A trigger starts a run when something happens. The project's `.sous/triggers.yaml` gives each
+  trigger one source: a `clock` line in cron form, a `webhook` a service posts to, or a
+  `connector` that polls a service or reads its webhooks. A clock trigger takes the place of
+  0.2.0's schedules.
+- A trigger's `when` picks the deliveries it takes. Its `inputs` fill the workflow's inputs from
+  the delivery with `{{ path }}` templates, and `remote` and `branch` name where the run's
+  worktree starts. The run is hands-off, has the delivery in its attached `event.json`, and has
+  the title `<trigger>: <the delivery's title>`.
+- sous skips a delivery from a bot, one the trigger saw in the last 30 days, and one whose item
+  has a run of the trigger that has not ended. `~/.sous/triggers/log.jsonl` gets a line for each
+  delivery, with its outcome and why.
+- A trigger starts nothing on its own until `sous trigger on` turns it on, on this machine, so a
+  committed trigger file runs only where you turn it on. `sous trigger fire` can still start a run
+  of a trigger that is off. Triggers work while the sous server runs.
+- `report` sends a run's status to a service as it goes: started, waiting, done, failed or
+  stopped, and queued when the trigger sets `queued: true`. A connector trigger reports to its
+  source when its connector has the verb `report`. `report: none` sends nothing, and
+  `report: { to: <connector> }` sends to another service.
+- A connector is a Node.js program that answers `describe`, `poll`, `receive` and `report` with
+  JSON on stdin and stdout. The new `@sous-run/connector` has the protocol's types,
+  `defineConnector`, which makes a connector of one file, and the conformance kit, which runs a
+  connector against recorded cases. `@sous-run/connector-github`, `@sous-run/connector-gitlab`,
+  `@sous-run/connector-jira`, `@sous-run/connector-linear` and `@sous-run/connector-clickup` are
+  new. `sous trigger on` installs an npm connector at the exact version the file names.
+- `sous trigger list`, `on`, `off`, `test`, `fire` and `log`, and `sous connector check`, are new.
+  `sous trigger test` shows what a delivery would start, and starts nothing. `sous trigger fire`
+  takes a delivery through every check now.
+- `sous mcp` adds `list_triggers`, `turn_on_triggers`, `turn_off_triggers`, `test_trigger`,
+  `fire_trigger`, `read_trigger_log` and `check_connector`. The SDK adds `sous.triggers`, and the
+  API adds the calls under `/api/v1/triggers` and the webhook addresses under `/hooks/`.
+- For each trigger that is on, `sous doctor` checks that its connectors answer and that
+  `~/.sous/secrets.env` has the secrets it names.
+- `~/.sous/secrets.env` holds named secrets. A connector gets the ones its trigger lists in
+  `secrets`. A step gets the ones listed in its `secrets`, its agent file, the workflow's
+  `defaults`, the project's defaults and yours, and sous writes no value into the run's files.
+- A workflow's `results` names files its steps save. The run's view and the page show their text,
+  and a connector's done report links the result that `report.link` names, `link` by default.
+- At most 3 runs of a project work at once. `concurrency` in the project's `.sous/config.json`, or
+  in `~/.sous/config.json`, changes the cap, and a trigger's `concurrency` caps its own runs. A
+  run past a cap is `queued`, and begins when a slot frees, first in, first out. `sous run` says
+  how many runs are ahead of it, `sous status` and the page list it, and `sous stop` takes it out
+  of the queue. The queue is `~/.sous/queue.json`.
+- `POST /runs` answers `queued: { ahead }` with the id when the run waits for a slot. It also takes
+  `from`, `files`, `tags`, `title` and `group`. `GET /runs` filters on `tag=`, and
+  `POST /notifications` sends a desktop notification.
+- `sous run --from <remote>[/<branch>]` starts the run's worktree from a fetch of the remote's
+  branch, or of its default branch.
+- `@sous-run/triggers` is the triggers part of the server. `@sous-run/dispatcher` decides which
+  queued run begins when. `serve` of `@sous-run/engine` takes `parts`, which add calls, webhooks, a
+  tick and doctor checks to the server.
+
 ### Removed
 
 - `sous run --team a,b`. Write a workflow of two steps.
 - The `sous:` line, which limited the `sous` commands a member could call.
 - `.md` workflows. `sous check` and `sous run` on one say "This is a workflow of sous 0.2.0. sous
   now reads YAML workflows made of steps. `sous init` writes an example."
-- Schedules: a workflow's `on:` block and `sous schedule`, with the scout examples.
+- Schedules: a workflow's `on:` block and `sous schedule`, with the scout examples. A clock
+  trigger in `.sous/triggers.yaml` takes their place, with the differences upgrade step 6 names.
 - The service, `sous service`. The server starts when a command needs it.
 - Members, routes, handoffs to `person`, and `sous tell <run> a,b`.
 - `sous version` and `sous --version`.
@@ -209,10 +264,26 @@ Then:
    an approval step, and the body becomes `context`. `sous check` names what's left.
 3. Check that each agent a step names has a file, in `.sous/agents`, `~/.sous/agents`, or your
    `.claude/agents` or `.codex/agents` folders.
+4. Rename each input named `from`, which `sous check` now refuses since `sous run --from` is a
+   flag. The build example's `from` input is now `since`, so run it with `--since <commit>`.
+5. Set `concurrency` in `.sous/config.json` if a project needs more than 3 runs at once. Past the
+   cap, a run waits in the queue, and a client of `POST /runs` reads `queued` in the answer.
+6. Write each 0.2.0 schedule as a clock trigger, then run `sous trigger on <name>`. Its runs
+   differ from a schedule's. A run starts from a fetch of the remote, `origin` unless the
+   trigger's `remote` names another, at its default branch unless `branch` names one, so push what
+   the run needs first. A workflow with `place: folder` can't start from a trigger, since a run
+   from a remote needs a worktree. The run is always hands-off, and has no overseer. A clock skips
+   no minute while its last run works. Set `concurrency: 1` on the trigger to make the next run
+   wait in the queue while the last one runs. A run that waits for an approval frees its place.
+   An edit to the `clock` line counts from the next minute, with no new `sous trigger on`. A
+   trigger fires only while the sous server runs, and this sous has no login service, so after
+   the machine restarts, a clock fires again once a command such as `sous serve --no-open` starts
+   the server.
 
 This sous shares the home, `~/.sous`, with 0.2.0, and reads `claudePath` and `codexPath` from its
-`config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches
-and `serve.json` as they are. Delete them by hand when you no longer want them.
+`config.json`. It leaves the 0.2.0 runs in `runs/`, their worktrees, their `sous/<run>` branches,
+`serve.json`, `schedule-state.json` and `schedules.lock` as they are. Delete them by hand when
+you no longer want them.
 
 ## 0.2.0 (2026-12-07)
 

@@ -22,7 +22,8 @@
 // whose frame is blocked while the other frames go on.
 
 import type { EntryView, EventView, ExitView, FrameView, RunRow, RunsQuery, RunView, ScriptView, StepView, Waits } from "@sous-run/sdk";
-import { artifactsOf, entryArtifactViews, inputArtifacts } from "./artifacts.js";
+import { join } from "node:path";
+import { artifactsOf, entryArtifactViews, inputArtifacts, resultsOf } from "./artifacts.js";
 import { readEntry, readMessage, transcriptTail, type EntryFile } from "./entries.js";
 import { Missing } from "./errors.js";
 import { eventsOf } from "./events.js";
@@ -140,14 +141,19 @@ function rowOf(run: RunPaths, record: RunRecord, state: RunState, events: EventV
     ...(record.limit ? { limit: record.limit } : {}),
     ...(record.result ? { result: firstLine(record.result) } : {}),
     ...(record.reason ? { reason: firstLine(record.reason) } : {}),
+    ...(record.tags ? { tags: record.tags } : {}),
   };
 }
 
-/** The rows of the home's runs, the newest first, with only those of the query's project and status. */
+/** True when the record has every tag of `tags`, with its value. */
+const hasTags = (record: RunRecord, tags: Record<string, string>): boolean => Object.entries(tags).every(([key, value]) => record.tags !== undefined && Object.hasOwn(record.tags, key) && record.tags[key] === value);
+
+/** The rows of the home's runs, the newest first, with only those of the query's project and status, and with every tag it names. */
 export function runRows(home: HomePaths, query: RunsQuery = {}): RunRow[] {
   const rows: RunRow[] = [];
   for (const record of listRuns(home)) {
     if (query.project !== undefined && record.projectDir !== query.project) continue;
+    if (query.tags !== undefined && !hasTags(record, query.tags)) continue;
     const run = runPaths(home, record.id);
     const state = readState(run);
     const row = rowOf(run, record, state, eventsOf(run, state));
@@ -176,7 +182,8 @@ function currentState(seen: Seen, step: PlanStep, entry: EntryState): EntryView[
   }
   if (status === "running" && isBlocked(seen.state, entry)) return "blocked";
   if (status === "running") return entry.asked?.to === "person" || (step.kind === "approval" && !entry.handed) ? "waiting" : "running";
-  if (status === "interrupted") return "stopped";
+  // A run that waits for a slot does no work, as one whose worker ended.
+  if (status === "interrupted" || status === "queued") return "stopped";
   return status;
 }
 
@@ -309,6 +316,8 @@ export function runView(home: HomePaths, id: string): RunView {
     folder: record.folder,
     place: record.place,
     ...(record.branch ? { branch: record.branch } : {}),
+    ...(record.from ? { from: record.from } : {}),
+    ...(record.attached ? { attached: record.attached.map((file) => ({ ...file, path: join(run.attached, file.name) })) } : {}),
     inputs: record.inputs,
     handsOff: record.handsOff === true,
     frame,
@@ -316,11 +325,12 @@ export function runView(home: HomePaths, id: string): RunView {
     ...(record.result !== undefined ? { result: record.result } : {}),
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
     artifacts: artifactsOf(run),
+    ...(record.plan.results ? { results: resultsOf(run, record.plan.results) } : {}),
     scripts,
     can: {
       tell: status !== "done" && reachable(record.plan, state).length > 0,
       approve: status !== "done" && (openApprovals(record.plan, state, events).length > 0 || helperApprovals(state, events).length > 0),
-      stop: status === "running" || status === "waiting" || status === "interrupted",
+      stop: status === "queued" || status === "running" || status === "waiting" || status === "interrupted",
       resume: status === "failed" || status === "stopped" || status === "interrupted" || status === "blocked",
       discard: status !== "running",
     },

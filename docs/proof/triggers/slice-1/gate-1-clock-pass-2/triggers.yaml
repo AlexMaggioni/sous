@@ -1,0 +1,4 @@
+triggers:
+  tick:
+    clock: "* * * * *"
+    workflow: clock-check

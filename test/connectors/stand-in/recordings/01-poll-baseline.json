@@ -1,0 +1,30 @@
+{
+  "verb": "poll",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_TOKEN": "test-token"
+  },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/events?after=0&limit=0"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "events": [],
+          "latest": 1
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [],
+    "cursor": "1"
+  }
+}

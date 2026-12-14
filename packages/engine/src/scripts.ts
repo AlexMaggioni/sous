@@ -157,12 +157,14 @@ function gitBytes(cwd: string, args: string[]): Buffer | undefined {
 }
 
 /**
- * The copies of these scripts, each a path from the project folder: the text at HEAD, or the
- * folder's when the commit lacks the file or there is no commit. It fails when the project has
- * neither, since a run that lacks a script cannot start.
+ * The copies of these scripts, each a path from the project folder: the text at HEAD, or at
+ * `from` when the run starts from a fetched commit, or the folder's when the commit lacks the file
+ * or there is no commit. It fails when the project has neither, since a run that lacks a script
+ * cannot start.
  */
-export function readCopies(project: string, paths: string[]): Copies {
-  const commit = gitBytes(project, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?.toString().trim() || undefined;
+export function readCopies(project: string, paths: string[], from?: string): Copies {
+  const commit = from ?? (gitBytes(project, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?.toString().trim() || undefined);
+  const lacks = from ? "The commit the run starts from" : "The last commit";
   const copies: Copies = { commit, files: {}, notes: [] };
   for (const path of paths) {
     const committed = commit ? gitBytes(project, ["show", `${commit}:./${path}`]) : undefined;
@@ -174,7 +176,7 @@ export function readCopies(project: string, paths: string[]): Copies {
     if (!existsSync(file) || !statSync(file).isFile()) throw new Problem(`The script ${path} is not in the project, so the run cannot start. Add it, or take it out of the workflow.`);
     copies.files[path] = readFileSync(file);
     copies.notes.push(
-      commit ? `The last commit lacks the script ${path}, so sous copies it from the project folder.` : `The project is no git repository with a commit, so sous copies the script ${path} from the project folder.`,
+      commit ? `${lacks} lacks the script ${path}, so sous copies it from the project folder.` : `The project is no git repository with a commit, so sous copies the script ${path} from the project folder.`,
     );
   }
   return copies;
@@ -192,11 +194,12 @@ export function writeCopies(scripts: string, copies: Copies): void {
 
 /**
  * Copies the scripts of `paths` that `scripts` lacks, as readCopies reads them, for a plan that
- * comes after the run started, such as a helper's (8.3). It throws as readCopies does.
+ * comes after the run started, such as a helper's (8.3). A run `from` a remote gives its start
+ * commit as `from`, so its scripts come from the commit it started at. It throws as readCopies does.
  */
-export function addCopies(project: string, scripts: string, paths: string[]): void {
+export function addCopies(project: string, scripts: string, paths: string[], from?: string): void {
   const missing = paths.filter((path) => !existsSync(join(scripts, path)));
-  if (missing.length) writeCopies(scripts, readCopies(project, missing));
+  if (missing.length) writeCopies(scripts, readCopies(project, missing, from));
 }
 
 /** True when the working folder's file of a script differs from the run's copy. A command line, or a file that is gone, has not changed. */

@@ -1,0 +1,2 @@
+{"at":"2026-12-13T22:39:00.624Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/project","trigger":"tick","outcome":"started","delivery":"tick@2026-12-13T22:39:00.000Z","run":"20261213-173900-1667"}
+{"at":"2026-12-13T22:39:06.346Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-triggers-gate-1-clock-pass-2.X9gBJl/project","trigger":"tick","outcome":"started","delivery":"tick@2026-12-13T22:39:00.000Z~fire-1797201546223","run":"20261213-173906-5165"}

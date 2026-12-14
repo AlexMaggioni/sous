@@ -1,0 +1,65 @@
+{
+  "name": "@sous-run/connector",
+  "version": "0.2.0",
+  "description": "The protocol of sous connectors, and the helper to write one: a program that polls a service, reads its webhooks and reports to it.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "agents",
+    "workflows",
+    "connector",
+    "webhooks"
+  ],
+  "homepage": "https://github.com/AlexMaggioni/sous#readme",
+  "bugs": {
+    "url": "https://github.com/AlexMaggioni/sous/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlexMaggioni/sous.git",
+    "directory": "packages/connector"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./kit": {
+      "types": "./src/kit.ts",
+      "import": "./dist/kit.js",
+      "default": "./dist/kit.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
+      "./kit": {
+        "types": "./dist/kit.d.ts",
+        "import": "./dist/kit.js",
+        "default": "./dist/kit.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "test": "node ../../test/with-temp-home.mjs tsx --test \"test/**/*.test.ts\"",
+    "prepublishOnly": "tsc -b"
+  }
+}

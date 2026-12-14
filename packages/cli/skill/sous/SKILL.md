@@ -57,7 +57,7 @@ workflow says `place: folder` or you pass `--place folder`.
    | 2 | was a wrong call, such as a run id that does not exist. |
    | 3 | waits for the user. stdout prints one line for each question or approval, with its entry, as `status` does: `build.1 asks: Which database should I use?` |
    | 4 | was stopped. |
-   | 5 | still runs, and the timeout passed. Wait again. |
+   | 5 | still runs or waits for a slot, and the timeout passed. Wait again. |
    | 6 | is blocked, for example a step reached its cap. `sous resume <run>` goes on. |
 
    `sous run <workflow> ... --wait` starts and waits in one call, with the same codes.
@@ -158,7 +158,7 @@ steps:
 
 An agent file is `.sous/agents/<name>.md`, Markdown with frontmatter. The body is the role, and
 the frontmatter takes `description`, `harness`, `model`, `effort`, `skills`, `mcp_servers`,
-`tools` (`allow` and `deny`) and `avatar`:
+`tools` (`allow` and `deny`), `secrets` and `avatar`:
 
 ```md
 ---
@@ -179,19 +179,58 @@ then each warning, and a workflow with a problem does not start.
 `--set model=opus` or `--set review.effort=high` on `run` changes a setting for one run, and on
 `resume` for the rest of it. `--env-file <file>` adds its variables to the run's sessions and
 scripts. The project's `.sous/secrets.env` reaches the scripts only, never a session.
+A named secret lives in `~/.sous/secrets.env` and reaches only a step whose layers list it, as
+`secrets: [GH_TOKEN]` on the step, its agent file or a `defaults`. A workflow's top-level
+`results`, such as `pr_url: open-pr/pr-url.txt`, names the files `get_run` gives as results.
+
+## Triggers
+
+A trigger starts a run when something happens: a minute of a clock, a webhook, or an event a
+connector reads from a service such as GitHub. The project's `.sous/triggers.yaml` lists the
+triggers. A trigger starts nothing on its own until `sous trigger on` turns it on, on this machine,
+and the runs it starts are hands-off. `sous trigger fire` can still start a run of a trigger that
+is off.
+
+- `sous trigger list` shows each trigger, on or off, with its source, the address its webhooks
+  go to, the next minute of a clock and its last line in the delivery log.
+- `sous trigger on <name>` turns a trigger on and installs its npm connector, and
+  `sous trigger off <name>` turns it off. `--all` takes every trigger. Turn one on only when the
+  user asks, since it then starts runs by itself.
+- `sous trigger log [<name>]` prints the delivery log, newest last: each delivery's outcome, why,
+  and the run it started with that run's status now. `filtered`, `duplicate`, `busy` and `bot`
+  say why a delivery started no run.
+- `sous trigger test <name>` shows what a delivery would start, with the workflow, the filled
+  inputs and the title, and starts nothing. `sous trigger fire <name>` takes the delivery through
+  every check now and can start a run, so fire only when the user asks. Both take the trigger's
+  latest saved delivery, or a tick of this minute for a clock, unless `--delivery <id>` or
+  `--file <path>` gives one.
+- `sous connector check <path>` runs the conformance kit on a connector folder and its
+  recordings, and prints each failure. It exits 0 when every check and case passes, else 1.
+
+A run with the status `queued` waits for a slot, and begins by itself when one frees. The cap of a
+project's runs at once is `concurrency` in its `.sous/config.json`, else in `~/.sous/config.json`,
+else 3. A trigger's `concurrency` caps its own runs. `sous run` says how many runs are ahead, and
+`sous stop <run>` takes a queued run out of the queue.
+
+The reference has every key of the trigger file and the connector protocol:
+https://github.com/AlexMaggioni/sous/blob/main/docs/reference.md#triggers
 
 ## The MCP server
 
 `sous mcp` is an MCP server over stdio with the same actions as tools: `list_workflows`,
 `check_workflow`, `start_run`, `list_runs`, `get_run`, `wait_run`, `tell_run`, `approve_run`,
-`stop_run`, `resume_run`, `list_artifacts` and `read_artifact`. Add it once with
-`claude mcp add sous -- sous mcp`. `wait_run` waits 60 seconds unless you give
-`timeout_seconds`, up to 600, so call it again while the status is `running`.
+`stop_run`, `resume_run`, `list_artifacts`, `read_artifact`, `list_triggers`,
+`turn_on_triggers`, `turn_off_triggers`, `test_trigger`, `fire_trigger`, `read_trigger_log` and
+`check_connector`. Add it once with `claude mcp add sous -- sous mcp`. `wait_run` waits 60
+seconds unless you give `timeout_seconds`, up to 600, so call it again while the status is
+`running` or `queued`.
 
 ## When something goes wrong
 
 - `sous doctor` says whether git, Node.js, Claude Code, Codex, the home, the server and this skill
   are ready, and what to do about each one that is not.
+- `sous trigger log <name>` says why a trigger started no run, and `sous doctor` checks the
+  connector and the secrets of each trigger that is on.
 - `sous status <run>` gives the reason of a failed or blocked run. `sous resume <run>` goes on
   from where it was. A run keeps the workflow it started with, so a fix to the file needs a new run.
 - `sous serve` opens the page, where the user can follow the run, answer, approve and join a

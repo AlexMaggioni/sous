@@ -1,0 +1,526 @@
+{
+  "verb": "poll",
+  "settings": {
+    "team": "ENG"
+  },
+  "secrets": {
+    "LINEAR_API_KEY": "lin_api_test"
+  },
+  "cursor": "2026-12-10T09:00:00.000Z",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { team: { key: { eq: $team } } }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { team: { key: { eq: $team } } } }) { nodes { createdAt } } }",
+          "variables": {
+            "team": "ENG"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "updatedAt": "2026-12-11T15:00:00.000Z"
+                }
+              ]
+            },
+            "comments": {
+              "nodes": [
+                {
+                  "createdAt": "2026-12-11T14:00:00.000Z"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousIssues($team: String!, $since: DateTimeOrDuration!, $page: String) { issues(last: 10, before: $page, orderBy: updatedAt, filter: { team: { key: { eq: $team } }, updatedAt: { gt: $since } }) { nodes { id identifier title description url createdAt updatedAt state { name type } labels(first: 20) { nodes { id name } } creator { id name app } botActor { name type } history(first: 20) { nodes { id createdAt actor { id name app } botActor { name type } addedLabelIds removedLabelIds fromState { name type } toState { name type } fromAssignee { id name } fromAssigneeId toAssignee { id name } fromTitle toTitle updatedDescription } pageInfo { hasNextPage endCursor } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-10T09:00:00.000Z",
+            "page": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "botActor": null,
+                  "id": "e04c0de0-0000-4000-8000-000000000004",
+                  "identifier": "ENG-4",
+                  "title": "Slow search",
+                  "url": "https://linear.app/acme/issue/ENG-4/slow-search",
+                  "description": "Search takes seconds on large teams.",
+                  "createdAt": "2026-11-02T09:00:00.000Z",
+                  "updatedAt": "2026-12-10T10:00:00.000Z",
+                  "state": {
+                    "name": "In Progress",
+                    "type": "started"
+                  },
+                  "labels": {
+                    "nodes": []
+                  },
+                  "creator": {
+                    "id": "9ace0c0d-0000-4000-8000-000000000003",
+                    "name": "Grace Hopper",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a04a-0000-4000-8000-000000000008",
+                        "createdAt": "2026-12-10T10:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": {
+                          "name": "Done",
+                          "type": "completed"
+                        },
+                        "toState": {
+                          "name": "In Progress",
+                          "type": "started"
+                        },
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a04b-0000-4000-8000-000000000009",
+                        "createdAt": "2026-12-10T09:30:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": {
+                          "id": "9ace0c0d-0000-4000-8000-000000000003",
+                          "name": "Grace Hopper"
+                        },
+                        "fromAssigneeId": "9ace0c0d-0000-4000-8000-000000000003",
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a04b-0000-4000-8000-000000000009"
+                    }
+                  }
+                },
+                {
+                  "botActor": null,
+                  "id": "e09c0de0-0000-4000-8000-000000000009",
+                  "identifier": "ENG-9",
+                  "title": "Crash on empty export",
+                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
+                  "description": "Exporting an empty list crashes the app.",
+                  "createdAt": "2026-11-20T16:00:00.000Z",
+                  "updatedAt": "2026-12-11T09:30:00.000Z",
+                  "state": {
+                    "name": "Done",
+                    "type": "completed"
+                  },
+                  "labels": {
+                    "nodes": []
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a09b-0000-4000-8000-000000000007",
+                        "createdAt": "2026-12-11T09:30:00.000Z",
+                        "actor": {
+                          "id": "5005c0de-0000-4000-8000-000000000001",
+                          "name": "sous",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": {
+                          "name": "In Progress",
+                          "type": "started"
+                        },
+                        "toState": {
+                          "name": "Done",
+                          "type": "completed"
+                        },
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a09a-0000-4000-8000-000000000006",
+                        "createdAt": "2026-12-10T13:00:00.000Z",
+                        "actor": null,
+                        "botActor": {
+                          "name": "GitHub",
+                          "type": "integration"
+                        },
+                        "addedLabelIds": null,
+                        "removedLabelIds": [
+                          "1abe1b09-0000-4000-8000-000000000002"
+                        ],
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a090-0000-4000-8000-000000000005",
+                        "createdAt": "2026-12-01T08:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": [
+                          "1abe1b09-0000-4000-8000-000000000002"
+                        ],
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a090-0000-4000-8000-000000000005"
+                    }
+                  }
+                },
+                {
+                  "botActor": null,
+                  "id": "e12c0de0-0000-4000-8000-000000000012",
+                  "identifier": "ENG-12",
+                  "title": "Add dark mode",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                  "description": "The settings page needs a dark theme.",
+                  "createdAt": "2026-12-11T10:00:00.000Z",
+                  "updatedAt": "2026-12-11T15:00:00.000Z",
+                  "state": {
+                    "name": "Todo",
+                    "type": "unstarted"
+                  },
+                  "labels": {
+                    "nodes": [
+                      {
+                        "id": "1abe1500-0000-4000-8000-000000000001",
+                        "name": "sous"
+                      }
+                    ]
+                  },
+                  "creator": {
+                    "id": "ada0c0de-0000-4000-8000-000000000002",
+                    "name": "Ada Lovelace",
+                    "app": false
+                  },
+                  "history": {
+                    "nodes": [
+                      {
+                        "id": "4157a12c-0000-4000-8000-000000000003",
+                        "createdAt": "2026-12-11T15:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": "Dark mode",
+                        "toTitle": "Add dark mode",
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12b-0000-4000-8000-000000000002",
+                        "createdAt": "2026-12-11T12:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": null,
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": {
+                          "id": "9ace0c0d-0000-4000-8000-000000000003",
+                          "name": "Grace Hopper"
+                        },
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      },
+                      {
+                        "id": "4157a12a-0000-4000-8000-000000000001",
+                        "createdAt": "2026-12-11T11:00:00.000Z",
+                        "actor": {
+                          "id": "ada0c0de-0000-4000-8000-000000000002",
+                          "name": "Ada Lovelace",
+                          "app": false
+                        },
+                        "botActor": null,
+                        "addedLabelIds": [
+                          "1abe1500-0000-4000-8000-000000000001"
+                        ],
+                        "removedLabelIds": null,
+                        "fromState": null,
+                        "toState": null,
+                        "fromAssignee": null,
+                        "fromAssigneeId": null,
+                        "toAssignee": null,
+                        "fromTitle": null,
+                        "toTitle": null,
+                        "updatedDescription": null
+                      }
+                    ],
+                    "pageInfo": {
+                      "hasPreviousPage": false,
+                      "hasNextPage": false,
+                      "endCursor": "4157a12a-0000-4000-8000-000000000001"
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasPreviousPage": false,
+                "hasNextPage": false,
+                "endCursor": "e12c0de0-0000-4000-8000-000000000012"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousLabels($ids: [ID!]!) { issueLabels(first: 250, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id name } } }",
+          "variables": {
+            "ids": [
+              "1abe1b09-0000-4000-8000-000000000002"
+            ]
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "issueLabels": {
+              "nodes": [
+                {
+                  "id": "1abe1b09-0000-4000-8000-000000000002",
+                  "name": "bug"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/graphql",
+        "body": {
+          "query": "query SousComments($team: String!, $since: DateTimeOrDuration!, $upper: DateTimeOrDuration!, $page: String) { comments(last: 50, before: $page, orderBy: createdAt, filter: { createdAt: { gt: $since, lte: $upper }, issue: { team: { key: { eq: $team } } } }) { nodes { id body url createdAt user { id name app } botActor { name type } issue { id identifier title url state { name type } labels(first: 20) { nodes { id name } } } } pageInfo { hasPreviousPage endCursor } } }",
+          "variables": {
+            "team": "ENG",
+            "since": "2026-12-10T09:00:00.000Z",
+            "upper": "2026-12-11T15:00:00.000Z",
+            "page": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "comments": {
+              "nodes": [
+                {
+                  "id": "c0111e00-0000-4000-8000-000000000002",
+                  "body": "The run finished.\n\nReported by sous.",
+                  "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export#comment-c0111e00",
+                  "createdAt": "2026-12-11T09:45:00.000Z",
+                  "user": {
+                    "id": "5005c0de-0000-4000-8000-000000000001",
+                    "name": "sous",
+                    "app": false
+                  },
+                  "botActor": null,
+                  "issue": {
+                    "id": "e09c0de0-0000-4000-8000-000000000009",
+                    "identifier": "ENG-9",
+                    "title": "Crash on empty export",
+                    "url": "https://linear.app/acme/issue/ENG-9/crash-on-empty-export",
+                    "state": {
+                      "name": "Done",
+                      "type": "completed"
+                    },
+                    "labels": {
+                      "nodes": []
+                    }
+                  }
+                },
+                {
+                  "id": "c0111e00-0000-4000-8000-000000000001",
+                  "body": "I can take this.",
+                  "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode#comment-c0111e00",
+                  "createdAt": "2026-12-11T14:00:00.000Z",
+                  "user": {
+                    "id": "9ace0c0d-0000-4000-8000-000000000003",
+                    "name": "Grace Hopper",
+                    "app": false
+                  },
+                  "botActor": null,
+                  "issue": {
+                    "id": "e12c0de0-0000-4000-8000-000000000012",
+                    "identifier": "ENG-12",
+                    "title": "Add dark mode",
+                    "url": "https://linear.app/acme/issue/ENG-12/add-dark-mode",
+                    "state": {
+                      "name": "Todo",
+                      "type": "unstarted"
+                    },
+                    "labels": {
+                      "nodes": [
+                        {
+                          "id": "1abe1500-0000-4000-8000-000000000001",
+                          "name": "sous"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "pageInfo": {
+                "hasPreviousPage": false,
+                "hasNextPage": false,
+                "endCursor": "c0111e00-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [
+      {
+        "id": "4157a04b-0000-4000-8000-000000000009:unassigned",
+        "kind": "unassigned",
+        "item": "linear:ENG-4"
+      },
+      {
+        "id": "4157a04a-0000-4000-8000-000000000008:reopened",
+        "kind": "reopened",
+        "item": "linear:ENG-4"
+      },
+      {
+        "id": "4157a09a-0000-4000-8000-000000000006:unlabeled:1abe1b09-0000-4000-8000-000000000002",
+        "kind": "unlabeled",
+        "item": "linear:ENG-9"
+      },
+      {
+        "id": "4157a09b-0000-4000-8000-000000000007:closed",
+        "kind": "closed",
+        "item": "linear:ENG-9"
+      },
+      {
+        "id": "c0111e00-0000-4000-8000-000000000002:commented",
+        "kind": "commented",
+        "item": "linear:ENG-9"
+      },
+      {
+        "id": "e12c0de0-0000-4000-8000-000000000012:opened",
+        "kind": "opened",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "4157a12a-0000-4000-8000-000000000001:labeled:1abe1500-0000-4000-8000-000000000001",
+        "kind": "labeled",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "4157a12b-0000-4000-8000-000000000002:assigned",
+        "kind": "assigned",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "c0111e00-0000-4000-8000-000000000001:commented",
+        "kind": "commented",
+        "item": "linear:ENG-12"
+      },
+      {
+        "id": "4157a12c-0000-4000-8000-000000000003:updated",
+        "kind": "updated",
+        "item": "linear:ENG-12"
+      }
+    ],
+    "cursor": "2026-12-11T15:00:00.000Z"
+  }
+}

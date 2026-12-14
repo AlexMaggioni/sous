@@ -22,6 +22,8 @@ import type {
   Join,
   JoinApps,
   JoinQuery,
+  NotificationRequest,
+  NotificationSent,
   OpenRequest,
   Project,
   ReleaseRequest,
@@ -35,12 +37,18 @@ import type {
   TranscriptLine,
   TranscriptQuery,
 } from "./contract.js";
+import type { ConnectorCheckRequest, ConnectorReport, TriggerLogLine, TriggerLogQuery, TriggerLogView, TriggerRow, TriggersQuery, TriggersSwitch, TriggersSwitched, TriggerTest, TriggerTestRequest } from "./triggers.js";
 
 /** What the client gives fetch. */
 export interface FetchInit {
   method: string;
   headers: Record<string, string>;
   body?: string;
+  /**
+   * The most milliseconds the whole answer may take. httpFetch gives up after it, and after 300
+   * seconds when it is left out. The global fetch of Node.js and of browsers ignores it.
+   */
+  limit?: number;
 }
 
 /** What the client reads of fetch's answer. */
@@ -102,6 +110,24 @@ export interface CatalogCalls {
   mcp(name: string, query?: ProjectQuery): Promise<McpView>;
 }
 
+/** The calls of the triggers part, under /api/v1/triggers (triggers design 10). */
+export interface TriggerCalls {
+  /** The project's triggers, on or off, each with its problem and its last log line. */
+  list(query: TriggersQuery): Promise<TriggerRow[]>;
+  /** Turns triggers on for this machine. */
+  on(request: TriggersSwitch): Promise<TriggersSwitched>;
+  /** Turns triggers off. */
+  off(request: TriggersSwitch): Promise<TriggersSwitched>;
+  /** What a delivery would do. It starts and writes nothing. */
+  test(request: TriggerTestRequest): Promise<TriggerTest>;
+  /** Takes a delivery now through every check, and gives its line of the log. */
+  fire(request: TriggerTestRequest): Promise<TriggerLogLine>;
+  /** The delivery log, newest last, with each run's status now. */
+  log(query?: TriggerLogQuery): Promise<TriggerLogView[]>;
+  /** Runs the conformance kit on a connector folder and gives its report. A run of a slow connector can take minutes. */
+  checkConnector(request: ConnectorCheckRequest): Promise<ConnectorReport>;
+}
+
 /** The client: one method per call of design 9.3. */
 export interface Client {
   health(): Promise<Health>;
@@ -110,7 +136,7 @@ export interface Client {
     list(query?: RunsQuery): Promise<RunRow[]>;
     get(id: string): Promise<RunView>;
     events(id: string, query?: EventsQuery): Promise<EventView[]>;
-    /** Reads the run until it no longer runs, or until something in it waits for the person, and gives it. */
+    /** Reads the run until it no longer runs or waits in the queue, or until something in it waits for the person, and gives it. */
     wait(id: string, options?: WaitOptions): Promise<RunView>;
     tell(id: string, request: TellRequest): Promise<Empty>;
     approve(id: string, request?: ApproveRequest): Promise<Empty>;
@@ -134,6 +160,9 @@ export interface Client {
   projects(): Promise<Project[]>;
   /** The terminal apps that runs.open can open on this machine. */
   joinApps(): Promise<JoinApps>;
+  /** Sends a desktop notification, unless the person turned notifications off. */
+  notify(request: NotificationRequest): Promise<NotificationSent>;
+  triggers: TriggerCalls;
 }
 
 /** A query string from the fields that are set, with its "?", or "" for none. */
@@ -142,8 +171,24 @@ function queryOf(query: object | undefined): string {
   return pairs.length ? `?${pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`).join("&")}` : "";
 }
 
+/** The query of GET /runs, with each tag as its own tag=<key>=<value>. */
+function runsQueryOf(query: RunsQuery | undefined): string {
+  const { tags, ...rest } = query ?? {};
+  const plain = queryOf(rest);
+  const tagged = Object.entries(tags ?? {}).map(([key, value]) => `tag=${encodeURIComponent(`${key}=${value}`)}`);
+  if (!tagged.length) return plain;
+  return `${plain ? `${plain}&` : "?"}${tagged.join("&")}`;
+}
+
 /** The path of a call on run `id`. */
 const runPath = (id: string, call = "") => `/runs/${encodeURIComponent(id)}${call ? `/${call}` : ""}`;
+
+/**
+ * How long the client waits for check-connector: 60 minutes (triggers design 6.4, choice 44). The
+ * kit gives each call of the connector 60 seconds, and calls it once to describe and at most four
+ * times a case. The largest folder of recordings holds 14 cases, so 57 calls, plus a margin.
+ */
+const CHECK_CONNECTOR_MS = 60 * 60_000;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -153,9 +198,10 @@ export function createClient(options: ClientOptions): Client {
   const fetcher: Fetch = options.fetch ?? ((url, init) => (globalThis as unknown as { fetch: Fetch }).fetch(url, init));
 
   /** Sends one call and gives its answer, or throws a SousError. */
-  async function send(method: string, path: string, body?: unknown): Promise<FetchResponse> {
+  async function send(method: string, path: string, body?: unknown, limit?: number): Promise<FetchResponse> {
     const headers: Record<string, string> = { authorization: `Bearer ${options.token}` };
     const init: FetchInit = { method, headers };
+    if (limit !== undefined) init.limit = limit;
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -173,20 +219,22 @@ export function createClient(options: ClientOptions): Client {
     throw new SousError(response.status, sentence);
   }
 
-  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => JSON.parse(await (await send(method, path, body)).text()) as T;
+  const call = async <T>(method: string, path: string, body?: unknown, limit?: number): Promise<T> =>
+    JSON.parse(await (await send(method, path, body, limit)).text()) as T;
   const get = <T>(path: string) => call<T>("GET", path);
   const post = <T>(path: string, body: unknown = {}) => call<T>("POST", path, body);
 
   const runs: Client["runs"] = {
     start: (request) => post("/runs", request),
-    list: (query) => get(`/runs${queryOf(query)}`),
+    list: (query) => get(`/runs${runsQueryOf(query)}`),
     get: (id) => get(runPath(id)),
     events: (id, query) => get(`${runPath(id, "events")}${queryOf(query)}`),
     async wait(id, { every = 1000, timeout } = {}) {
       const end = timeout === undefined ? Infinity : Date.now() + timeout;
       for (;;) {
         const run = await runs.get(id);
-        if (run.status !== "running" || run.waits.length) return run;
+        // A queued run has not begun, so the wait goes on until it ends or waits on the person.
+        if (run.status !== "queued" && (run.status !== "running" || run.waits.length)) return run;
         if (Date.now() + every > end) throw new Error(`Run ${id} still runs after ${timeout} ms.`);
         await sleep(every);
       }
@@ -230,5 +278,15 @@ export function createClient(options: ClientOptions): Client {
     init: (request) => post("/init", request),
     projects: () => get("/projects"),
     joinApps: () => get("/join-apps"),
+    notify: (request) => post("/notifications", request),
+    triggers: {
+      list: (query) => get(`/triggers${queryOf(query)}`),
+      on: (request) => post("/triggers/on", request),
+      off: (request) => post("/triggers/off", request),
+      test: (request) => post("/triggers/test", request),
+      fire: (request) => post("/triggers/fire", request),
+      log: (query) => get(`/triggers/log${queryOf(query)}`),
+      checkConnector: (request) => call("POST", "/triggers/check-connector", request, CHECK_CONNECTOR_MS),
+    },
   };
 }

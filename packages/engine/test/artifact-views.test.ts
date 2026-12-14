@@ -11,7 +11,7 @@ import { entryArtifactViews, filesToRead, readArtifact, runArtifacts } from "../
 import { createEntry, entryDir, readEntry, recordEndedWith, type EntryFile } from "../src/entries.js";
 import { homePaths } from "../src/home.js";
 import type { Plan } from "../src/plan.js";
-import { startRun } from "../src/runs.js";
+import { startRun } from "../src/dispatch.js";
 import { runPaths, type RunPaths } from "../src/store.js";
 import { runView } from "../src/views.js";
 import { folder, write } from "./helpers/files.js";

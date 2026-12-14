@@ -49,7 +49,8 @@ header shows how.
 ## Inside
 
 The package depends on `@sous-run/engine`, which holds the server, the runs and the workflow
-reader, and on `@sous-run/sdk`, whose client every command calls. `skill/sous/` holds the skill an
+reader, on `@sous-run/sdk`, whose client every command calls, and on `@sous-run/triggers`, whose
+part `sous serve` gives the server. `skill/sous/` holds the skill an
 agent reads to drive `sous`. A packed `sous` also carries `view/`, the built page of
 `packages/view`, which `scripts/pack.mjs` copies in before the pack.
 
@@ -64,6 +65,7 @@ agent reads to drive `sous`. A packed `sous` also carries `view/`, the built pag
 | `src/join.ts` | `sous join`, which opens a step's session in this terminal |
 | `src/serve.ts` | `sous serve`, which runs the engine's server in this process with the page |
 | `src/mcp.ts` | `sous mcp`, the MCP server over stdio for an outside agent |
+| `src/triggers.ts` | `sous trigger list`, `on`, `off`, `test`, `fire` and `log`, and `sous connector check`, through the triggers part's calls |
 | `src/skill.ts` | `sous skill`: the copy of `skill/sous` in the skills folder of Claude Code and of Codex |
 | `src/show.ts` | what the commands print of the API's answers |
 | `src/home.ts` | what `sous` reads of the environment: its home, its command and version, and the calling agent |

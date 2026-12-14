@@ -1,0 +1,9 @@
+{
+  "verb": "receive",
+  "settings": { "project": "app" },
+  "secrets": { "TRACKER_HOOK_SECRET": "test-secret" },
+  "headers": { "x-tracker-signature": "sha256=00" },
+  "query": {},
+  "bodyText": "{\"id\": 8, \"type\": \"closed\", \"ticket\": 4, \"user\": \"ana\", \"at\": \"2026-12-13T11:05:00Z\"}",
+  "expect": { "accept": false }
+}

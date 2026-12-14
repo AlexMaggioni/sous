@@ -126,3 +126,72 @@ test("a run in a folder shows Works in with the folder, its home part as ~", asy
   expect(head).not.toHaveTextContent("Branch");
   expect(within(head).queryByRole("button", { name: "Copy the branch name" })).toBeNull();
 });
+
+test("a run with tags and attached files lists them in the meta line, with each file's about as its title", async () => {
+  const tagged: RunView = {
+    ...runViews["r-7k2m"]!,
+    id: "r-t4g5",
+    title: "Answer the Safari issue",
+    tags: { team: "web", kind: "bug" },
+    attached: [
+      { name: "issue.md", about: "The issue from the tracker.", path: "/home/me/.sous/runs/r-t4g5/attached/issue.md" },
+      { name: "log.txt", path: "/home/me/.sous/runs/r-t4g5/attached/log.txt" },
+    ],
+  };
+  const head = await headOf("r-t4g5", { ...runViews, "r-t4g5": tagged });
+  const meta = head.querySelector<HTMLElement>(".meta")!;
+  const tags = within(meta).getByText("Tags", { exact: false }).closest("span")!;
+  expect([...tags.querySelectorAll("b")].map((b) => b.textContent)).toEqual(["team: web", "kind: bug"]);
+  const files = within(meta).getByText("Attached", { exact: false }).closest("span")!;
+  expect([...files.querySelectorAll("b")].map((b) => [b.textContent, b.getAttribute("title")])).toEqual([
+    ["issue.md", "The issue from the tracker."],
+    ["log.txt", null],
+  ]);
+});
+
+test("a run with no tags and no attached files shows neither", async () => {
+  const plain = await headOf("r-8c1d");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Tags");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Attached");
+});
+
+test("a run with results shows each name with its value on the head, a URL as a link, and a result not saved yet as not yet", async () => {
+  const resulted: RunView = {
+    ...runViews["r-8c1d"]!,
+    id: "r-r3s1",
+    title: "Open the pull request",
+    results: [
+      { name: "pr_url", value: "https://github.com/o/r/pull/7" },
+      { name: "summary", value: "All checks pass." },
+      { name: "later" },
+    ],
+  };
+  const head = await headOf("r-r3s1", { ...runViews, "r-r3s1": resulted });
+  const meta = head.querySelector<HTMLElement>(".meta")!;
+  const results = within(meta).getByText("Results", { exact: false }).closest("span")!;
+  expect([...results.querySelectorAll(":scope > span")].map((one) => one.textContent)).toEqual(["pr_url: https://github.com/o/r/pull/7", ", summary: All checks pass.", ", later: not yet"]);
+  const link = within(results).getByRole("link", { name: "https://github.com/o/r/pull/7" });
+  expect(link).toHaveAttribute("href", "https://github.com/o/r/pull/7");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(within(results).queryAllByRole("link")).toHaveLength(1);
+});
+
+test("a run with no results shows none", async () => {
+  const plain = await headOf("r-8c1d");
+  expect(plain.querySelector(".meta")).not.toHaveTextContent("Results");
+});
+
+test("a result that is not a web address shows as text, never as a link, whatever its scheme", async () => {
+  const values = ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,<b>x</b>", "file:///etc/passwd", "https://two words.example"];
+  const resulted: RunView = {
+    ...runViews["r-8c1d"]!,
+    id: "r-r3s2",
+    title: "Open the pull request",
+    results: values.map((value, n) => ({ name: `r${n}`, value })),
+  };
+  const head = await headOf("r-r3s2", { ...runViews, "r-r3s2": resulted });
+  const results = within(head.querySelector<HTMLElement>(".meta")!).getByText("Results", { exact: false }).closest("span")!;
+  expect(within(results).queryAllByRole("link")).toHaveLength(0);
+  expect(results.querySelectorAll("a")).toHaveLength(0);
+  for (const value of values) expect(results).toHaveTextContent(value, { normalizeWhitespace: false });
+});

@@ -1,0 +1,53 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "CLICKUP_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "event": "taskAssigneeUpdated",
+    "history_items": [
+      {
+        "id": "2800789353868594410",
+        "type": 1,
+        "date": "1765621020000",
+        "field": "assignee_rem",
+        "parent_id": "901200001",
+        "data": {},
+        "source": null,
+        "user": {
+          "id": 81234567,
+          "username": "Dana Reyes",
+          "email": "dana@example.com"
+        },
+        "before": {
+          "id": 81234568,
+          "username": "Sam Lee",
+          "email": "sam@example.com"
+        },
+        "after": null
+      }
+    ],
+    "task_id": "86c1aaa01",
+    "webhook_id": "4b67ac88-e506-4a29-9d42-26e504e3435e"
+  },
+  "prove": {
+    "secret": "CLICKUP_WEBHOOK_SECRET",
+    "header": "x-signature",
+    "hmac": "sha256"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "2800789353868594410",
+        "kind": "unassigned",
+        "item": "clickup:86c1aaa01"
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "verb": "receive",
+  "settings": {},
+  "secrets": {
+    "STAND_IN_WEBHOOK_SECRET": "test-webhook-secret"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-standin-event": "opened"
+  },
+  "query": {},
+  "bodyText": "{\"id\":8,\"kind\":\"opened\",\"ticket\":{\"id\":2,\"title\":\"Bump the deps\",\"body\":\"\",\"state\":\"open\",\"labels\":[\"chore\"],\"assignee\":null},\"actor\":{\"name\":\"deps[bot]\",\"bot\":true},\"at\":\"2026-12-13T19:12:09.341Z\"}",
+  "prove": {
+    "secret": "STAND_IN_WEBHOOK_SECRET",
+    "header": "x-standin-signature",
+    "hmac": "sha256",
+    "prefix": "sha256="
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "8",
+        "kind": "opened",
+        "item": "stand-in:2",
+        "actor": {
+          "name": "deps[bot]",
+          "bot": true
+        },
+        "title": "Bump the deps",
+        "at": "2026-12-13T19:12:09.341Z",
+        "labels": [
+          "chore"
+        ],
+        "fields": {
+          "state": "open"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,182 @@
+part-1, 2026-12-13 17:33:58 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun (edcc285a)
+
+== slice-1/gate-1-clock.sh, run as /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/slice-1/gate-1-clock.sh 
+--   slice-1/gate-1-clock.sh is as committed at edcc285a
+--   slice-1/gate-1-clock.sh exited 0 after 68 s; its last lines:
+     | PASS gate 7: no problem lines: 0
+     | 
+     | gate-1-clock passed: 48 checks
+     | --   stopped the server 40637 on port 56945
+PASS [1] slice-1/gate-1-clock.sh exits 0 on this head
+PASS [7] slice-1/gate-1-clock.sh exits 0 on this head
+--   gate-1-clock: 48 PASS and 0 FAIL lines, log /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/docs/proof/triggers/part-1/gate-1-clock.log
+
+== slice-2/gate-5-webhook.sh, run as /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/slice-2/gate-5-webhook.sh GATES=all
+--   slice-2/gate-5-webhook.sh is as committed at edcc285a
+--   slice-2/gate-5-webhook.sh exited 0 after 6 s; its last lines:
+     |      [4.2] 37 passed, 0 failed, counted for the exit
+     |      [4.3] 4 passed, 0 failed, counted for the exit
+     | gate-5-webhook passed: the checks of all all passed (0 of 148 checks failed in all, in: none)
+     | --   stopped the server 49173 on port 57042
+PASS [5] slice-2/gate-5-webhook.sh exits 0 on this head
+PASS [7] slice-2/gate-5-webhook.sh exits 0 on this head
+--   gate-5-webhook: 148 PASS and 0 FAIL lines, log /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/docs/proof/triggers/part-1/gate-5-webhook.log
+
+== slice-3/gate-4-queue.sh, run as /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/slice-3/gate-4-queue.sh 
+--   slice-3/gate-4-queue.sh is as committed at edcc285a
+--   slice-3/gate-4-queue.sh exited 0 after 16 s; its last lines:
+     | == processes left
+     | PASS [setup] no process this script started is left: none
+     | 
+     | gate-4-queue passed: 150 checks
+PASS [4] slice-3/gate-4-queue.sh exits 0 on this head
+PASS [7] slice-3/gate-4-queue.sh exits 0 on this head
+--   gate-4-queue: 150 PASS and 0 FAIL lines, log /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/docs/proof/triggers/part-1/gate-4-queue.log
+
+== slice-4/gate-2-3-6-standin.sh, run as /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/slice-4/gate-2-3-6-standin.sh 
+--   slice-4/gate-2-3-6-standin.sh is as committed at edcc285a
+--   slice-4/gate-2-3-6-standin.sh exited 0 after 136 s; its last lines:
+     | PASS [setup] no process the script started is left (server 64310, service 54887, workers, connector calls): none
+     | 
+     | gate-2-3-6-standin passed: 188 checks
+     | --   no process the script started is left
+PASS [2] slice-4/gate-2-3-6-standin.sh exits 0 on this head
+PASS [3] slice-4/gate-2-3-6-standin.sh exits 0 on this head
+PASS [5] slice-4/gate-2-3-6-standin.sh exits 0 on this head
+PASS [6] slice-4/gate-2-3-6-standin.sh exits 0 on this head
+PASS [7] slice-4/gate-2-3-6-standin.sh exits 0 on this head
+--   gate-2-3-6-standin: 188 PASS and 0 FAIL lines, log /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/docs/proof/triggers/part-1/gate-2-3-6-standin.log
+
+== part-1.sh's own world: a webhook, the stand-in's receive and the stand-in's poll, on trunk
+--   world /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa5-part1.wGZcnp/world, server port 57830, project hash 7693ae88
+PASS [setup] the two ticket services listen: A at http://127.0.0.1:57831 (polled), B at http://127.0.0.1:57832 (posts to http://127.0.0.1:57830/hooks/7693ae88/standin-hook)
+PASS [setup] the remote's default branch: trunk
+PASS [setup] the project is one commit behind trunk: d88a0bce5437556f89f0546bf810bcaa182b38b4
+PASS [setup] sous serve answers on the world's port: http://127.0.0.1:57830
+PASS [setup] sous trigger on --all exits 0: 0
+     | hook is on.
+     | standin-hook is on.
+     | standin-poll is on.
+PASS [setup] the webhook's address: http://127.0.0.1:57830/hooks/7693ae88/hook
+--   sous trigger list --json gives standin-hook the address 'http://127.0.0.1:57830/hooks/7693ae88/standin-hook'; service B posts to http://127.0.0.1:57830/hooks/7693ae88/standin-hook
+PASS [setup] standin-poll wrote its baseline line
+
+== the generic webhook
+     POST /hooks/7693ae88/hook -> HTTP 202 {"outcome":"started","run":"20261213-173747-d79a"}
+PASS [1] webhook w-1, signed: HTTP status: 202
+PASS [1] webhook w-1, signed: outcome started
+PASS [1] webhook w-1, signed: new runs: 1
+     POST /hooks/7693ae88/hook -> HTTP 202 {"outcome":"duplicate"}
+PASS [5] webhook w-1 again, the same body: HTTP status: 202
+PASS [5] webhook w-1 again, the same body: outcome: duplicate
+PASS [5] webhook w-1 again, the same body: new runs: 0
+     POST /hooks/7693ae88/hook -> HTTP 202 {"outcome":"bot"}
+PASS [5] webhook w-3, from a bot: HTTP status: 202
+PASS [5] webhook w-3, from a bot: outcome: bot
+PASS [5] webhook w-3, from a bot: new runs: 0
+     POST /hooks/7693ae88/hook -> HTTP 401 {"outcome":"refused"}
+PASS [5] webhook w-4, signed with another secret: HTTP status: 401
+PASS [5] webhook w-4, signed with another secret: outcome: refused
+PASS [5] webhook w-4, signed with another secret: new runs: 0
+     POST /hooks/7693ae88/hook -> HTTP 401 {"outcome":"refused"}
+PASS [5] webhook w-5, no signature: HTTP status: 401
+PASS [5] webhook w-5, no signature: outcome: refused
+PASS [5] webhook w-5, no signature: new runs: 0
+
+== the stand-in's receive: service B posts each event, signed, to the stand-in hook trigger
+--   ticket 1 opened by alex: service B's event 1, new runs 0
+--   ticket 1 labeled go by alex: service B's event 2, new runs 1
+PASS [1] service B's event 2 (labeled go) started one run: 1
+--   ticket 2 opened by alex: service B's event 3, new runs 0
+--   ticket 2 labeled go by helper[bot]: service B's event 4, new runs 0
+PASS [5] a stand-in label by helper[bot], through the connector's receive, starts nothing: 0
+PASS [5] the body sent again is service B's event 2: 2
+     POST /hooks/7693ae88/standin-hook -> HTTP 202 {"deliveries":[{"id":"2","outcome":"duplicate"}]}
+PASS [5] stand-in event 2 sent again to the connector's receive: HTTP status: 202
+PASS [5] stand-in event 2 sent again to the connector's receive: outcome: duplicate
+PASS [5] stand-in event 2 sent again to the connector's receive: new runs: 0
+     POST /hooks/7693ae88/standin-hook -> HTTP 401 {"outcome":"refused"}
+PASS [5] a stand-in labeled event signed with another secret: HTTP status: 401
+PASS [5] a stand-in labeled event signed with another secret: outcome: refused
+PASS [5] a stand-in labeled event signed with another secret: new runs: 0
+     POST /hooks/7693ae88/standin-hook -> HTTP 401 {"outcome":"refused"}
+PASS [5] a stand-in labeled event with no signature: HTTP status: 401
+PASS [5] a stand-in labeled event with no signature: outcome: refused
+PASS [5] a stand-in labeled event with no signature: new runs: 0
+PASS [setup] service B wrote no failed webhook: 0
+
+== the stand-in's poll: service A, polled every 10 seconds
+PASS [1] the poll took service A's event 2 (labeled go) within 40 seconds: run 20261213-173757-2648
+
+== gate 1: each run starts from trunk
+PASS [1] hook delivery w-1: exactly one run is tagged with it: 20261213-173747-d79a
+PASS [1] hook delivery w-1: run 20261213-173747-d79a ends done (sous wait exit code): 0
+PASS [1] hook delivery w-1: run 20261213-173747-d79a's startCommit is trunk of the remote: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] hook delivery w-1: run 20261213-173747-d79a's startCommit is not the project folder's HEAD: '40d12812a484f6733e3130a2baaa38b11eb59116' is not 'd88a0bce5437556f89f0546bf810bcaa182b38b4'
+PASS [1] hook delivery w-1: the step saw trunk at HEAD: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] hook delivery w-1: the run's event.json is the delivery: w-1
+PASS [1] standin-hook delivery 2: exactly one run is tagged with it: 20261213-173747-25ec
+PASS [1] standin-hook delivery 2: run 20261213-173747-25ec ends done (sous wait exit code): 0
+PASS [1] standin-hook delivery 2: run 20261213-173747-25ec's startCommit is trunk of the remote: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] standin-hook delivery 2: run 20261213-173747-25ec's startCommit is not the project folder's HEAD: '40d12812a484f6733e3130a2baaa38b11eb59116' is not 'd88a0bce5437556f89f0546bf810bcaa182b38b4'
+PASS [1] standin-hook delivery 2: the step saw trunk at HEAD: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] standin-hook delivery 2: the run's event.json is the delivery: 2
+PASS [1] standin-poll delivery 2: exactly one run is tagged with it: 20261213-173757-2648
+PASS [1] standin-poll delivery 2: run 20261213-173757-2648 ends done (sous wait exit code): 0
+PASS [1] standin-poll delivery 2: run 20261213-173757-2648's startCommit is trunk of the remote: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] standin-poll delivery 2: run 20261213-173757-2648's startCommit is not the project folder's HEAD: '40d12812a484f6733e3130a2baaa38b11eb59116' is not 'd88a0bce5437556f89f0546bf810bcaa182b38b4'
+PASS [1] standin-poll delivery 2: the step saw trunk at HEAD: 40d12812a484f6733e3130a2baaa38b11eb59116
+PASS [1] standin-poll delivery 2: the run's event.json is the delivery: 2
+PASS [1] the project folder's HEAD did not move: d88a0bce5437556f89f0546bf810bcaa182b38b4
+PASS [1] runs in all: one per started delivery: 3
+
+== gate 7: a line for every delivery this script sent
+PASS [7] sous trigger log exits 0: 0
+PASS [7] hook: lines in the log: 5
+PASS [7] hook, webhook w-1: the line's outcome, delivery and run: started w-1 20261213-173747-d79a
+PASS [7] hook, webhook w-1 again: the line's outcome, delivery and run: duplicate w-1 
+PASS [7] hook, webhook w-3 from a bot: the line's outcome, delivery and run: bot w-3 
+PASS [7] hook, webhook w-4 with a bad signature: the line's outcome and run: refused 
+PASS [7] hook, webhook w-5 with no signature: the line's outcome and run: refused 
+PASS [7] standin-hook: lines in the log: 7
+PASS [7] standin-hook, stand-in event 1, opened: the line's outcome, delivery and run: filtered 1 
+PASS [7] standin-hook, stand-in event 2, labeled go: the line's outcome, delivery and run: started 2 20261213-173747-25ec
+PASS [7] standin-hook, stand-in event 3, opened: the line's outcome, delivery and run: filtered 3 
+PASS [7] standin-hook, stand-in event 4, labeled go by helper[bot]: the line's outcome, delivery and run: bot 4 
+PASS [7] standin-hook, stand-in event 2 again: the line's outcome, delivery and run: duplicate 2 
+PASS [7] standin-hook, stand-in event 900 with a bad signature: the line's outcome and run: refused 
+PASS [7] standin-hook, stand-in event 901 with no signature: the line's outcome and run: refused 
+PASS [7] standin-poll: lines in the log: 2
+PASS [7] standin-poll, service A event 1, opened: the line's outcome, delivery and run: filtered 1 
+PASS [7] standin-poll, service A event 2, labeled go: the line's outcome, delivery and run: started 2 20261213-173757-2648
+PASS [7] lines with error or problem: 0
+PASS [7] the log holds the deliveries sent and the one baseline, nothing more: 15
+PASS [7] the secret hook-... is in no log line, run file, server output or evidence
+PASS [7] the secret standin-... is in no log line, run file, server output or evidence
+PASS [7] the secret standin-... is in no log line, run file, server output or evidence
+PASS [7] the secret whsec-... is in no log line, run file, server output or evidence
+--   stopped process 76580
+--   stopped process 76466
+--   stopped process 76490
+
+== slice-5/kit.sh
+--   slice-5/kit.sh exited 0; its last lines:
+     | kit passed: 203 checks
+     | --   stopped the server 79932
+     | --   no process the script started is left
+PASS [kit] slice-5/kit.sh exits 0
+
+== part 1, gate by gate
+gate 1  PASS  47 checks (gate-1-clock 22, part-1.sh 25)
+gate 2  PASS  28 checks (gate-2-3-6-standin 28)
+gate 3  PASS  17 checks (gate-2-3-6-standin 17)
+gate 4  PASS  49 checks (gate-4-queue 49)
+gate 5  PASS  55 checks (gate-2-3-6-standin 7, gate-5-webhook 25, part-1.sh 23)
+gate 6  PASS  39 checks (gate-2-3-6-standin 39)
+gate 7  PASS  231 checks (gate-1-clock 14, gate-2-3-6-standin 68, gate-4-queue 51, gate-5-webhook 74, part-1.sh 24)
+the kit  PASS  204 checks (kit.sh 204)
+beside the gates: 151 checks of the slice scripts' setup and design sections, 0 failed; part-1.sh setup failures: 0
+
+part-1 passed
+--   no process the script started is left

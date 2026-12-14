@@ -6,7 +6,8 @@
 // file and nothing is sent. The runs that are there when the watch starts notify only what happens
 // after it. A look takes no run's lock. The worker's end writes the status event before the
 // record's result, so a look reads the record first and leaves a done event that the record does
-// not show yet to the next look.
+// not show yet to the next look. POST /notifications sends one of its own through sendNotice
+// (triggers design 8.7).
 
 import type { EventView } from "@sous-run/sdk";
 import { execFile } from "node:child_process";
@@ -39,8 +40,12 @@ const firstLine = (text: string | undefined): string => plain(text ?? "").trim()
 /** Text in an AppleScript string, its backslashes and quotes escaped. */
 const scriptText = (text: string) => `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
-/** Sends one notification, or appends it to SOUS_NOTIFY_LOG. A machine with no way to show it shows nothing. */
-function send(notice: Notice): void {
+/**
+ * Sends one notification, or appends it to SOUS_NOTIFY_LOG as a JSON line of its fields. A machine
+ * with no way to show it shows nothing. It does not read the `notifications` setting: its caller
+ * asks notificationsOn first. POST /notifications sends one with a title and a text only.
+ */
+export function sendNotice(notice: Pick<Notice, "title" | "text"> & Partial<Notice>): void {
   const log = keptEnv(["SOUS_NOTIFY_LOG"]).SOUS_NOTIFY_LOG;
   if (log) {
     appendFileSync(log, `${JSON.stringify(notice)}\n`);
@@ -63,7 +68,7 @@ function noticeOf(home: HomePaths, id: string, event: Extract<EventView, { kind:
 }
 
 /** Whether config.json leaves notifications on. A config that does not read leaves them on. */
-function notificationsOn(home: HomePaths): boolean {
+export function notificationsOn(home: HomePaths): boolean {
   try {
     return readConfig(home).notifications;
   } catch {
@@ -99,7 +104,7 @@ export function watchRuns(home: HomePaths): { look(): Notice[] } {
       for (const event of events) {
         if (event.kind !== "status" || event.frame !== "" || !NOTIFY.has(event.status) || !on) continue;
         const notice = noticeOf(home, record.id, event);
-        send(notice);
+        sendNotice(notice);
         notices.push(notice);
       }
       known.set(record.id, { seq: events.at(-1)?.seq ?? before?.seq ?? 0, status: record.status });

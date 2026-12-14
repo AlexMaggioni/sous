@@ -1,0 +1,85 @@
+{
+  "verb": "poll",
+  "settings": { "project": "acme/app" },
+  "secrets": { "GITLAB_TOKEN": "test-token" },
+  "cursor": null,
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/issues?order_by=updated_at&sort=desc&per_page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 1001,
+            "iid": 1,
+            "project_id": 42,
+            "title": "Old issue",
+            "description": "Made before the trigger.",
+            "state": "opened",
+            "labels": ["triage"],
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "created_at": "2026-12-10T08:59:00.000Z",
+            "updated_at": "2026-12-10T09:00:00.000Z",
+            "web_url": "https://gitlab.com/acme/app/-/issues/1"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=issue&per_page=100&page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 200,
+            "project_id": 42,
+            "action_name": "opened",
+            "target_id": 1001,
+            "target_iid": 1,
+            "target_type": "Issue",
+            "author_id": 7,
+            "target_title": "Old issue",
+            "created_at": "2026-12-10T08:59:00.000Z",
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          }
+        ]
+      }
+    },
+    {
+      "request": { "method": "GET", "path": "/projects/acme%2Fapp/events?target_type=note&per_page=100&page=1" },
+      "response": {
+        "status": 200,
+        "body": [
+          {
+            "id": 199,
+            "project_id": 42,
+            "action_name": "commented on",
+            "target_id": 500,
+            "target_iid": 500,
+            "target_type": "Note",
+            "author_id": 7,
+            "target_title": null,
+            "created_at": "2026-12-10T08:58:30.000Z",
+            "note": {
+              "id": 500,
+              "body": "An old comment.",
+              "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+              "created_at": "2026-12-10T08:58:30.000Z",
+              "system": false,
+              "noteable_id": 1001,
+              "noteable_type": "Issue",
+              "noteable_iid": 1
+            },
+            "author": { "id": 7, "name": "Dana Ruiz", "username": "dana" },
+            "author_username": "dana"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "deliveries": [],
+    "cursor": "{\"issue\":200,\"note\":199,\"issues\":\"2026-12-10T09:00:00.000Z\",\"read\":[],\"labels\":\"2026-12-10T09:00:00.000Z\",\"seen\":[]}"
+  }
+}

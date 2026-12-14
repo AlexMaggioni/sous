@@ -1,0 +1,470 @@
+gate-2-3-6-standin-pass-2, 2026-12-13 17:40:28 EST
+code: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun (edcc285a)
+world: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-standin.Fj7yk0, server port 59107
+--   the ticket service, pid 4907, at http://127.0.0.1:59108
+PASS [setup] the remote's default branch: trunk
+PASS [setup] the project's origin: /private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-standin.Fj7yk0/remote.git
+--   triggers.yaml:
+       triggers:
+         quick:
+           connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in
+           settings:
+             api: http://127.0.0.1:59108
+           secrets: [STAND_IN_TOKEN]
+           poll: 10s
+           when:
+             kind: labeled
+             fields.label: go
+           workflow: quick
+           inputs: {}
+           report:
+             to: source
+             link: pr_url
+         gated:
+           connector: /Users/alexmaggioni/.paradev/worktrees/sous/2a-qa5-rerun/test/connectors/stand-in
+           settings:
+             api: http://127.0.0.1:59108
+           secrets: [STAND_IN_TOKEN]
+           poll: 10s
+           when:
+             kind: labeled
+             fields.label: gate
+           workflow: gated
+           report: source
+PASS [setup] the server answers on its own port: http://127.0.0.1:59107
+PASS [setup] server.json names the server this script started: 4991
+--   sous serve, pid 4991, at http://127.0.0.1:59107
+PASS [setup] sous check of both workflows exits 0 (No problems. No problems.): 0
+
+== sous trigger on --all
+quick is on.
+gated is on.
+PASS [setup] sous trigger on --all exits 0: 0
+PASS [setup] on.json lists both triggers: gated quick
+PASS [setup] both triggers polled their baseline within 40 seconds
+     {"trigger":"quick","outcome":"baseline","why":"The first poll set the cursor and skipped 0 deliveries."}
+     {"trigger":"gated","outcome":"baseline","why":"The first poll set the cursor and skipped 0 deliveries."}
+PASS [setup] the service has no event before the proof's: 0
+
+== gate 2: a labeled ticket starts one run, which receives event.json and reports
+--   ticket 1 labeled go by alex: event 2, its run holds until released
+PASS [2] quick took event 2 within 40 seconds
+--   log line: {"at":"2026-12-13T22:40:41.241Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-standin.Fj7yk0/project","trigger":"quick","outcome":"started","delivery":"2","item":"stand-in:1","title":"Fix the login page","run":"20261213-174041-2059","status":"running"}
+PASS [2] event 2: outcome: started
+PASS [2] runs of ticket 1's delivery: 20261213-174041-2059
+PASS [2] runs tagged with the item stand-in:1: 20261213-174041-2059
+PASS [2] ticket 1 got a report within 10 seconds of the log line, while its run holds
+PASS [2] ticket 1's reports while run 20261213-174041-2059 works: started only: ["The run started."]
+PASS [2] run 20261213-174041-2059 still works when ticket 1 has its started report: running
+--   released run 20261213-174041-2059
+{"id":"20261213-174041-2059","status":"done","reason":null}
+PASS [2] run 20261213-174041-2059 ends done (sous wait exit code): 0
+PASS [2] run 20261213-174041-2059 status: done
+PASS [2] the run's step read $SOUS_ATTACHED/event.json and copied it
+--   event.json: {"id":"2","source":"stand-in","kind":"labeled","item":"stand-in:1","actor":{"name":"alex","bot":false},"title":"Fix the login page","link":"http://127.0.0.1:59108/tickets/1","at":"2026-12-13T22:40:30.908Z","labels":["go"],"fields":{"state":"open","label":"go"}}
+PASS [2] event.json id is the service's event id: 2
+PASS [2] event.json source: stand-in
+PASS [2] event.json kind: labeled
+PASS [2] event.json item names the ticket: stand-in:1
+PASS [2] event.json fields.label: go
+PASS [2] event.json actor: {"name":"alex","bot":false}
+PASS [2] event.json title: Fix the login page
+PASS [2] event.json labels: ["go"]
+PASS [2] event.json at is an ISO time: 2026-12-13T22:40:30.908Z
+PASS [2] event.json raw is the service's event: [2,"labeled","go",1]
+PASS [2] the run's attached file event.json is the delivery the log names (sous.delivery tag): 2
+PASS [2] the run's results give pr_url: ["https://example.test/results/1"]
+PASS [7.0] run 20261213-174041-2059's status events: it began at once, with no running event: done
+PASS [2] ticket 1 got two reports within 30 seconds
+--   ticket 1's comments: ["The run started.","The run is done.\n\nhttps://example.test/results/1"]
+PASS [2] ticket 1's reports: started, then done with the result link, and no other: ["The run started.","The run is done.\n\nhttps://example.test/results/1"]
+PASS [2] the reports were posted by sous[bot]: sous[bot]
+--   run 20261213-174041-2059: createdAt 2026-12-13T22:40:41.227Z, started comment at 2026-12-13T22:40:42.105Z, endedAt 2026-12-13T22:40:42.202Z: started came 878 ms after the run started
+PASS [2] run 20261213-174041-2059's started report came 878 ms after it started, within 5000 ms
+PASS [2] run 20261213-174041-2059's started report (2026-12-13T22:40:42.105Z) came before the run ended (2026-12-13T22:40:42.202Z)
+
+== gate 3: a run at an approval gives the waiting report and a desktop notification
+--   ticket 2 labeled gate by alex: event 6
+PASS [3] gated took event 6 within 40 seconds
+--   log line: {"at":"2026-12-13T22:40:52.240Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-standin.Fj7yk0/project","trigger":"gated","outcome":"started","delivery":"6","item":"stand-in:2","title":"Review the billing change","run":"20261213-174052-07ed","status":"waiting"}
+PASS [3] event 6: outcome: started
+PASS [3] runs of ticket 2's delivery: 20261213-174052-07ed
+PASS [3] run 20261213-174052-07ed reached the approval and waits
+--   run 20261213-174052-07ed's waits: [{"kind":"approval","entry":"gate.1","text":"Check the ticket before the script runs."}]
+PASS [3] ticket 2 got two reports within 30 seconds
+PASS [3] a notification of run 20261213-174052-07ed's wait is in SOUS_NOTIFY_LOG
+--   ticket 2's comments: ["The run started.","Check the ticket before the script runs."]
+PASS [3] ticket 2's reports: started, then waiting with the approval's text: ["The run started.","Check the ticket before the script runs."]
+--   the notification: {"run":"20261213-174052-07ed","status":"waiting","title":"gated: Review the billing change","text":"Check the ticket before the script runs."}
+PASS [3] one notification of the wait: 1
+PASS [3] the notification's title and text: gated: Review the billing change | Check the ticket before the script runs.
+-- sous approve 20261213-174052-07ed
+Chose the exit approve at gate.1.
+PASS [3] sous approve exits 0: 0
+{"id":"20261213-174052-07ed","status":"done","reason":null}
+PASS [3] run 20261213-174052-07ed ends done after the approval (sous wait exit code): 0
+PASS [3] ticket 2 got its third report within 30 seconds
+--   ticket 2's comments: ["The run started.","Check the ticket before the script runs.","The run is done."]
+PASS [3] ticket 2's reports: started, waiting, then done: ["The run started.","Check the ticket before the script runs.","The run is done."]
+--   run 20261213-174052-07ed: createdAt 2026-12-13T22:40:52.227Z, started comment at 2026-12-13T22:40:53.117Z, endedAt 2026-12-13T22:41:03.757Z: started came 890 ms after the run started
+PASS [3] run 20261213-174052-07ed's started report came 890 ms after it started, within 5000 ms
+PASS [3] run 20261213-174052-07ed's started report (2026-12-13T22:40:53.117Z) came before the run ended (2026-12-13T22:41:03.757Z)
+
+== gate 5 (stand-in): a label by a [bot] account starts nothing, and the log says why
+--   ticket 3 labeled go by helper[bot]: event 11
+PASS [5] quick took event 11 within 40 seconds
+--   log line: {"at":"2026-12-13T22:41:14.159Z","project":"/private/var/folders/5t/9bc4mrss4qx8rxmkdn1sy_1r0000gn/T/sous-qa4-standin.Fj7yk0/project","trigger":"quick","outcome":"bot","delivery":"11","item":"stand-in:3","title":"A ticket a bot labels","why":"helper[bot] is a bot."}
+PASS [5] event 11: outcome and why: bot: helper[bot] is a bot.
+PASS [5] event 11: no run in the line: none
+PASS [5] runs tagged with the item stand-in:3: 
+PASS [5] ticket 3 has no report: []
+
+== gate 6: a run in flight when the server stops
+--   ticket 4 labeled go by alex: event 13, its run holds until released
+PASS [6] quick took event 13 within 40 seconds
+--   run 20261213-174125-d8de
+PASS [7.0] ticket 4 got a report within 10 seconds of the log line, while its run holds
+PASS [7.0] ticket 4's reports while run 20261213-174125-d8de works: started only: ["The run started."]
+PASS [7.0] run 20261213-174125-d8de's status events while it works: none, of 1 events: 0
+PASS [6] run 20261213-174125-d8de works when the server stops: running
+PASS [6] both triggers took every event up to 14 before the stop
+--   before the stop: service event 14, 30 log lines
+
+== gate 6: stop the server the clean way
+The sous server at http://127.0.0.1:59107 is stopped. Its runs go on.
+PASS [6] sous serve --stop exits 0: 0
+PASS [6] the server process 4991 is gone
+PASS [6] nothing answers on port 59107
+PASS [6] server.json is removed
+PASS [6] no child of the server and no connector call is left: none
+--   the worker of run 20261213-174125-d8de goes on: pid 13141
+
+== gate 6: while the server is down
+--   released run 20261213-174125-d8de
+PASS [6] run 20261213-174125-d8de ended done while the server was down (run.json)
+PASS [7.0] ticket 4 has only its started report while the server is down: ["The run started."]
+--   tickets 5 and 6 labeled go: events 16 and 18
+PASS [6] a label ticket 1 has already makes no new event on the service: 18
+--   ticket 1 lost go (event 19) and got it again (event 20)
+--   the runs of tickets 5, 6 and 1 will hold until released
+     {"id":15,"kind":"opened","label":null,"ticket":5,"actor":"alex"}
+     {"id":16,"kind":"labeled","label":"go","ticket":5,"actor":"alex"}
+     {"id":17,"kind":"opened","label":null,"ticket":6,"actor":"alex"}
+     {"id":18,"kind":"labeled","label":"go","ticket":6,"actor":"alex"}
+     {"id":19,"kind":"unlabeled","label":"go","ticket":1,"actor":"alex"}
+     {"id":20,"kind":"labeled","label":"go","ticket":1,"actor":"alex"}
+
+== gate 6: the server starts again on the same sous home
+PASS [6] sous serve answered again on port 59107
+--   sous serve, pid 15013
+PASS [6] the triggers stay on after the restart: gated quick
+PASS [6] both triggers took every event made while down, up to 20, within 45 seconds
+PASS [6] event 16 (ticket 5 labeled while down): exactly one run: 1
+PASS [6] event 16: the log line's outcome and run: started 20261213-174139-5bb9
+PASS [6] event 18 (ticket 6 labeled while down): exactly one run: 1
+PASS [6] event 18: the log line's outcome and run: started 20261213-174139-1172
+PASS [6] event 20 (ticket 1 labeled while down): exactly one run: 1
+PASS [6] event 20: the log line's outcome and run: started 20261213-174139-536a
+PASS [7.0] ticket 5 got the started report of run 20261213-174139-5bb9 within 10 seconds, while it holds
+--   ticket 5 while run 20261213-174139-5bb9 works: ["The run started."]
+PASS [7.0] run 20261213-174139-5bb9 still works when ticket 5 has its started report: running
+PASS [7.0] ticket 6 got the started report of run 20261213-174139-1172 within 10 seconds, while it holds
+--   ticket 6 while run 20261213-174139-1172 works: ["The run started."]
+PASS [7.0] run 20261213-174139-1172 still works when ticket 6 has its started report: running
+PASS [7.0] ticket 1 got the started report of run 20261213-174139-536a within 10 seconds, while it holds
+--   ticket 1 while run 20261213-174139-536a works: ["The run started.","The run is done.\n\nhttps://example.test/results/1","The run started."]
+PASS [7.0] run 20261213-174139-536a still works when ticket 1 has its started report: running
+PASS [7.0] ticket 5 while its run works: started only: ["The run started."]
+PASS [7.0] ticket 6 while its run works: started only: ["The run started."]
+PASS [7.0] ticket 1 while its second run works: the first run's two reports, then started: ["The run started.","The run is done.\n\nhttps://example.test/results/1","The run started."]
+--   released the runs of tickets 5, 6 and 1
+PASS [6] run 20261213-174139-5bb9 ends done (sous wait exit code): 0
+PASS [6] run 20261213-174139-1172 ends done (sous wait exit code): 0
+PASS [6] run 20261213-174139-536a ends done (sous wait exit code): 0
+PASS [6] baseline lines after the restart: still the first two only: 2
+
+== gate 6: three more polls, then nothing twice
+PASS [7] both triggers took every event up to 27
+PASS [6] no event made after the last quiet poll: 27
+PASS [6] event 2 (ticket 1, quick): one run at the end: 1
+PASS [6] event 6 (ticket 2, gated): one run at the end: 1
+PASS [6] event 13 (ticket 4, quick): one run at the end: 1
+PASS [6] event 16 (ticket 5, quick): one run at the end: 1
+PASS [6] event 18 (ticket 6, quick): one run at the end: 1
+PASS [6] event 20 (ticket 1, quick): one run at the end: 1
+PASS [6] runs of quick at the end: tickets 1, 4, 5, 6 and 1 again: 5
+PASS [6] runs of gated at the end: 20261213-174052-07ed
+PASS [6] runs of ticket 1: one before the stop and one after: 2
+
+== reports at the end (design 7: a restart neither loses nor repeats one)
+--   ticket 1: ["The run started.","The run is done.\n\nhttps://example.test/results/1","The run started.","The run is done.\n\nhttps://example.test/results/1"]
+--   ticket 2: ["The run started.","Check the ticket before the script runs.","The run is done."]
+--   ticket 3: []
+--   ticket 4: ["The run started.","The run is done.\n\nhttps://example.test/results/4"]
+--   ticket 5: ["The run started.","The run is done.\n\nhttps://example.test/results/5"]
+--   ticket 6: ["The run started.","The run is done.\n\nhttps://example.test/results/6"]
+PASS [6] ticket 1: started, done, then started, done of its run after the restart: ["The run started.","The run is done.\n\nhttps://example.test/results/1","The run started.","The run is done.\n\nhttps://example.test/results/1"]
+PASS [6] ticket 2: started, waiting, done, none repeated: ["The run started.","Check the ticket before the script runs.","The run is done."]
+PASS [5] ticket 3: no report: []
+PASS [7.0] run 20261213-174125-d8de's status events at the end: it began at once, with no running event: done
+PASS [7.0] ticket 4, whose run ended while the server was down: started once, then done once: ["The run started.","The run is done.\n\nhttps://example.test/results/4"]
+PASS [6] ticket 5: started, then done: ["The run started.","The run is done.\n\nhttps://example.test/results/5"]
+PASS [6] ticket 6: started, then done: ["The run started.","The run is done.\n\nhttps://example.test/results/6"]
+--   run 20261213-174125-d8de: createdAt 2026-12-13T22:41:25.299Z, started comment at 2026-12-13T22:41:26.180Z, endedAt 2026-12-13T22:41:37.780Z: started came 881 ms after the run started
+PASS [7.0] run 20261213-174125-d8de's started report came 881 ms after it started, within 5000 ms
+PASS [7.0] run 20261213-174125-d8de's started report (2026-12-13T22:41:26.180Z) came before the run ended (2026-12-13T22:41:37.780Z)
+--   run 20261213-174139-5bb9: createdAt 2026-12-13T22:41:39.641Z, started comment at 2026-12-13T22:41:40.548Z, endedAt 2026-12-13T22:41:45.422Z: started came 907 ms after the run started
+PASS [7.0] run 20261213-174139-5bb9's started report came 907 ms after it started, within 5000 ms
+PASS [7.0] run 20261213-174139-5bb9's started report (2026-12-13T22:41:40.548Z) came before the run ended (2026-12-13T22:41:45.422Z)
+--   run 20261213-174139-1172: createdAt 2026-12-13T22:41:39.778Z, started comment at 2026-12-13T22:41:40.503Z, endedAt 2026-12-13T22:41:45.356Z: started came 725 ms after the run started
+PASS [7.0] run 20261213-174139-1172's started report came 725 ms after it started, within 5000 ms
+PASS [7.0] run 20261213-174139-1172's started report (2026-12-13T22:41:40.503Z) came before the run ended (2026-12-13T22:41:45.356Z)
+--   run 20261213-174139-536a: createdAt 2026-12-13T22:41:39.914Z, started comment at 2026-12-13T22:41:40.593Z, endedAt 2026-12-13T22:41:45.326Z: started came 679 ms after the run started
+PASS [7.0] run 20261213-174139-536a's started report came 679 ms after it started, within 5000 ms
+PASS [7.0] run 20261213-174139-536a's started report (2026-12-13T22:41:40.593Z) came before the run ended (2026-12-13T22:41:45.326Z)
+--   texts that repeat on a ticket: {"ticket":"1","text":"The run is done.\n\nhttps://example.test/results/1","n":2}
+{"ticket":"1","text":"The run started.","n":2} (ticket 1 has two runs, so its two pairs are expected)
+PASS [6] no report repeats on a ticket of one run: 0
+PASS [3] notifications of run 20261213-174052-07ed's wait at the end: one: 1
+
+== gate 7: one log line per delivery
+PASS [7] sous trigger log --json exits 0: 0
+     {"at":"2026-12-13T22:40:30.094Z","trigger":"quick","delivery":null,"item":null,"title":null,"outcome":"baseline","run":null,"status":null,"why":"The first poll set the cursor and skipped 0 deliveries."}
+     {"at":"2026-12-13T22:40:30.094Z","trigger":"gated","delivery":null,"item":null,"title":null,"outcome":"baseline","run":null,"status":null,"why":"The first poll set the cursor and skipped 0 deliveries."}
+     {"at":"2026-12-13T22:40:41.108Z","trigger":"gated","delivery":"1","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:40:41.108Z","trigger":"gated","delivery":"2","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:40:41.109Z","trigger":"quick","delivery":"1","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:40:41.241Z","trigger":"quick","delivery":"2","item":"stand-in:1","title":"Fix the login page","outcome":"started","run":"20261213-174041-2059","status":"done","why":null}
+     {"at":"2026-12-13T22:40:52.120Z","trigger":"gated","delivery":"3","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:40:52.120Z","trigger":"gated","delivery":"4","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:40:52.121Z","trigger":"gated","delivery":"5","item":"stand-in:2","title":"Review the billing change","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:40:52.122Z","trigger":"quick","delivery":"3","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:40:52.122Z","trigger":"quick","delivery":"4","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:40:52.122Z","trigger":"quick","delivery":"5","item":"stand-in:2","title":"Review the billing change","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:40:52.123Z","trigger":"quick","delivery":"6","item":"stand-in:2","title":"Review the billing change","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:40:52.240Z","trigger":"gated","delivery":"6","item":"stand-in:2","title":"Review the billing change","outcome":"started","run":"20261213-174052-07ed","status":"done","why":null}
+     {"at":"2026-12-13T22:41:03.142Z","trigger":"quick","delivery":"7","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:03.143Z","trigger":"quick","delivery":"8","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:03.143Z","trigger":"gated","delivery":"7","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:03.144Z","trigger":"gated","delivery":"8","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:14.157Z","trigger":"gated","delivery":"9","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:14.157Z","trigger":"gated","delivery":"10","item":"stand-in:3","title":"A ticket a bot labels","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:14.158Z","trigger":"gated","delivery":"11","item":"stand-in:3","title":"A ticket a bot labels","outcome":"bot","run":null,"status":null,"why":"helper[bot] is a bot."}
+     {"at":"2026-12-13T22:41:14.158Z","trigger":"quick","delivery":"9","item":"stand-in:2","title":"Review the billing change","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:14.159Z","trigger":"quick","delivery":"10","item":"stand-in:3","title":"A ticket a bot labels","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:14.159Z","trigger":"quick","delivery":"11","item":"stand-in:3","title":"A ticket a bot labels","outcome":"bot","run":null,"status":null,"why":"helper[bot] is a bot."}
+     {"at":"2026-12-13T22:41:25.177Z","trigger":"gated","delivery":"12","item":"stand-in:4","title":"Ship the export","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:25.177Z","trigger":"gated","delivery":"13","item":"stand-in:4","title":"Ship the export","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:41:25.178Z","trigger":"quick","delivery":"12","item":"stand-in:4","title":"Ship the export","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:25.313Z","trigger":"quick","delivery":"13","item":"stand-in:4","title":"Ship the export","outcome":"started","run":"20261213-174125-d8de","status":"done","why":null}
+     {"at":"2026-12-13T22:41:36.195Z","trigger":"quick","delivery":"14","item":"stand-in:4","title":"Ship the export","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:36.196Z","trigger":"gated","delivery":"14","item":"stand-in:4","title":"Ship the export","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:39.513Z","trigger":"quick","delivery":"15","item":"stand-in:5","title":"Rename the settings page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.516Z","trigger":"gated","delivery":"15","item":"stand-in:5","title":"Rename the settings page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.516Z","trigger":"gated","delivery":"16","item":"stand-in:5","title":"Rename the settings page","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:41:39.516Z","trigger":"gated","delivery":"17","item":"stand-in:6","title":"Cache the search results","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.517Z","trigger":"gated","delivery":"18","item":"stand-in:6","title":"Cache the search results","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:41:39.517Z","trigger":"gated","delivery":"19","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.517Z","trigger":"gated","delivery":"20","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when fields.label does not hold."}
+     {"at":"2026-12-13T22:41:39.654Z","trigger":"quick","delivery":"16","item":"stand-in:5","title":"Rename the settings page","outcome":"started","run":"20261213-174139-5bb9","status":"done","why":null}
+     {"at":"2026-12-13T22:41:39.656Z","trigger":"quick","delivery":"17","item":"stand-in:6","title":"Cache the search results","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.792Z","trigger":"quick","delivery":"18","item":"stand-in:6","title":"Cache the search results","outcome":"started","run":"20261213-174139-1172","status":"done","why":null}
+     {"at":"2026-12-13T22:41:39.793Z","trigger":"quick","delivery":"19","item":"stand-in:1","title":"Fix the login page","outcome":"filtered","run":null,"status":null,"why":"when kind does not hold."}
+     {"at":"2026-12-13T22:41:39.928Z","trigger":"quick","delivery":"20","item":"stand-in:1","title":"Fix the login page","outcome":"started","run":"20261213-174139-536a","status":"done","why":null}
+     {"at":"2026-12-13T22:41:50.522Z","trigger":"gated","delivery":"21","item":"stand-in:4","title":"Ship the export","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.522Z","trigger":"gated","delivery":"22","item":"stand-in:6","title":"Cache the search results","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.523Z","trigger":"gated","delivery":"23","item":"stand-in:5","title":"Rename the settings page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.523Z","trigger":"gated","delivery":"24","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.524Z","trigger":"gated","delivery":"25","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.524Z","trigger":"gated","delivery":"26","item":"stand-in:5","title":"Rename the settings page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.524Z","trigger":"gated","delivery":"27","item":"stand-in:6","title":"Cache the search results","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.527Z","trigger":"quick","delivery":"21","item":"stand-in:4","title":"Ship the export","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.527Z","trigger":"quick","delivery":"22","item":"stand-in:6","title":"Cache the search results","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.527Z","trigger":"quick","delivery":"23","item":"stand-in:5","title":"Rename the settings page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.528Z","trigger":"quick","delivery":"24","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.528Z","trigger":"quick","delivery":"25","item":"stand-in:1","title":"Fix the login page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.529Z","trigger":"quick","delivery":"26","item":"stand-in:5","title":"Rename the settings page","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+     {"at":"2026-12-13T22:41:50.529Z","trigger":"quick","delivery":"27","item":"stand-in:6","title":"Cache the search results","outcome":"bot","run":null,"status":null,"why":"sous[bot] is a bot."}
+--   the service made 27 events, so 54 deliveries over two triggers, and two baseline lines
+PASS [7] the log has one line per delivery, plus the two baselines: 56
+PASS [7] lines with an outcome other than a delivery's or baseline (error, problem, refused): 0
+PASS [7] quick delivery 1: one line, filtered, item stand-in:1, run -, why: when kind does not hold.
+PASS [7] quick delivery 2: one line, started, item stand-in:1, run 20261213-174041-2059, status done
+PASS [7] quick delivery 3: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 4: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 5: one line, filtered, item stand-in:2, run -, why: when kind does not hold.
+PASS [7] quick delivery 6: one line, filtered, item stand-in:2, run -, why: when fields.label does not hold.
+PASS [7] quick delivery 7: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 8: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 9: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 10: one line, filtered, item stand-in:3, run -, why: when kind does not hold.
+PASS [7] quick delivery 11: one line, bot, item stand-in:3, run -, why: helper[bot] is a bot.
+PASS [7] quick delivery 12: one line, filtered, item stand-in:4, run -, why: when kind does not hold.
+PASS [7] quick delivery 13: one line, started, item stand-in:4, run 20261213-174125-d8de, status done
+PASS [7] quick delivery 14: one line, bot, item stand-in:4, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 15: one line, filtered, item stand-in:5, run -, why: when kind does not hold.
+PASS [7] quick delivery 16: one line, started, item stand-in:5, run 20261213-174139-5bb9, status done
+PASS [7] quick delivery 17: one line, filtered, item stand-in:6, run -, why: when kind does not hold.
+PASS [7] quick delivery 18: one line, started, item stand-in:6, run 20261213-174139-1172, status done
+PASS [7] quick delivery 19: one line, filtered, item stand-in:1, run -, why: when kind does not hold.
+PASS [7] quick delivery 20: one line, started, item stand-in:1, run 20261213-174139-536a, status done
+PASS [7] quick delivery 21: one line, bot, item stand-in:4, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 22: one line, bot, item stand-in:6, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 23: one line, bot, item stand-in:5, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 24: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 25: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 26: one line, bot, item stand-in:5, run -, why: sous[bot] is a bot.
+PASS [7] quick delivery 27: one line, bot, item stand-in:6, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 1: one line, filtered, item stand-in:1, run -, why: when kind does not hold.
+PASS [7] gated delivery 2: one line, filtered, item stand-in:1, run -, why: when fields.label does not hold.
+PASS [7] gated delivery 3: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 4: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 5: one line, filtered, item stand-in:2, run -, why: when kind does not hold.
+PASS [7] gated delivery 6: one line, started, item stand-in:2, run 20261213-174052-07ed, status done
+PASS [7] gated delivery 7: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 8: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 9: one line, bot, item stand-in:2, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 10: one line, filtered, item stand-in:3, run -, why: when kind does not hold.
+PASS [7] gated delivery 11: one line, bot, item stand-in:3, run -, why: helper[bot] is a bot.
+PASS [7] gated delivery 12: one line, filtered, item stand-in:4, run -, why: when kind does not hold.
+PASS [7] gated delivery 13: one line, filtered, item stand-in:4, run -, why: when fields.label does not hold.
+PASS [7] gated delivery 14: one line, bot, item stand-in:4, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 15: one line, filtered, item stand-in:5, run -, why: when kind does not hold.
+PASS [7] gated delivery 16: one line, filtered, item stand-in:5, run -, why: when fields.label does not hold.
+PASS [7] gated delivery 17: one line, filtered, item stand-in:6, run -, why: when kind does not hold.
+PASS [7] gated delivery 18: one line, filtered, item stand-in:6, run -, why: when fields.label does not hold.
+PASS [7] gated delivery 19: one line, filtered, item stand-in:1, run -, why: when kind does not hold.
+PASS [7] gated delivery 20: one line, filtered, item stand-in:1, run -, why: when fields.label does not hold.
+PASS [7] gated delivery 21: one line, bot, item stand-in:4, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 22: one line, bot, item stand-in:6, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 23: one line, bot, item stand-in:5, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 24: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 25: one line, bot, item stand-in:1, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 26: one line, bot, item stand-in:5, run -, why: sous[bot] is a bot.
+PASS [7] gated delivery 27: one line, bot, item stand-in:6, run -, why: sous[bot] is a bot.
+PASS [7] every line of the log is a delivery the proof expects, or a baseline: gated 1 gated 10 gated 11 gated 12 gated 13 gated 14 gated 15 gated 16 gated 17 gated 18 gated 19 gated 2 gated 20 gated 21 gated 22 gated 23 gated 24 gated 25 gated 26 gated 27 gated 3 gated 4 gated 5 gated 6 gated 7 gated 8 gated 9 quick 1 quick 10 quick 11 quick 12 quick 13 quick 14 quick 15 quick 16 quick 17 quick 18 quick 19 quick 2 quick 20 quick 21 quick 22 quick 23 quick 24 quick 25 quick 26 quick 27 quick 3 quick 4 quick 5 quick 6 quick 7 quick 8 quick 9 
+
+== gate 7: sous trigger log
+PASS [7] sous trigger log exits 0: 0
+     2026-12-13T22:40:30.094Z  quick  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+     2026-12-13T22:40:30.094Z  gated  baseline
+       The first poll set the cursor and skipped 0 deliveries.
+     2026-12-13T22:40:41.108Z  gated  1  filtered
+       when kind does not hold.
+     2026-12-13T22:40:41.108Z  gated  2  filtered
+       when fields.label does not hold.
+     2026-12-13T22:40:41.109Z  quick  1  filtered
+       when kind does not hold.
+     2026-12-13T22:40:41.241Z  quick  2  started  run 20261213-174041-2059  done
+     2026-12-13T22:40:52.120Z  gated  3  bot
+       sous[bot] is a bot.
+     2026-12-13T22:40:52.120Z  gated  4  bot
+       sous[bot] is a bot.
+     2026-12-13T22:40:52.121Z  gated  5  filtered
+       when kind does not hold.
+     2026-12-13T22:40:52.122Z  quick  3  bot
+       sous[bot] is a bot.
+     2026-12-13T22:40:52.122Z  quick  4  bot
+       sous[bot] is a bot.
+     2026-12-13T22:40:52.122Z  quick  5  filtered
+       when kind does not hold.
+     2026-12-13T22:40:52.123Z  quick  6  filtered
+       when fields.label does not hold.
+     2026-12-13T22:40:52.240Z  gated  6  started  run 20261213-174052-07ed  done
+     2026-12-13T22:41:03.142Z  quick  7  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:03.143Z  quick  8  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:03.143Z  gated  7  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:03.144Z  gated  8  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:14.157Z  gated  9  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:14.157Z  gated  10  filtered
+       when kind does not hold.
+     2026-12-13T22:41:14.158Z  gated  11  bot
+       helper[bot] is a bot.
+     2026-12-13T22:41:14.158Z  quick  9  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:14.159Z  quick  10  filtered
+       when kind does not hold.
+     2026-12-13T22:41:14.159Z  quick  11  bot
+       helper[bot] is a bot.
+     2026-12-13T22:41:25.177Z  gated  12  filtered
+       when kind does not hold.
+     2026-12-13T22:41:25.177Z  gated  13  filtered
+       when fields.label does not hold.
+     2026-12-13T22:41:25.178Z  quick  12  filtered
+       when kind does not hold.
+     2026-12-13T22:41:25.313Z  quick  13  started  run 20261213-174125-d8de  done
+     2026-12-13T22:41:36.195Z  quick  14  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:36.196Z  gated  14  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:39.513Z  quick  15  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.516Z  gated  15  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.516Z  gated  16  filtered
+       when fields.label does not hold.
+     2026-12-13T22:41:39.516Z  gated  17  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.517Z  gated  18  filtered
+       when fields.label does not hold.
+     2026-12-13T22:41:39.517Z  gated  19  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.517Z  gated  20  filtered
+       when fields.label does not hold.
+     2026-12-13T22:41:39.654Z  quick  16  started  run 20261213-174139-5bb9  done
+     2026-12-13T22:41:39.656Z  quick  17  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.792Z  quick  18  started  run 20261213-174139-1172  done
+     2026-12-13T22:41:39.793Z  quick  19  filtered
+       when kind does not hold.
+     2026-12-13T22:41:39.928Z  quick  20  started  run 20261213-174139-536a  done
+     2026-12-13T22:41:50.522Z  gated  21  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.522Z  gated  22  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.523Z  gated  23  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.523Z  gated  24  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.524Z  gated  25  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.524Z  gated  26  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.524Z  gated  27  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.527Z  quick  21  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.527Z  quick  22  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.527Z  quick  23  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.528Z  quick  24  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.528Z  quick  25  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.529Z  quick  26  bot
+       sous[bot] is a bot.
+     2026-12-13T22:41:50.529Z  quick  27  bot
+       sous[bot] is a bot.
+PASS [7] the plain log has as many lines as the JSON log: 56
+PASS [7] the plain log shows each delivery with its trigger, outcome, and run and status when it made one: all 54 shown
+
+== no secret's value anywhere
+PASS [7] files of the world that hold the token, other than secrets.env: none
+PASS [7] evidence files that hold the token: none
+PASS [7] the delivery log, plain and JSON, holds no secret value: 0
+PASS [7] the tickets' comments hold no secret value: 0
+PASS [7] secrets.env is readable by its owner alone: 600
+
+== the end: stop the server and the service
+--   stopped the server 15013
+PASS [setup] no process the script started is left (server 15013, service 4907, workers, connector calls): none
+
+gate-2-3-6-standin-pass-2 passed: 188 checks
+--   no process the script started is left

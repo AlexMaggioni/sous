@@ -6,6 +6,7 @@ Each example is a project folder with a `.sous` folder:
 - `.sous/agents/` holds the agents the steps name, Markdown files with frontmatter.
 - `.sous/scripts/` holds the scripts the steps run, each with a comment at its top that says what
   it checks or does.
+- `.sous/triggers.yaml`, in `implement-ticket`, starts a workflow when a ticket changes.
 
 To use one in your project, copy its `.sous` folder into the project and commit it. sous runs a
 copy of each script from the commit the run starts from, and a run in a worktree has only the
@@ -88,5 +89,6 @@ sous status <run> --tree
 ## implement-ticket
 
 `implement-ticket/` takes a Linear ticket to a pull request with a test writer, an implementer, a
-fresh reviewer and a verifier. [Its README](implement-ticket/README.md) says how to run it in your
-project.
+fresh reviewer and a verifier. Its `.sous/triggers.yaml` starts a run when a ticket gets the label
+`sous`. [Its README](implement-ticket/README.md) says how to run it in your project, by hand or
+from the label.

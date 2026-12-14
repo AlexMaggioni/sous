@@ -1,6 +1,8 @@
-// Releases of sous. The four published packages, @sous-run/cli, @sous-run/engine,
-// @sous-run/harnesses and @sous-run/sdk, always share one version, and CHANGELOG.md has a section
-// for each. @sous-run/view is private: the cli package carries its build.
+// Releases of sous. The published packages, @sous-run/cli, @sous-run/connector, the five
+// first-party connectors (@sous-run/connector-clickup, -github, -gitlab, -jira and -linear),
+// @sous-run/dispatcher, @sous-run/engine, @sous-run/harnesses, @sous-run/sdk and
+// @sous-run/triggers, always share one version, and CHANGELOG.md has a section for each.
+// @sous-run/view is private: the cli package carries its build.
 //
 //   node scripts/release.mjs bump <version>     set the version, date the changelog, commit, tag
 //   node scripts/release.mjs check <tag>        refuse a tag that does not match the packages
@@ -14,7 +16,20 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PUBLISHED = ["cli", "engine", "harnesses", "sdk"];
+const PUBLISHED = [
+  "cli",
+  "connector",
+  "connector-clickup",
+  "connector-github",
+  "connector-gitlab",
+  "connector-jira",
+  "connector-linear",
+  "dispatcher",
+  "engine",
+  "harnesses",
+  "sdk",
+  "triggers",
+];
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 const manifest = (name) => join(ROOT, "packages", name, "package.json");

@@ -1,0 +1,8 @@
+{
+  "name": "noisy-report-connector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A connector for a report test of the triggers part: its report fails with a long stderr that holds its token.",
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

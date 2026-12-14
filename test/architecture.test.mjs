@@ -31,8 +31,27 @@ const SCOPE = "@sous-run";
 /** The only packages. cli is the sous command, which calls the server through the sdk and runs
  *  the server in sous serve. engine is the engine of workflows made of steps, with its server.
  *  harnesses runs a session on Claude Code or Codex. sdk holds the types of the server's API and
- *  its client. view is the page the server sends, which reads the runs through the sdk. */
-const PACKAGES = ["cli", "engine", "harnesses", "sdk", "view"];
+ *  its client. triggers turns outside events into runs, through the server's API only. dispatcher
+ *  decides which run begins when, under caps, and knows runs only as ids with groups. connector
+ *  holds the protocol a connector program speaks, the helper to write one, runConnector, which
+ *  starts one for the triggers part and the kit, and the kit. Each connector-* package is a
+ *  connector program for one service. view is the page the server sends, which reads the runs
+ *  through the sdk. */
+const PACKAGES = [
+  "cli",
+  "connector",
+  "connector-clickup",
+  "connector-github",
+  "connector-gitlab",
+  "connector-jira",
+  "connector-linear",
+  "dispatcher",
+  "engine",
+  "harnesses",
+  "sdk",
+  "triggers",
+  "view",
+];
 
 /** Old folder names of the table's packages, while the refactor moves them. Empty at the end. */
 const OLD_NAMES = {};
@@ -46,16 +65,32 @@ const OLD_NAMES = {};
  */
 const MAY_IMPORT = {
   // cli calls the server through the sdk's client. It imports from engine only serve, to run the
-  // server in sous serve, and what serve takes and gives.
+  // server in sous serve, and what serve takes and gives. It gives serve the triggers part.
   cli: {
-    ours: ["sdk", "engine"],
+    ours: ["sdk", "engine", "triggers"],
     outside: [],
     names: { engine: ["serve", "homePaths", "ServeOptions", "Served", "ServerFile", "HomePaths"] },
   },
-  // engine takes the types of its API from sdk.
-  engine: { ours: ["harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  // engine takes the types of its API from sdk, and its queue and caps from dispatcher.
+  engine: { ours: ["dispatcher", "harnesses", "sdk"], outside: ["yaml", "smol-toml"] },
+  // connector imports nothing at all. A connector program depends on it alone, so it never
+  // learns sous's internals, and the protocol cannot change with them.
+  connector: { ours: [], outside: [] },
+  // A first-party connector speaks one service, with the helper and the kit of connector alone.
+  // It uses node's fetch and crypto, so it needs no outside library.
+  "connector-clickup": { ours: ["connector"], outside: [] },
+  "connector-github": { ours: ["connector"], outside: [] },
+  "connector-gitlab": { ours: ["connector"], outside: [] },
+  "connector-jira": { ours: ["connector"], outside: [] },
+  "connector-linear": { ours: ["connector"], outside: [] },
+  // dispatcher imports nothing at all, so it cannot know what a run, a project or a trigger is.
+  dispatcher: { ours: [], outside: [] },
   harnesses: { ours: [], outside: ["@anthropic-ai/claude-agent-sdk", "typebox", "yaml", "smol-toml"] },
   sdk: { ours: [], outside: [] },
+  // triggers reaches the engine only through the server's API, with the sdk's client. It never
+  // imports the engine. It takes the protocol's types and checks from connector, to run
+  // connector programs and check what they answer.
+  triggers: { ours: ["connector", "sdk"], outside: ["yaml"] },
   // view takes the contract of the server's API and its client from sdk.
   view: {
     ours: ["sdk"],
@@ -113,25 +148,43 @@ const HOMES = [
     home: ["packages/harnesses/src/claude/"],
   },
   {
+    // Only dispatch.ts creates the dispatcher, so every start of a worker passes its caps.
+    idea: "importing the dispatcher",
+    pattern: /@sous-run\/dispatcher/,
+    home: ["packages/engine/src/dispatch.ts"],
+  },
+  {
+    // worker-entry.ts is the worker itself, and names its own file.
+    idea: "starting a run's worker",
+    pattern: /startWorker\(|worker-entry/,
+    home: ["packages/engine/src/dispatch.ts", "packages/engine/src/worker-entry.ts"],
+  },
+  {
     idea: "finding the user's home folder",
     pattern: /\bhomedir\(/,
     home: [
       "packages/cli/src/home.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/triggers/src/home.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
       "packages/harnesses/src/codex/program.ts",
     ],
   },
   {
-    // The rest of the code takes its settings as arguments.
+    // The rest of the code takes its settings as arguments. A connector program gets its secrets
+    // in its environment, and the connector's helper.ts reads them there. The kit's program.ts
+    // passes PATH, HOME, TMPDIR and LANG on to the program it runs.
     idea: "reading the environment",
     pattern: /\bprocess\.env\b/,
     home: [
       "packages/cli/src/home.ts",
+      "packages/connector/src/helper.ts",
+      "packages/connector/src/kit/program.ts",
       "packages/engine/src/home.ts",
       "packages/sdk/src/node.ts",
+      "packages/triggers/src/home.ts",
       "packages/harnesses/src/types.ts",
       "packages/harnesses/src/lookup.ts",
       "packages/harnesses/src/claude/program.ts",
@@ -162,6 +215,10 @@ const TOUCHES_MACHINE = [
   "packages/cli/src/runs.ts",
   "packages/cli/src/serve.ts",
   "packages/cli/src/skill.ts",
+  "packages/cli/src/triggers.ts",
+  "packages/connector/src/kit/folder.ts",
+  "packages/connector/src/kit/replay.ts",
+  "packages/connector/src/run.ts",
   "packages/engine/src/endpoint.ts",
   "packages/engine/src/entries.ts",
   "packages/engine/src/env.ts",
@@ -171,16 +228,23 @@ const TOUCHES_MACHINE = [
   "packages/engine/src/agents.ts",
   "packages/engine/src/project.ts",
   "packages/engine/src/place.ts",
+  "packages/engine/src/remote.ts",
   "packages/engine/src/runs.ts",
   "packages/engine/src/scripts.ts",
   "packages/engine/src/store.ts",
   "packages/engine/src/catalog.ts",
+  "packages/engine/src/dispatch.ts",
   "packages/engine/src/doctor.ts",
   "packages/engine/src/init.ts",
   "packages/engine/src/join.ts",
   "packages/engine/src/notify.ts",
   "packages/engine/src/server.ts",
   "packages/sdk/src/node.ts",
+  "packages/triggers/src/connector-entry.ts",
+  "packages/triggers/src/home.ts",
+  "packages/triggers/src/install.ts",
+  "packages/triggers/src/projects.ts",
+  "packages/triggers/src/store.ts",
 ];
 
 /**
@@ -214,7 +278,9 @@ const BREAKS = {
   packages: [],
   imports: [],
   cycles: [],
-  homes: [],
+  // Ticket 9 of the triggers build moves each start of a worker into dispatch.ts.
+  homes: [
+  ],
   reach: [],
   // The harnesses entry exports the types of Harness's methods and of createHarness's arguments. The
   // engine names three, createHarness, Harness and McpServer, and uses the rest without naming them.

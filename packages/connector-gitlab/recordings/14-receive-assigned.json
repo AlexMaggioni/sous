@@ -1,0 +1,102 @@
+{
+  "verb": "receive",
+  "settings": {
+    "project": "acme/app"
+  },
+  "secrets": {
+    "GITLAB_WEBHOOK_SECRET": "test-secret"
+  },
+  "headers": {
+    "x-gitlab-event": "Issue Hook",
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "object_kind": "issue",
+    "event_type": "issue",
+    "user": {
+      "id": 7,
+      "name": "Dana Ruiz",
+      "username": "dana",
+      "avatar_url": null,
+      "email": "dana@example.com"
+    },
+    "project": {
+      "id": 42,
+      "name": "app",
+      "web_url": "https://gitlab.com/acme/app",
+      "path_with_namespace": "acme/app"
+    },
+    "object_attributes": {
+      "id": 1004,
+      "iid": 4,
+      "project_id": 42,
+      "title": "Fix the login page",
+      "description": "The login page loops.",
+      "state": "opened",
+      "action": "update",
+      "url": "https://gitlab.com/acme/app/-/issues/4",
+      "created_at": "2026-12-12T09:00:00.000Z",
+      "updated_at": "2026-12-12T09:40:00.000Z",
+      "labels": [
+        {
+          "id": 73,
+          "title": "sous",
+          "color": "#428BCA",
+          "project_id": 42,
+          "type": "ProjectLabel"
+        }
+      ],
+      "assignee_ids": [
+        8
+      ],
+      "assignee_id": 8
+    },
+    "labels": [
+      {
+        "id": 73,
+        "title": "sous",
+        "color": "#428BCA",
+        "project_id": 42,
+        "type": "ProjectLabel"
+      }
+    ],
+    "assignees": [
+      {
+        "name": "Lee Park",
+        "username": "lee",
+        "avatar_url": null
+      }
+    ],
+    "changes": {
+      "updated_at": {
+        "previous": "2026-12-12T09:30:00.000Z",
+        "current": "2026-12-12T09:40:00.000Z"
+      },
+      "assignees": {
+        "previous": [],
+        "current": [
+          {
+            "name": "Lee Park",
+            "username": "lee",
+            "avatar_url": null
+          }
+        ]
+      }
+    }
+  },
+  "prove": {
+    "secret": "GITLAB_WEBHOOK_SECRET",
+    "header": "x-gitlab-token"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "issue-1004-2026-12-12T09:40:00.000Z-assigned-lee",
+        "kind": "assigned",
+        "item": "gitlab:acme/app#4"
+      }
+    ]
+  }
+}

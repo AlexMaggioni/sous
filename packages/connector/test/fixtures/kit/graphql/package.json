@@ -1,0 +1,6 @@
+{
+  "name": "kit-fixture-graphql",
+  "private": true,
+  "type": "module",
+  "sousConnector": "connector.mjs"
+}

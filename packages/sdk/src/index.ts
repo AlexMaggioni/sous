@@ -3,5 +3,7 @@
 
 export type * from "./contract.js";
 export type * from "./catalog.js";
+export type * from "./parts.js";
+export type * from "./triggers.js";
 export { createClient, SousError } from "./client.js";
-export type { ArtifactData, CatalogCalls, Client, ClientOptions, Fetch, FetchInit, FetchResponse, WaitOptions } from "./client.js";
+export type { ArtifactData, CatalogCalls, Client, ClientOptions, Fetch, FetchInit, FetchResponse, TriggerCalls, WaitOptions } from "./client.js";

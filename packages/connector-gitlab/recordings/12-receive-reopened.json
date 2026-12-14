@@ -1,0 +1,86 @@
+{
+  "verb": "receive",
+  "settings": {
+    "project": "acme/app"
+  },
+  "secrets": {
+    "GITLAB_WEBHOOK_SECRET": "test-secret"
+  },
+  "headers": {
+    "x-gitlab-event": "Issue Hook",
+    "content-type": "application/json"
+  },
+  "query": {},
+  "body": {
+    "object_kind": "issue",
+    "event_type": "issue",
+    "user": {
+      "id": 7,
+      "name": "Dana Ruiz",
+      "username": "dana",
+      "avatar_url": null,
+      "email": "dana@example.com"
+    },
+    "project": {
+      "id": 42,
+      "name": "app",
+      "web_url": "https://gitlab.com/acme/app",
+      "path_with_namespace": "acme/app"
+    },
+    "object_attributes": {
+      "id": 1004,
+      "iid": 4,
+      "project_id": 42,
+      "title": "Fix the login page",
+      "description": "The login page loops.",
+      "state": "opened",
+      "action": "reopen",
+      "url": "https://gitlab.com/acme/app/-/issues/4",
+      "created_at": "2026-12-12T09:00:00.000Z",
+      "updated_at": "2026-12-12T09:20:00.000Z",
+      "labels": [
+        {
+          "id": 73,
+          "title": "sous",
+          "color": "#428BCA",
+          "project_id": 42,
+          "type": "ProjectLabel"
+        }
+      ]
+    },
+    "labels": [
+      {
+        "id": 73,
+        "title": "sous",
+        "color": "#428BCA",
+        "project_id": 42,
+        "type": "ProjectLabel"
+      }
+    ],
+    "assignees": [],
+    "changes": {
+      "state_id": {
+        "previous": 2,
+        "current": 1
+      },
+      "updated_at": {
+        "previous": "2026-12-12T09:10:00.000Z",
+        "current": "2026-12-12T09:20:00.000Z"
+      }
+    }
+  },
+  "prove": {
+    "secret": "GITLAB_WEBHOOK_SECRET",
+    "header": "x-gitlab-token"
+  },
+  "expect": {
+    "accept": true,
+    "deliveries": [
+      {
+        "id": "issue-1004-2026-12-12T09:20:00.000Z-reopened",
+        "kind": "reopened",
+        "item": "gitlab:acme/app#4"
+      }
+    ]
+  }
+}

@@ -65,33 +65,35 @@ export interface WorkflowSource {
   place?: "worktree" | "folder";
   copy: string[];
   steps: StepSource[];
+  /** The named results: a name, and the <step>/<file> whose latest saved text it gives (triggers design 8.5). */
+  results: Record<string, string>;
 }
 
-const TOP_KEYS = ["name", "description", "inputs", "context", "defaults", "place", "copy", "steps"];
+const TOP_KEYS = ["name", "description", "inputs", "context", "defaults", "place", "copy", "steps", "results"];
 const INPUT_KEYS = ["type", "required", "default", "description"];
 const EXIT_KEYS = ["step", "when", "name"];
-const SETTING_KEYS = ["agent", "harness", "model", "effort", "skills", "mcp_servers", "tools", "helpers"];
+const SETTING_KEYS = ["agent", "harness", "model", "effort", "skills", "mcp_servers", "tools", "helpers", "secrets"];
 const AGENT_KEYS = ["prompt", ...SETTING_KEYS, "fresh", "session", "outputs", "handoff"];
 const COMMON = ["id", "to", "inputs", "max_entries"];
 /** The keys a step of each kind takes, in the order of the schema. */
 const STEP_KEYS: Record<Kind, string[]> = {
   agent: [...COMMON, ...AGENT_KEYS],
   approval: [...COMMON, "approval"],
-  script: [...COMMON, "script", "args", "run", "on_fail", "outputs"],
+  script: [...COMMON, "script", "args", "run", "on_fail", "outputs", "secrets"],
   workflow: [...COMMON, "workflow", "with"],
   parallel: [...COMMON, "parallel"],
 };
 /** The keys a branch of each kind takes: a step's, without to, on_fail and max_entries. */
 const BRANCH_KEYS: Partial<Record<Kind, string[]>> = {
   agent: ["id", "inputs", ...AGENT_KEYS],
-  script: ["id", "inputs", "script", "args", "run", "outputs"],
+  script: ["id", "inputs", "script", "args", "run", "outputs", "secrets"],
   workflow: ["id", "inputs", "workflow", "with"],
 };
 const STEP_KINDS = ["prompt", "approval", "script", "run", "workflow", "parallel"];
 const BRANCH_KINDS = ["prompt", "script", "run", "workflow"];
 const KIND_OF: Record<string, Kind> = { prompt: "agent", approval: "approval", script: "script", run: "script", workflow: "workflow", parallel: "parallel" };
 /** The flags of `sous run`, which an input's name cannot take. */
-const FLAGS = ["place", "set"];
+const FLAGS = ["from", "place", "set"];
 
 /** A step id, an exit's name, a session's name and an input's name: letters, digits, dashes and underscores. */
 const WORD = /^[A-Za-z0-9_-]+$/;
@@ -400,6 +402,22 @@ function readKindKeys(value: Record<string, unknown>, step: StepSource, key: str
   }
 }
 
+/** The top-level `results`: a map from a plain name to a reference. resolve.ts checks that each names a file a step saves. */
+function readResults(value: unknown, problems: string[]): Record<string, string> {
+  const results: Record<string, string> = {};
+  if (value === undefined || value === null) return results;
+  if (!isMap(value)) {
+    problems.push("`results` must be a map from a name to a reference such as open-pr/pr-url.txt.");
+    return results;
+  }
+  for (const [name, ref] of Object.entries(value)) {
+    if (!WORD.test(name)) problems.push(`The result ${name} needs a name of letters, digits, dashes and underscores.`);
+    else if (typeof ref !== "string" || !REFERENCE.test(ref)) problems.push(`\`results\` gives ${name} the value ${String(ref)}, which is not a reference such as open-pr/pr-url.txt.`);
+    else results[name] = ref;
+  }
+  return results;
+}
+
 /** The exits of a step: `to` with its names, else the next step, and `approve` for an approval's one exit. */
 function exitsOf(step: StepSource & { to?: ReturnType<typeof readTo> }, next: string, problems: string[]): Exit[] {
   const written = step.to ?? [{ step: next }];
@@ -426,7 +444,14 @@ export function readWorkflow(source: string, file: string): { workflow?: Workflo
   }
   if (!isMap(data)) return { problems: [`${file} must hold a map of keys, such as steps.`] };
   unknownKeys("The workflow", data, TOP_KEYS, problems);
-  const workflow: WorkflowSource = { name: basename(file, extname(file)), inputs: readInputs(data.inputs, problems), defaults: {}, copy: readCopy("`copy`", data.copy, problems), steps: [] };
+  const workflow: WorkflowSource = {
+    name: basename(file, extname(file)),
+    inputs: readInputs(data.inputs, problems),
+    defaults: {},
+    copy: readCopy("`copy`", data.copy, problems),
+    steps: [],
+    results: readResults(data.results, problems),
+  };
   if (data.name !== undefined) {
     if (typeof data.name === "string" && WORD.test(data.name)) workflow.name = data.name;
     else problems.push("`name` must be letters, digits, dashes and underscores.");

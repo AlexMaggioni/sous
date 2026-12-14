@@ -4,21 +4,24 @@
 // and 409 for a call the run's state refuses.
 
 import type { ApproveRequest, Empty, Project, ShownStatus, Started, TellRequest } from "@sous-run/sdk";
+import type { DoctorCheck, NotificationSent } from "@sous-run/sdk";
 import { basename, extname, resolve } from "node:path";
 import { readArtifact, runArtifacts } from "./artifacts.js";
 import { agentView, catalog, mcpView, skillView, workflowView } from "./catalog.js";
 import { approveRun, entryPath, holdEntry, recordOf, releaseHold, resumeRun, stopRun, tellRun } from "./control.js";
+import { discard, startedOf, startFrom, startRun } from "./dispatch.js";
 import { doctor } from "./doctor.js";
 import { isEntryPath, readEntry, readTranscript } from "./entries.js";
 import { joined, Missing, Problem, Usage } from "./errors.js";
 import { readEvents } from "./events.js";
-import { userHome, VERSION, type HomePaths } from "./home.js";
+import { isConcurrency, userHome, VERSION, type HomePaths } from "./home.js";
 import { initProject } from "./init.js";
 import { joinableEntry, joinApps, joinOf, openIn, shellWord } from "./join.js";
 import { isFolder } from "./place.js";
 import { offersOf } from "./programs.js";
 import { check, resolvePlan } from "./resolve.js";
-import { discardRun, startRun } from "./runs.js";
+import { notificationsOn, sendNotice } from "./notify.js";
+import { attachedProblem, FROM_FOLDER, type Launch } from "./runs.js";
 import { listRuns, readState, runPaths } from "./store.js";
 import { runRows, runView } from "./views.js";
 
@@ -48,9 +51,11 @@ export interface ApiContext {
   home: HomePaths;
   /** The words that start sous, before `join <id> <entry>`, for the line that open types. */
   command: string[];
+  /** The checks the server's parts add to GET /doctor. Left out, none. */
+  checks?: () => Promise<DoctorCheck[]>;
 }
 
-const STATUSES: ShownStatus[] = ["running", "waiting", "blocked", "done", "failed", "stopped", "interrupted"];
+const STATUSES: ShownStatus[] = ["queued", "running", "waiting", "blocked", "done", "failed", "stopped", "interrupted"];
 
 /** The type of an artifact, by its file's ending. Any other ending is text/plain. */
 const TYPES: Record<string, string> = {
@@ -87,6 +92,19 @@ const projectParam = (call: Call): string | undefined => {
   const project = param(call, "project");
   return project === undefined ? undefined : resolve(project);
 };
+
+/** The tags of the query, each given as tag=<key>=<value>, or undefined when it names none. */
+function tagsParam(call: Call): Record<string, string> | undefined {
+  const given = call.query.getAll("tag");
+  if (!given.length) return undefined;
+  const tags: Record<string, string> = {};
+  for (const tag of given) {
+    const at = tag.indexOf("=");
+    if (at < 1) throw new Usage("`tag` must be a key and a value, as tag=<key>=<value>.");
+    tags[tag.slice(0, at)] = tag.slice(at + 1);
+  }
+  return tags;
+}
 
 /** A whole number of the query, 0 when it is missing. */
 function countParam(call: Call, name: string): number {
@@ -166,6 +184,56 @@ function titleOf(workflow: string | undefined, inputs: Record<string, string>, p
   return first ? `${workflow}: ${first}` : workflow;
 }
 
+/** True for an object that is no list. */
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The `from` of a start: the remote, and the branch when it names one. */
+function fromOf(body: Body): { remote: string; branch?: string } | undefined {
+  const from = body.from;
+  if (from === undefined) return undefined;
+  const shape = "`from` must be an object with the text `remote`, and the text `branch` when it names one.";
+  if (!isObject(from)) throw new Usage(shape);
+  const { remote, branch } = from;
+  if (typeof remote !== "string" || !remote.trim()) throw new Usage(shape);
+  if (branch !== undefined && (typeof branch !== "string" || !branch.trim())) throw new Usage(shape);
+  return { remote, ...(branch !== undefined ? { branch } : {}) };
+}
+
+/** The `files` of a start: each one's name, its text and its about. attachedProblem refuses the names. */
+function filesOf(body: Body): Launch["files"] {
+  const files = body.files;
+  if (files === undefined) return undefined;
+  const shape = "`files` must be a list of objects, each with the texts `name` and `text`, and the text `about` when it has one.";
+  if (!Array.isArray(files)) throw new Usage(shape);
+  const given = files.map((file: unknown) => {
+    if (!isObject(file)) throw new Usage(shape);
+    const { name, text, about } = file;
+    if (typeof name !== "string" || typeof text !== "string" || (about !== undefined && typeof about !== "string")) throw new Usage(shape);
+    return { name, text, ...(about !== undefined ? { about } : {}) };
+  });
+  const bad = attachedProblem(given);
+  if (bad !== undefined) throw new Usage(bad);
+  return given;
+}
+
+/** The `title` of a start, which may not be blank. */
+function titleParam(body: Body): string | undefined {
+  const title = maybe(body, "title");
+  if (title !== undefined && !title.trim()) throw new Usage("`title` must not be empty.");
+  return title?.trim();
+}
+
+/** The `group` of a start: a name that does not start with project:, and a cap of at least 1. */
+function groupOf(body: Body): Launch["group"] {
+  const group = body.group;
+  if (group === undefined) return undefined;
+  const { name, cap } = (typeof group === "object" && group !== null && !Array.isArray(group) ? group : {}) as { name?: unknown; cap?: unknown };
+  if (typeof name !== "string" || !name || name.startsWith("project:") || !isConcurrency(cap)) {
+    throw new Usage("`group` must be an object with the text `name`, which does not start with project:, and `cap`, a whole number of at least 1.");
+  }
+  return { name, cap };
+}
+
 /** POST /runs: resolves the workflow or the prompt, and starts the run. */
 async function start(home: HomePaths, body: Body): Promise<Started> {
   const project = projectOf(body);
@@ -181,12 +249,20 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
   const overseer = maybe(body, "overseer");
   const envFile = maybe(body, "envFile");
   const handsOff = flag(body, "handsOff");
+  const from = fromOf(body);
+  const group = groupOf(body);
+  if (from !== undefined && place === "folder") throw new Usage(FROM_FOLDER);
+  const files = filesOf(body);
+  const tags = textMap(body, "tags");
+  if (tags !== undefined && Object.keys(tags).some((key) => !key || key.includes("="))) throw new Usage("A key of `tags` must not be empty or hold =.");
+  const title = titleParam(body);
   const what = workflow !== undefined ? { workflow } : { prompt: prompt!, ...only({ agent }) };
   const resolved = await resolvePlan({ ...what, inputs: inputs ?? {}, sets: texts(body, "set") ?? [], project, home, offers: offersOf(home), ...only({ overseer }) });
   if (resolved.plan === undefined) throw new Usage(resolved.problems.join("\n"));
-  const record = startRun(home, resolved.plan, {
+  if (from !== undefined && place === undefined && resolved.place === "folder") throw new Usage(FROM_FOLDER);
+  const launch: Launch = {
     project,
-    title: titleOf(resolved.workflow?.name, resolved.inputs, prompt),
+    title: title ?? titleOf(resolved.workflow?.name, resolved.inputs, prompt),
     inputs: resolved.inputs,
     copy: resolved.copy,
     // A workflow's `place: worktree` is the default, so it leaves startRun to choose: a worktree when the project has a commit.
@@ -194,8 +270,10 @@ async function start(home: HomePaths, body: Body): Promise<Started> {
     ...only({ workflow: resolved.workflow, setup: resolved.setup, teardown: resolved.teardown, overseer: resolved.overseer }),
     ...(handsOff ? { handsOff } : {}),
     ...(envFile !== undefined ? { envFile: resolve(project, envFile) } : {}),
-  });
-  return { id: record.id };
+    ...only({ files, tags, group }),
+  };
+  const record = from === undefined ? startRun(home, resolved.plan, launch) : await startFrom(home, resolved.plan, { ...launch, from });
+  return startedOf(home, record);
 }
 
 /** GET /runs/<id>/transcript: the lines of an entry's transcript after line `after`. */
@@ -258,7 +336,7 @@ type RunCall = (context: ApiContext, id: string, call: Call) => unknown;
 
 const RUN_CALLS: Record<string, RunCall> = {
   "GET ": ({ home }, id) => runView(home, id),
-  "DELETE ": ({ home }, id) => discardRun(home, id),
+  "DELETE ": ({ home }, id) => discard(home, id),
   "GET events": ({ home }, id, call) => {
     const after = countParam(call, "after");
     recordOf(home, id);
@@ -300,23 +378,35 @@ async function checkCall(home: HomePaths, body: Body) {
   return check(name !== undefined ? { project, name } : { project, path: path! }, { home, offers: offersOf(home) });
 }
 
+/** POST /notifications: a desktop notification, sent only while the `notifications` setting is on (triggers design 8.7). */
+function notifyCall(home: HomePaths, body: Body): NotificationSent {
+  const notice = { title: need(body, "title"), text: need(body, "text") };
+  if (!notificationsOn(home)) return { sent: false };
+  sendNotice(notice);
+  return { sent: true };
+}
+
 /** The calls that are one part long, by their method and that part. */
 const TOP_CALLS: Record<string, (context: ApiContext, call: Call) => unknown> = {
   "GET health": ({ home }) => ({ name: "sous", version: VERSION, home: home.home, pid: process.pid, userHome: userHome() }),
   "GET runs": ({ home }, call) => {
     const status = param(call, "status");
     if (status !== undefined && !STATUSES.includes(status as ShownStatus)) throw new Usage(`\`status\` must be one of ${joined(STATUSES)}.`);
-    return runRows(home, only({ project: projectParam(call), status: status as ShownStatus | undefined }));
+    return runRows(home, only({ project: projectParam(call), status: status as ShownStatus | undefined, tags: tagsParam(call) }));
   },
   "POST runs": ({ home }, { body }) => start(home, body),
   "GET catalog": ({ home }, call) => catalog(home, projectParam(call)),
   "POST check": ({ home }, { body }) => checkCall(home, body),
   // The server answers this call, so its check is ok.
-  "GET doctor": ({ home }) => doctor(home, { name: "Server", state: "ok", text: "ok" }),
+  "GET doctor": ({ home, checks }) => doctor(home, { name: "Server", state: "ok", text: "ok" }, checks?.()),
   "POST init": (_, { body }) => initProject(projectOf(body)),
   "GET projects": ({ home }) => projects(home),
   "GET join-apps": () => ({ apps: joinApps() }),
+  "POST notifications": ({ home }, { body }) => notifyCall(home, body),
 };
+
+/** The first part of each call's path, which no part of the server may take as its prefix (triggers design 2.1). */
+export const BASE_CALLS: ReadonlySet<string> = new Set(["runs", ...Object.keys(TOP_CALLS).map((key) => key.split(" ")[1]!), ...Object.keys(DETAILS)]);
 
 /** The answer of a call, or undefined when there is no such call. */
 async function route(context: ApiContext, call: Call): Promise<unknown> {

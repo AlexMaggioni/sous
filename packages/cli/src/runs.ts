@@ -79,6 +79,18 @@ function inputsOf(parsed: Parsed, workflow: boolean): Record<string, string> {
   return inputs;
 }
 
+/**
+ * The `from` of --from <remote>[/<branch>]. The part before the first / is the remote when it is a
+ * plain remote name, such as origin, and the rest is the branch. A path or a URL, such as
+ * ./mirror.git or /srv/app.git, is a remote whole, and its default branch is the start.
+ */
+function fromOf(word: string): { remote: string; branch?: string } {
+  const at = word.indexOf("/");
+  const remote = word.slice(0, at);
+  if (at < 1 || at === word.length - 1 || remote === "." || remote === ".." || !/^[A-Za-z0-9._-]+$/.test(remote)) return { remote: word };
+  return { remote, branch: word.slice(at + 1) };
+}
+
 /** What `run` asks the API to start: a workflow with its inputs, or a prompt with its agent. */
 async function startRequest(sous: Client, parsed: Parsed, project: string): Promise<StartRequest> {
   const [first, ...more] = parsed.positionals as [string, ...string[]];
@@ -90,6 +102,7 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
   const place = valueOf(parsed, "place") as "worktree" | "folder" | undefined;
   const overseer = valueOf(parsed, "overseer");
   const envFile = valueOf(parsed, "env-file");
+  const from = valueOf(parsed, "from");
   const sets = parsed.lists.set ?? [];
   const base = {
     project,
@@ -98,14 +111,19 @@ async function startRequest(sous: Client, parsed: Parsed, project: string): Prom
     ...(parsed.options["hands-off"] ? { handsOff: true } : {}),
     ...(overseer !== undefined ? { overseer } : {}),
     ...(envFile !== undefined ? { envFile } : {}),
+    ...(from !== undefined ? { from: fromOf(from) } : {}),
   };
   if (workflow) return { ...base, workflow: first, inputs };
   return { ...base, prompt: [first, ...more].join(" "), ...(agent !== undefined ? { agent } : {}) };
 }
 
-/** Starts a run of a workflow or a prompt from this folder and prints its id, or with --wait waits for it. */
+/** The line that says a run waits in the queue for a slot, with how many runs are ahead of it. */
+const queuedLine = (id: string, ahead: number): string =>
+  `Run ${id} waits for a slot, with ${ahead === 0 ? "no run" : ahead === 1 ? "1 run" : `${ahead} runs`} ahead of it.`;
+
+/** Starts a run of a workflow or a prompt from this folder and prints its id, or with --wait waits for it. A run past its project's cap waits for a slot, and a line on the errors says so. */
 export const run: Command = async (args) => {
-  const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, timeout: true, set: "many", agent: true } as const;
+  const known = { wait: false, json: false, "hands-off": false, overseer: true, place: true, "env-file": true, from: true, timeout: true, set: "many", agent: true } as const;
   const parsed = parse(args, known, true);
   if (!parsed.positionals.length) throw new Usage(RUN_USAGE);
   const timeout = timeoutOf(parsed);
@@ -113,13 +131,16 @@ export const run: Command = async (args) => {
   const place = valueOf(parsed, "place");
   if (place !== undefined && place !== "worktree" && place !== "folder") throw new Usage("--place takes worktree or folder.");
   const sous = await client();
-  const { id } = await sous.runs.start(await startRequest(sous, parsed, process.cwd()));
+  const started = await sous.runs.start(await startRequest(sous, parsed, process.cwd()));
+  const { id } = started;
   if (!parsed.options.wait) {
-    if (parsed.options.json) json({ id });
+    if (parsed.options.json) json(started);
     else out(id);
+    if (started.queued && !parsed.options.json) err(queuedLine(id, started.queued.ahead));
     return 0;
   }
   err(`run ${id}`);
+  if (started.queued) err(queuedLine(id, started.queued.ahead));
   return waitAndPrint(sous, id, timeout, parsed.options.json === true);
 };
 
