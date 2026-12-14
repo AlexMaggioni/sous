@@ -1,0 +1,27 @@
+2026-12-14T00:11:43.471Z  standin-poll  baseline
+  The first poll set the cursor and skipped 0 deliveries.
+2026-12-14T00:11:44.608Z  hook  w-1  started  run 20261213-191144-baa2  done
+2026-12-14T00:11:44.651Z  hook  w-1  duplicate
+  The trigger saw w-1 at 2026-12-14T00:11:44.484Z.
+2026-12-14T00:11:44.691Z  hook  w-3  bot
+  helper is a bot.
+2026-12-14T00:11:44.731Z  hook  refused
+  The X-Signature-256 header is not the signature of the body by the secret HOOK_SECRET.
+2026-12-14T00:11:44.762Z  hook  refused
+  The request has no X-Signature-256 header, which holds its signature.
+2026-12-14T00:11:44.826Z  standin-hook  1  filtered
+  when kind does not hold.
+2026-12-14T00:11:44.991Z  standin-hook  2  started  run 20261213-191144-4f50  done
+2026-12-14T00:11:45.108Z  standin-hook  3  filtered
+  when kind does not hold.
+2026-12-14T00:11:45.165Z  standin-hook  4  bot
+  helper[bot] is a bot.
+2026-12-14T00:11:45.233Z  standin-hook  2  duplicate
+  The trigger saw 2 at 2026-12-14T00:11:44.887Z.
+2026-12-14T00:11:45.298Z  standin-hook  refused
+  The connector /Users/alexmaggioni/.paradev/worktrees/sous/goal-build-step-2a-a687b178/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
+2026-12-14T00:11:45.359Z  standin-hook  refused
+  The connector /Users/alexmaggioni/.paradev/worktrees/sous/goal-build-step-2a-a687b178/test/connectors/stand-in refused the hook: The x-standin-signature header does not match the body and the webhook secret.
+2026-12-14T00:11:54.498Z  standin-poll  1  filtered
+  when kind does not hold.
+2026-12-14T00:11:54.608Z  standin-poll  2  started  run 20261213-191154-b199  done
