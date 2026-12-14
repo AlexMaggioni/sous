@@ -1232,7 +1232,7 @@ Each script ran twice, and each run has its log beside it, the second with `-pas
 | The kit part of part 1 | `slice-5/kit.sh` | Passed at edcc285a, 203 checks each time. At 768521d0 it failed 3 of them, since the case `linear-poll-no-body` passed the kit. The fix of check 7 is merged. |
 | Part 1, gates 1 to 7 and the kit | `part-1.sh`, logs `part-1.log`, `part-1-pass-2.log` and `part-1/` | Passed at edcc285a, each time with no failed check. Gate 1 had 47 checks, gate 2 28, gate 3 17, gate 4 49, gate 5 55, gate 6 39, gate 7 231 and the kit 204, with 151 more beside the gates. |
 | Part 1 at the final head | `part-1.sh`, logs `part-1-final.log` and `part-1/*-final*` | Passed at 31ebbeb0 with no failed check, with the same count for each gate as at edcc285a. The kit's 204 are the 203 checks of `kit.sh` and part 1's check that it exits 0. |
-| Part 2, GitHub | `live-github.md`, `live-github-part-a.sh` | Part A, by polling, passed against real GitHub on 2026-12-13 at 768521d0, 79 checks each time. Part B, by webhook, waits for the owner and a public address. |
+| Part 2, GitHub | `live-github.md`, `live-github-part-a.sh` | Part A, by polling, passed against real GitHub on 2026-12-13 at 768521d0, 79 checks each time, and again at 8f950090 (`live-github-part-a-final.log`). Part B, by webhook, waits for the owner and a public address. |
 | Part 2, GitLab | `live-gitlab.md` | Waits for the owner, a token and a test project. |
 | Part 2, ClickUp | `live-clickup.md` | Waits for the owner, a token and a test workspace. |
 | Part 2, Jira | `live-jira.md` | Waits for the owner, a site and a token. |

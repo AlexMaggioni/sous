@@ -2,8 +2,8 @@
 
 Status:
 
-- Part A (poll): passed on 2026-12-13, against real GitHub, at sous commit 768521d0. The record
-  is in [Part A: the record](#part-a-the-record).
+- Part A (poll): passed on 2026-12-13, against real GitHub, at sous commit 768521d0, and again at
+  8f950090, the code 2a merges with. The record is in [Part A: the record](#part-a-the-record).
 - Part B (webhooks): waiting for the owner. It needs a public address for this laptop, and no
   tunnel is installed.
 
@@ -139,7 +139,9 @@ Steps 1 to 12 ran once by hand on issue #1. Then
 [`live-github-part-a.sh`](live-github-part-a.sh) ran the whole of part A twice with no agent, each
 time on a new issue: [`live-github-part-a.log`](live-github-part-a.log) (issue #13) and
 [`live-github-part-a-pass-2.log`](live-github-part-a-pass-2.log) (issue #16). Each pass gave
-79 checks and no failure. To run it again:
+79 checks and no failure. A third pass, at 8f950090 after the last changes to the code it runs,
+gave 79 checks and no failure too:
+[`live-github-part-a-final.log`](live-github-part-a-final.log) (issue #19). To run it again:
 
 ```sh
 GITHUB_TOKEN=... LIVE_REPO=AlexMaggioni/sous-live-github bash docs/proof/triggers/live-github-part-a.sh
