@@ -87,14 +87,14 @@ Trusted publishing can't publish a package's first version. npm adds a trusted p
 package that already exists on the registry, and a package exists only once a first version of it
 is published. The workflow has no npm token, so it can't publish that first version either.
 
-Nine published packages aren't on npm yet: `@sous-run/sdk`, `@sous-run/connector`, the five
-first-party connectors, `@sous-run/dispatcher` and `@sous-run/triggers`. The workflow publishes
-`@sous-run/connector` first, so until it exists the tag's workflow fails before it publishes
-anything. Before the first tag that carries these packages, the owner puts a first version of each
-on npm from the owner's own account in the `sous-run` org. Then, under each package's Settings,
-the owner adds a trusted publisher: GitHub Actions, the repository `AlexMaggioni/sous`, the
-workflow `release.yml`. That step is the owner's alone. Nobody else publishes by hand, and an agent
-never does.
+Ten published packages aren't on npm yet: `@sous-run/sdk`, `@sous-run/connector`, the five
+first-party connectors, `@sous-run/dispatcher`, `@sous-run/triggers` and `@sous-run/engine`. The
+workflow publishes `@sous-run/connector` first, so until it exists the tag's workflow fails before
+it publishes anything. Before the first tag that carries these packages, the owner puts a first
+version of each on npm from the owner's own account in the `sous-run` org. Then, under each
+package's Settings, the owner adds a trusted publisher: GitHub Actions, the repository
+`AlexMaggioni/sous`, the workflow `release.yml`. That step is the owner's alone. Nobody else
+publishes by hand, and an agent never does.
 
 npm drops a new trusted publisher that no publish uses within 2 days, so push the tag within 2 days
 of adding them. For a package npm has already, check before the tag that its Settings still name

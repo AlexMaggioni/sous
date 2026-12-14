@@ -41,7 +41,7 @@ const USER = "id name app";
 const BOT = "name type";
 const STATE = "name type";
 const LABELS = `labels(first: ${LABEL_PAGE}) { nodes { id name } }`;
-const ENTRY = `id createdAt actor { ${USER} } botActor { ${BOT} } addedLabelIds removedLabelIds fromState { ${STATE} } toState { ${STATE} } toAssignee { id name } fromTitle toTitle updatedDescription`;
+const ENTRY = `id createdAt actor { ${USER} } botActor { ${BOT} } addedLabelIds removedLabelIds fromState { ${STATE} } toState { ${STATE} } fromAssignee { id name } fromAssigneeId toAssignee { id name } fromTitle toTitle updatedDescription`;
 
 const LATEST = `query SousLatest($team: String!) { issues(first: 1, orderBy: updatedAt, filter: { ${TEAM_FILTER} }) { nodes { updatedAt } } comments(first: 1, orderBy: createdAt, filter: { issue: { ${TEAM_FILTER} } }) { nodes { createdAt } } }`;
 

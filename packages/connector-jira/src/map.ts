@@ -201,7 +201,10 @@ function statusKind(item: Item, items: Item[], context: Context): string {
   return "updated";
 }
 
-/** The deliveries of one change, one per changed field, and one per label added or removed. */
+/**
+ * The deliveries of one change: one per changed field, one per label added or removed, and two for
+ * an assignee changed from one person to another.
+ */
 function changeDeliveries(issue: Issue, history: History, at: string, raw: unknown, context: Context): Delivery[] {
   const items = history.items ?? [];
   const status = items.find((item) => item.field === "status");
@@ -234,8 +237,16 @@ function changeDeliveries(issue: Issue, history: History, at: string, raw: unkno
         deliveries.push({ ...shared, id: unique(`${id}:labeled:${label}`), kind: "labeled", fields: { label, ...now } });
       }
     } else if (item.field === "assignee") {
-      const assignee = item.to ? (item.toString ?? item.to) : null;
-      deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: assignee ? "assigned" : "unassigned", fields: { assignee, ...now } });
+      // A change from one person to another gives assigned for the new one, then unassigned for the
+      // old one, as the other connectors do. Its unassigned has an id of its own. A cleared
+      // assignee keeps the field's id. Each names the person by display name, or account id.
+      const added = item.to ? (item.toString ?? item.to) : null;
+      const removed = item.from ? (item.fromString ?? item.from) : null;
+      if (added) deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: "assigned", fields: { assignee: added, ...now } });
+      if (removed || !added) {
+        const suffix = added ? ":unassigned" : "";
+        deliveries.push({ ...shared, id: unique(`${id}:${field}${suffix}`), kind: "unassigned", fields: { assignee: removed, ...now } });
+      }
     } else if (item.field === "status") {
       deliveries.push({ ...shared, id: unique(`${id}:${field}`), kind: statusKind(item, items, context), fields: { state: item.toString ?? "" } });
     } else if (!(item.field === "resolution" && status)) {

@@ -28,7 +28,7 @@ on the project in the folder you type it in, and calls the server of the home (s
 | `sous catalog` | Lists what a run here can use. |
 | `sous init` | Writes a working example workflow into the project. |
 | `sous doctor` | Says whether this machine is ready to run. |
-| `sous trigger list [--json]` | Lists the project's triggers, on or off, with each webhook's address and last delivery. |
+| `sous trigger list [--json]` | Lists the project's triggers, on or off, with each webhook's address and last log line. |
 | `sous trigger on <name>... \| --all` | Turns triggers on for this machine, and installs their npm connectors. |
 | `sous trigger off <name>... \| --all` | Turns triggers off on this machine. |
 | `sous trigger test <name> [--delivery <id> \| --file <path>] [--json]` | Shows what a delivery would do. It starts nothing. |
@@ -51,7 +51,7 @@ on the project in the folder you type it in, and calls the server of the home (s
 | `--set <setting>` | run, resume | `[<step>.]<key>=<value>` for the rest of the run, such as `build.effort=high`. The key is `model` or `effort`, or `harness` on run. Give it once per setting. |
 | `--place <place>` | run | `worktree` for a worktree of the run's own, `folder` for the project folder. |
 | `--env-file <file>` | run | A file of variables for the run's environment. |
-| `--from <remote>` | run | Starts the run's worktree from the remote's default branch, or `--from <remote>/<branch>` from that branch. A path or URL with a `/`, such as `./mirror.git`, is a remote whole. |
+| `--from <remote>` | run | Starts the run's worktree from the remote's default branch, or `--from <remote>/<branch>` from that branch. The part before the first `/` is the remote when it is a name of letters, digits, `.`, `_` and `-`, other than `.` and `..`, and a branch follows the `/`. Any other word, such as `./mirror.git`, `/srv/app.git` or `origin/`, is a remote whole. |
 | `--timeout N` | wait, run --wait | The most seconds to wait. |
 | `--agent <name>` | run | The agent that takes the prompt. |
 | `--tree` | status | Shows the frames of the workflow steps, the parallel steps and the helpers. |
@@ -78,7 +78,7 @@ A command exits 0 when it worked, 1 when it failed and 2 on a wrong call. A wron
 answered with 400, and a run that does not exist, where " sous status lists the runs." follows the
 sentence. `sous check` also exits 1 when the file has a problem, and `sous doctor` when a check
 fails. `sous trigger fire` exits 1 when the delivery's outcome is `failed`, and `sous connector
-check` when a check or a case fails.
+check` when a check or a case fails or the kit cannot run the connector.
 
 `sous wait` and `sous run --wait` exit by how the run is:
 
@@ -101,14 +101,14 @@ with spaces. A workflow takes its inputs as options: `sous run ticket --ticket "
 run is one agent step named `main`.
 
 The command prints the run's id, such as `20261210-101500-3f9a`, or `{"id": ...}` with `--json`.
-With `--wait` it prints `run <id>` on stderr and then waits as `sous wait` does. A run past its
-project's cap waits for a slot (see [Caps and the queue](#caps-and-the-queue)), and the command
-adds "Run X waits for a slot, with no run ahead of it." on stderr, or "1 run" or "N runs". With
-`--json` it prints `{"id": ..., "queued": {"ahead": N}}` and no line. `sous wait` keeps waiting
-while the run is queued, and its timeout line is then "Run X still waits for a slot. The timeout
-passed.". A run's title is
-the workflow's name, a colon and the first line of its first input that has a value, or the
-workflow's name alone. A prompt run's title is the prompt's first line.
+With `--wait` it prints `run <id>` on stderr in place of either, and then waits as `sous wait`
+does. A run past its project's cap waits for a slot (see [Caps and the queue](#caps-and-the-queue)),
+and the command adds "Run X waits for a slot, with no run ahead of it." on stderr, or "1 run" or "N
+runs". Without `--wait`, `--json` prints `{"id": ..., "queued": {"ahead": N}}` and no line. With
+`--wait`, the line goes to stderr with or without `--json`. `sous wait` keeps waiting while the run
+is queued, and its timeout line is then "Run X still waits for a slot. The timeout passed.". A
+run's title is the workflow's name, a colon and the first line of its first input that has a value,
+or the workflow's name alone. A prompt run's title is the prompt's first line.
 
 The refusals:
 
@@ -1298,8 +1298,9 @@ link. A run of a workflow with no `results` has none in its view.
 
 A trigger starts a run of a workflow when something happens: a minute of a clock, a webhook, or an
 event a connector reads from a service such as GitHub. The project's `.sous/triggers.yaml` names
-the triggers, and git keeps it with the project. A trigger does nothing until `sous trigger on`
-turns it on, on one machine. The server's triggers part does the work while the server runs.
+the triggers, and git keeps it with the project. A trigger starts nothing on its own until
+`sous trigger on` turns it on, on one machine. `sous trigger fire` can still start a run of a
+trigger that is off. The server's triggers part does the work while the server runs.
 [The triggers design](features/triggers/DESIGN.md) records each choice and the reason for it.
 
 ### The trigger file
@@ -1563,16 +1564,18 @@ The part reads the root status events of each run it follows every 3 seconds, an
 | --- | --- | --- |
 | `queued` | the run waits for a slot, with `queued: true` only | "The run waits in the queue for a slot." |
 | `started` | the run works, once, before any report but `queued` | "The run started." |
-| `waiting` | the run waits or is blocked | the open approvals' text, the reason, or "The run waits for a person." |
+| `waiting` | the run waits or is blocked | the reason, the open approvals' text, or "The run waits for a person." |
 | `waiting` | the run shows `interrupted` for 5 minutes | "The run stopped, and waits for sous resume." |
 | `done` | the run is done | "The run is done.", with `link` and the run's named results |
 | `failed` | the run failed | the reason, or "The run failed." |
 | `stopped` | the run was stopped | the reason, or "The run was stopped." |
 
 The part sends a run's reports in order, one at a time. It tries a failed report again after 10
-seconds, then 1, 5 and 15 minutes, then drops it, and each failure is an `error` line in the log. A run keeps the
-report target and settings its trigger had when it started. `~/.sous/triggers/reports.json` keeps
-the runs followed, so a restart neither loses nor repeats a report. A report never changes the run.
+seconds, then 1, 5 and 15 minutes, then drops it, and each failure is an `error` line in the log.
+A run keeps the report target and settings its trigger had when it started.
+`~/.sous/triggers/reports.json` keeps the runs followed and the reports still to send, so a restart
+loses no report. A report sent just before the server stopped may be sent again. A report never
+changes the run.
 
 ### On and off
 
@@ -1620,9 +1623,11 @@ call gets, and nothing else:
 | report to `source` | the trigger's `secrets` and `settings` |
 | report to a connector | the report's `secrets` and `settings` |
 
-A name `~/.sous/secrets.env` lacks fails the call with "The trigger names the secret N, and
-<file> has no N." A failure's sentence in the log shows each secret's value as `***`. Each
-trigger makes one connector call at a time, so a slow connector holds back only its own trigger.
+A name `~/.sous/secrets.env` lacks fails a poll or a receive with "The trigger names the secret
+N, and <file> has no N.", and the receive answers 503 "The server cannot check this hook's proof
+now." A report goes without the names the file lacks. A failure's sentence in the log shows each
+secret's value as `***`. Each trigger makes one connector call at a time, so a slow connector holds
+back only its own trigger.
 
 ### Where a connector comes from
 
@@ -1760,11 +1765,11 @@ A part of the server adds its own calls under `/api/v1/<prefix>/`, with the same
 | `title` | the run's title, in place of the one sous makes |
 | `group` | `{ name, cap }`: one more group the run counts in, besides its project, where at most `cap` runs work at once |
 
-It refuses "The body names a workflow or a prompt, and not both.", "`agent` goes with a prompt.",
-"`inputs` go with a workflow.", "`place` must be worktree or folder.", "`group` must be an object
-with the text `name`, which does not start with project:, and `cap`, a whole number of at least
-1.", "The project folder X is not
-a folder." and the workflow's problems, as one 400 with a line each.
+Its refusals include "The body names a workflow or a prompt, and not both.", "`agent` goes with a
+prompt.", "`inputs` go with a workflow.", "`place` must be worktree or folder.", "`group` must be
+an object with the text `name`, which does not start with project:, and `cap`, a whole number of at
+least 1.", "The project folder X is not a folder." and the workflow's problems, as one 400 with a
+line each.
 
 A run `from` a remote: sous asks the remote for its default branch when `branch` is left out, with
 `git ls-remote --symref`, and fetches the branch into `refs/sous/start/<run>` before it makes the

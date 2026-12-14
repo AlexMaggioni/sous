@@ -22,7 +22,7 @@ function accepted(answer: ReceiveAnswer) {
   return answer.accept ? answer.deliveries : [];
 }
 
-const CASES = ["04-receive-created.json", "05-receive-updated.json", "06-receive-comment.json", "07-receive-ignored.json", "09-receive-report-comment.json"];
+const CASES = ["04-receive-created.json", "05-receive-updated.json", "06-receive-comment.json", "07-receive-ignored.json", "09-receive-report-comment.json", "10-receive-reassigned.json"];
 
 for (const file of CASES) {
   test(`${file} with the secret in the address is accepted and mapped`, async () => {
@@ -121,7 +121,7 @@ test("a webhook's labels and assignee changes give one delivery per label, and u
       { id: "history:10032:unlabeled:triage", kind: "unlabeled", fields: { label: "triage", state: "In Progress" } },
       { id: "history:10032:labeled:sous", kind: "labeled", fields: { label: "sous", state: "In Progress" } },
       { id: "history:10032:labeled:ui", kind: "labeled", fields: { label: "ui", state: "In Progress" } },
-      { id: "history:10032:assignee", kind: "unassigned", fields: { assignee: null, state: "In Progress" } },
+      { id: "history:10032:assignee", kind: "unassigned", fields: { assignee: "Ana Lima", state: "In Progress" } },
     ],
   );
 });
